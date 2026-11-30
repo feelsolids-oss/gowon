@@ -527,7 +527,7 @@
           <div class="diff-desc">
             ${d.desc}<br/>
             최종 보스: <strong>${d.finalBossName}</strong><br/>
-            클리어 보상: <strong>💰 +${d.rewardCoins}</strong>
+            클리어 보상: <strong>💰 +${d.rewardCoins} 브루코인</strong>
           </div>
         `;
         btn.addEventListener('click', () => {
@@ -677,7 +677,7 @@
                 unlocked
                   ? ''
                   : `<button class="loadout-buy-btn" ${canBuy ? '' : 'disabled'}>${
-                      canBuy ? `🔓 💰${def.unlockCost} 영구 해금` : `💰 ${def.unlockCost - this.lobbyCoins} 코인 부족`
+                      canBuy ? `🔓 💰${def.unlockCost} 영구 해금` : `💰 ${def.unlockCost - this.lobbyCoins} 브루코인 부족`
                     }</button>`
               }
             </div>
@@ -711,7 +711,7 @@
       if (!def || this.unlockedTowers.has(id)) return;
       if (this.lobbyCoins < def.unlockCost) {
         this.sound.error();
-        this.showLobbyToast(`💰 로비 코인이 부족해요! (${def.unlockCost} 필요)`);
+        this.showLobbyToast(`💰 브루코인이 부족해요! (${def.unlockCost} 필요)`);
         return;
       }
       this.lobbyCoins -= def.unlockCost;
@@ -1965,7 +1965,7 @@
         this.sound.defeat();
         this.el.resultEmoji.textContent = '🌧️⛰️';
         this.el.resultTitle.textContent = `${this.mapDef.goalName} 방어 실패...`;
-        this.el.resultDesc.textContent = `도달 웨이브 보상으로 💰+${rewardCoins} 로비 코인을 획득했어요!`;
+        this.el.resultDesc.textContent = `도달 웨이브 보상으로 💰+${rewardCoins} 브루코인을 획득했어요!`;
         this.el.btnEndless.classList.add('hidden');
       }
     }
