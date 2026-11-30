@@ -671,6 +671,39 @@
     return 15 + waveNum * 5;
   }
 
+  const DIFFICULTIES = {
+    easy: {
+      id: 'easy',
+      name: '쉬움',
+      badge: '🟢 쉬움',
+      desc: '시작 코인 +50 · 적 체력 85%',
+      hpMult: 0.85,
+      speedMult: 0.95,
+      coinBonus: 50,
+      rewardMedal: 100,
+    },
+    normal: {
+      id: 'normal',
+      name: '보통',
+      badge: '🟡 보통',
+      desc: '표준 밸런스 · 15웨이브',
+      hpMult: 1.0,
+      speedMult: 1.0,
+      coinBonus: 0,
+      rewardMedal: 200,
+    },
+    hard: {
+      id: 'hard',
+      name: '어려움',
+      badge: '🔴 어려움',
+      desc: '적 체력 135% · 속도 110% · 보스 강화',
+      hpMult: 1.35,
+      speedMult: 1.1,
+      coinBonus: 25,
+      rewardMedal: 400,
+    },
+  };
+
   window.JinanTD.CONST = {
     TILE,
     COLS,
@@ -679,6 +712,7 @@
     HEIGHT: ROWS * TILE,
     MAX_BASE_WAVES: WAVES.length,
     MAX_TOWER_LEVEL: 5,
+    MAX_LOADOUT: 5,
     MAX_TOTAL_TOWERS: 25,
     CLIFF_RANGE_BONUS: 0.10,
     DAMAGE_CASH_RATE: 0.22,
@@ -689,6 +723,9 @@
   };
   window.JinanTD.MAPS = MAPS;
   window.JinanTD.MAP_ORDER = ['maisan', 'yongdam', 'unilam'];
+  window.JinanTD.DIFFICULTIES = DIFFICULTIES;
+  window.JinanTD.DIFFICULTY_ORDER = ['easy', 'normal', 'hard'];
+  window.JinanTD.DEFAULT_LOADOUT = ['apple', 'pig', 'chili', 'farm', 'support'];
   window.JinanTD.TOWERS = TOWERS;
   window.JinanTD.TOWER_ORDER = TOWER_ORDER;
   window.JinanTD.ENEMIES = ENEMIES;

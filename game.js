@@ -3,6 +3,9 @@
     CONST,
     MAPS,
     MAP_ORDER,
+    DIFFICULTIES,
+    DIFFICULTY_ORDER,
+    DEFAULT_LOADOUT,
     TOWERS,
     TOWER_ORDER,
     ENEMIES,
@@ -17,7 +20,9 @@
     JinanRenderer,
   } = window.JinanTD;
 
-  const STORAGE_KEY = 'jinan_td_cleared_maps_v1';
+  const STORAGE_KEY_MAPS = 'jinan_td_cleared_maps_v1';
+  const STORAGE_KEY_MEDALS = 'jinan_td_medals_v1';
+  const STORAGE_KEY_LOADOUT = 'jinan_td_loadout_v1';
 
   // TDS 스타일 5단계 공격 우선순위
   const TARGET_MODES = [
@@ -142,13 +147,13 @@
   }
 
   class Enemy {
-    constructor(type, pathPoints, hpScale = 1, startWpIndex = 1, startPos = null, startDist = 0) {
+    constructor(type, pathPoints, hpScale = 1, speedScale = 1, startWpIndex = 1, startPos = null, startDist = 0) {
       const def = ENEMIES[type];
       this.type = type;
       this.def = def;
       this.maxHp = Math.round(def.hp * hpScale);
       this.hp = this.maxHp;
-      this.baseSpeed = def.speed;
+      this.baseSpeed = def.speed * speedScale;
       this.reward = def.reward;
       this.damage = def.damage;
       this.radius = def.radius;
@@ -195,10 +200,16 @@
       this.sound = new SoundManager();
 
       this.clearedMaps = this.loadClearedMaps();
+      this.medals = this.loadMedals();
+      this.loadout = this.loadLoadout();
+
       this.selectedMapId = 'maisan';
+      this.selectedDifficultyId = 'normal';
       this.activeBookTab = 'specialties';
 
-      this.started = true;
+      // 대기실에서 시작!
+      this.inLobby = true;
+      this.started = false;
       this.paused = false;
       this.bookOpen = false;
       this.gameOver = false;
@@ -209,9 +220,9 @@
       this.time = 0;
       this.lastFrameTime = performance.now();
 
-      this.resetState('maisan');
+      this.resetState(this.selectedMapId);
       this.cacheDOM();
-      this.buildMapSelectorUI();
+      this.renderLobby();
       this.buildShopUI();
       this.renderEncyclopedia();
       this.bindEvents();
@@ -224,7 +235,7 @@
 
     loadClearedMaps() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(STORAGE_KEY_MAPS);
         if (raw) return new Set(JSON.parse(raw));
       } catch (e) {}
       return new Set();
@@ -233,14 +244,63 @@
     saveClearedMap(mapId) {
       this.clearedMaps.add(mapId);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify([...this.clearedMaps]));
+        localStorage.setItem(STORAGE_KEY_MAPS, JSON.stringify([...this.clearedMaps]));
       } catch (e) {}
-      this.buildMapSelectorUI();
       this.renderEncyclopedia();
+    }
+
+    loadMedals() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_MEDALS);
+        const n = Number(raw);
+        if (!Number.isNaN(n) && n >= 0) return n;
+      } catch (e) {}
+      return 0;
+    }
+
+    addMedals(amount) {
+      if (amount <= 0) return;
+      this.medals += amount;
+      try {
+        localStorage.setItem(STORAGE_KEY_MEDALS, String(this.medals));
+      } catch (e) {}
+    }
+
+    loadLoadout() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_LOADOUT);
+        if (raw) {
+          const parsed = JSON.parse(raw).filter((id) => Boolean(TOWERS[id]));
+          if (parsed.length >= 1 && parsed.length <= CONST.MAX_LOADOUT) return parsed;
+        }
+      } catch (e) {}
+      return [...DEFAULT_LOADOUT];
+    }
+
+    saveLoadout() {
+      try {
+        localStorage.setItem(STORAGE_KEY_LOADOUT, JSON.stringify(this.loadout));
+      } catch (e) {}
     }
 
     cacheDOM() {
       this.el = {
+        // 대기실(Lobby)
+        lobbyScreen: document.getElementById('lobby-screen'),
+        gameScreen: document.getElementById('game-screen'),
+        lobbyMedals: document.getElementById('lobby-medals'),
+        lobbyCleared: document.getElementById('lobby-cleared'),
+        btnLobbyBook: document.getElementById('btn-lobby-book'),
+        lobbyMapList: document.getElementById('lobby-map-list'),
+        lobbyDiffList: document.getElementById('lobby-diff-list'),
+        lobbyLoadoutCount: document.getElementById('lobby-loadout-count'),
+        lobbyLoadoutGrid: document.getElementById('lobby-loadout-grid'),
+        summaryMap: document.getElementById('summary-map'),
+        summaryDiff: document.getElementById('summary-diff'),
+        summaryDeck: document.getElementById('summary-deck'),
+        btnDeploy: document.getElementById('btn-deploy'),
+
+        // 인게임 HUD
         lives: document.getElementById('hud-lives'),
         coins: document.getElementById('hud-coins'),
         wave: document.getElementById('hud-wave'),
@@ -261,7 +321,6 @@
         btnSkip: document.getElementById('btn-skip'),
         btnBook: document.getElementById('btn-encyclopedia'),
         btnCloseBook: document.getElementById('btn-close-book'),
-        btnCloseMaps: document.getElementById('btn-close-maps'),
         btnAuto: document.getElementById('btn-auto'),
         btnSpeed: document.getElementById('btn-speed'),
         btnPause: document.getElementById('btn-pause'),
@@ -276,18 +335,16 @@
         bossBarFill: document.getElementById('boss-bar-fill'),
         toast: document.getElementById('toast'),
 
-        startOverlay: document.getElementById('start-overlay'),
         pauseOverlay: document.getElementById('pause-overlay'),
         resultOverlay: document.getElementById('result-overlay'),
         bookOverlay: document.getElementById('book-overlay'),
         bookContent: document.getElementById('book-content'),
-        mapSelector: document.getElementById('map-selector'),
 
-        btnStartGame: document.getElementById('btn-start-game'),
         btnResume: document.getElementById('btn-resume'),
         btnRestartPause: document.getElementById('btn-restart-pause'),
+        btnLobbyPause: document.getElementById('btn-lobby-pause'),
         btnRetry: document.getElementById('btn-retry'),
-        btnToMaps: document.getElementById('btn-to-maps'),
+        btnToLobby: document.getElementById('btn-to-lobby'),
         btnEndless: document.getElementById('btn-endless'),
 
         resultEmoji: document.getElementById('result-emoji'),
@@ -295,7 +352,7 @@
         resultDesc: document.getElementById('result-desc'),
         resWave: document.getElementById('res-wave'),
         resKills: document.getElementById('res-kills'),
-        resLives: document.getElementById('res-lives'),
+        resMedals: document.getElementById('res-medals'),
 
         towerShop: document.getElementById('tower-shop'),
         inspBox: document.getElementById('inspector-box'),
@@ -324,16 +381,21 @@
       };
     }
 
+    getDifficulty() {
+      return DIFFICULTIES[this.selectedDifficultyId] || DIFFICULTIES.normal;
+    }
+
     resetState(mapId) {
       this.selectedMapId = mapId;
       this.mapDef = MAPS[mapId];
+      const diff = this.getDifficulty();
       this.pathPoints = getPathPixelPoints(this.mapDef);
       this.blockedTiles = computeBlockedTiles(this.mapDef);
       this.cliffTiles = computeCliffTiles(this.mapDef);
 
       this.lives = this.mapDef.startLives;
       this.maxLives = this.mapDef.startLives;
-      this.coins = this.mapDef.startCoins;
+      this.coins = this.mapDef.startCoins + (diff.coinBonus || 0);
       this.damageCashBank = 0;
 
       this.wave = 0;
@@ -367,6 +429,147 @@
       this.gameOver = false;
       this.paused = false;
       this.endlessMode = false;
+    }
+
+    // ==================== 대기실(LOBBY) 렌더링 & 전환 ====================
+    renderLobby() {
+      this.el.lobbyMedals.textContent = this.medals;
+      this.el.lobbyCleared.textContent = `${this.clearedMaps.size} / ${MAP_ORDER.length}`;
+
+      // 1. 관광지 맵 카드
+      this.el.lobbyMapList.innerHTML = '';
+      for (const id of MAP_ORDER) {
+        const m = MAPS[id];
+        const cleared = this.clearedMaps.has(id);
+        const btn = document.createElement('button');
+        btn.className = `map-card${id === this.selectedMapId ? ' selected' : ''}`;
+        btn.innerHTML = `
+          <div>
+            <span class="map-badge ${m.badgeClass}">${m.badge}</span>
+            ${cleared ? '<span class="map-cleared-tag">🏅 완료</span>' : ''}
+          </div>
+          <div class="map-icon">${m.icon}</div>
+          <div class="map-name">${m.name}</div>
+          <div class="map-desc">${m.subtitle}<br/>목표: <strong>${m.goalName}</strong></div>
+        `;
+        btn.addEventListener('click', () => {
+          this.selectedMapId = id;
+          this.renderLobby();
+        });
+        this.el.lobbyMapList.appendChild(btn);
+      }
+
+      // 2. 난이도 선택 카드
+      this.el.lobbyDiffList.innerHTML = '';
+      for (const id of DIFFICULTY_ORDER) {
+        const d = DIFFICULTIES[id];
+        const btn = document.createElement('button');
+        btn.className = `diff-card${id === this.selectedDifficultyId ? ' selected' : ''}`;
+        btn.innerHTML = `
+          <div class="diff-name">${d.badge}</div>
+          <div class="diff-desc">${d.desc}<br/>클리어 보상: <strong>🏅 +${d.rewardMedal}</strong></div>
+        `;
+        btn.addEventListener('click', () => {
+          this.selectedDifficultyId = id;
+          this.renderLobby();
+        });
+        this.el.lobbyDiffList.appendChild(btn);
+      }
+
+      // 3. 출격 덱(5슬롯 로드아웃) 편성
+      this.el.lobbyLoadoutCount.textContent = `장착 ${this.loadout.length} / ${CONST.MAX_LOADOUT}`;
+      this.el.lobbyLoadoutCount.classList.toggle('at-limit', this.loadout.length >= CONST.MAX_LOADOUT);
+
+      this.el.lobbyLoadoutGrid.innerHTML = '';
+      for (const id of TOWER_ORDER) {
+        const def = TOWERS[id];
+        const slotIdx = this.loadout.indexOf(id);
+        const equipped = slotIdx !== -1;
+
+        const btn = document.createElement('button');
+        btn.className = `loadout-card${equipped ? ' equipped' : ''}`;
+        btn.innerHTML = `
+          <span class="loadout-slot-badge">${equipped ? `슬롯 ${slotIdx + 1}` : '미장착'}</span>
+          <div class="loadout-avatar" style="background:${def.bgColor}">${def.emoji}</div>
+          <div class="loadout-info">
+            <div class="loadout-name">${def.name}</div>
+            <div class="loadout-meta">🪙 ${def.cost} · 최대 ${def.maxCount}기</div>
+            <div class="loadout-desc">${def.shortDesc}</div>
+          </div>
+        `;
+        btn.addEventListener('click', () => this.toggleLoadoutTower(id));
+        this.el.lobbyLoadoutGrid.appendChild(btn);
+      }
+
+      // 4. 하단 출격 요약 바
+      const curMap = MAPS[this.selectedMapId];
+      const curDiff = this.getDifficulty();
+      this.el.summaryMap.textContent = `${curMap.icon} ${curMap.name}`;
+      this.el.summaryDiff.textContent = curDiff.badge;
+      this.el.summaryDeck.innerHTML = '';
+      for (const id of this.loadout) {
+        const def = TOWERS[id];
+        const chip = document.createElement('span');
+        chip.className = 'summary-deck-chip';
+        chip.textContent = `${def.emoji} ${def.name}`;
+        this.el.summaryDeck.appendChild(chip);
+      }
+      this.el.btnDeploy.disabled = this.loadout.length === 0;
+    }
+
+    toggleLoadoutTower(id) {
+      const idx = this.loadout.indexOf(id);
+      if (idx !== -1) {
+        if (this.loadout.length <= 1) {
+          this.sound.error();
+          return;
+        }
+        this.loadout.splice(idx, 1);
+      } else {
+        if (this.loadout.length >= CONST.MAX_LOADOUT) {
+          this.sound.error();
+          return;
+        }
+        this.loadout.push(id);
+      }
+      this.sound.place();
+      this.saveLoadout();
+      this.renderLobby();
+    }
+
+    deployToBattle() {
+      if (this.loadout.length === 0) return;
+      this.sound.ensureContext();
+      this.sound.waveStart();
+
+      this.inLobby = false;
+      this.started = true;
+      this.resetState(this.selectedMapId);
+      this.buildShopUI();
+
+      this.el.lobbyScreen.classList.add('hidden');
+      this.el.gameScreen.classList.remove('hidden');
+      this.el.pauseOverlay.classList.add('hidden');
+      this.el.resultOverlay.classList.add('hidden');
+
+      this.updateHUD();
+      this.updateInspector();
+      this.updateWavePreview();
+    }
+
+    enterLobby() {
+      this.inLobby = true;
+      this.started = false;
+      this.paused = false;
+      this.placingType = null;
+      this.selectedTower = null;
+
+      this.el.pauseOverlay.classList.add('hidden');
+      this.el.resultOverlay.classList.add('hidden');
+      this.el.gameScreen.classList.add('hidden');
+      this.el.lobbyScreen.classList.remove('hidden');
+
+      this.renderLobby();
     }
 
     hasNextWave() {
@@ -409,48 +612,20 @@
       return false;
     }
 
-    buildMapSelectorUI() {
-      this.el.mapSelector.innerHTML = '';
-      for (const id of MAP_ORDER) {
-        const m = MAPS[id];
-        const cleared = this.clearedMaps.has(id);
-        const btn = document.createElement('button');
-        btn.className = `map-card${id === this.selectedMapId ? ' selected' : ''}`;
-        btn.dataset.map = id;
-        btn.innerHTML = `
-          <div>
-            <span class="map-badge ${m.badgeClass}">${m.badge}</span>
-            ${cleared ? '<span class="map-cleared-tag">🏅 수호 완료</span>' : ''}
-          </div>
-          <div class="map-icon">${m.icon}</div>
-          <div class="map-name">${m.name}</div>
-          <div class="map-desc">${m.subtitle}<br/>목표: <strong>${m.goalName}</strong></div>
-        `;
-        btn.addEventListener('click', () => {
-          this.selectedMapId = id;
-          this.resetState(id);
-          this.buildMapSelectorUI();
-          this.updateHUD();
-          this.updateInspector();
-          this.updateWavePreview();
-        });
-        this.el.mapSelector.appendChild(btn);
-      }
-    }
-
     buildShopUI() {
       this.el.towerShop.innerHTML = '';
       this.shopButtons = {};
       this.shopCountEls = {};
 
-      for (const id of TOWER_ORDER) {
+      this.loadout.forEach((id, idx) => {
         const def = TOWERS[id];
+        if (!def) return;
         const btn = document.createElement('button');
         btn.className = 'shop-item';
         btn.dataset.tower = id;
         btn.innerHTML = `
           <div class="shop-avatar" style="background:${def.bgColor}">
-            <span class="shop-hotkey">${def.hotkey}</span>
+            <span class="shop-hotkey">${idx + 1}</span>
             <span>${def.emoji}</span>
           </div>
           <div class="shop-info">
@@ -468,7 +643,7 @@
         this.el.towerShop.appendChild(btn);
         this.shopButtons[id] = btn;
         this.shopCountEls[id] = btn.querySelector('.shop-count');
-      }
+      });
     }
 
     renderEncyclopedia() {
@@ -520,29 +695,15 @@
     }
 
     bindEvents() {
-      this.el.btnStartGame.addEventListener('click', () => {
-        this.sound.ensureContext();
-        this.sound.waveStart();
-        this.resetState(this.selectedMapId);
-        this.started = true;
-        this.el.startOverlay.classList.add('hidden');
-        this.updateHUD();
-        this.updateInspector();
-        this.updateWavePreview();
-      });
+      // 대기실 이벤트
+      this.el.btnDeploy.addEventListener('click', () => this.deployToBattle());
+      this.el.btnLobbyBook.addEventListener('click', () => this.toggleBook(true));
 
-      this.el.btnCloseMaps.addEventListener('click', () => {
-        this.started = true;
-        this.el.startOverlay.classList.add('hidden');
-      });
-
-      this.el.mapCornerBadge.addEventListener('click', () => {
-        this.started = false;
-        this.paused = false;
-        this.el.pauseOverlay.classList.add('hidden');
-        this.el.startOverlay.classList.remove('hidden');
-        this.buildMapSelectorUI();
-      });
+      // 인게임 상단 / 모달 버튼
+      this.el.mapCornerBadge.addEventListener('click', () => this.enterLobby());
+      this.el.btnMenu.addEventListener('click', () => this.enterLobby());
+      this.el.btnLobbyPause.addEventListener('click', () => this.enterLobby());
+      this.el.btnToLobby.addEventListener('click', () => this.enterLobby());
 
       this.el.btnWave.addEventListener('click', () => this.startNextWave(false));
       this.el.btnSkip.addEventListener('click', () => this.skipWave());
@@ -590,17 +751,6 @@
         this.el.btnSound.classList.toggle('active', this.sound.enabled);
       });
 
-      this.el.btnMenu.addEventListener('click', () => {
-        this.started = false;
-        this.paused = false;
-        this.bookOpen = false;
-        this.el.pauseOverlay.classList.add('hidden');
-        this.el.resultOverlay.classList.add('hidden');
-        this.el.bookOverlay.classList.add('hidden');
-        this.el.startOverlay.classList.remove('hidden');
-        this.buildMapSelectorUI();
-      });
-
       this.el.btnRetry.addEventListener('click', () => {
         this.resetState(this.selectedMapId);
         this.started = true;
@@ -608,13 +758,6 @@
         this.updateHUD();
         this.updateInspector();
         this.updateWavePreview();
-      });
-
-      this.el.btnToMaps.addEventListener('click', () => {
-        this.started = false;
-        this.el.resultOverlay.classList.add('hidden');
-        this.el.startOverlay.classList.remove('hidden');
-        this.buildMapSelectorUI();
       });
 
       this.el.btnEndless.addEventListener('click', () => {
@@ -640,6 +783,7 @@
       });
 
       this.canvas.addEventListener('mousemove', (e) => {
+        if (this.inLobby) return;
         const pt = this.getCanvasCoords(e);
         const col = Math.floor(pt.x / CONST.TILE);
         const row = Math.floor(pt.y / CONST.TILE);
@@ -655,7 +799,7 @@
       });
 
       this.canvas.addEventListener('click', (e) => {
-        if (!this.started || this.paused || this.bookOpen || this.gameOver) return;
+        if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
         const pt = this.getCanvasCoords(e);
         const col = Math.floor(pt.x / CONST.TILE);
         const row = Math.floor(pt.y / CONST.TILE);
@@ -676,10 +820,10 @@
           this.toggleBook(false);
           return;
         }
-        if (!this.started || this.bookOpen || this.gameOver) return;
-        if (e.key >= '1' && e.key <= '7') {
+        if (this.inLobby || !this.started || this.bookOpen || this.gameOver) return;
+        if (e.key >= '1' && e.key <= '5') {
           const idx = Number(e.key) - 1;
-          if (TOWER_ORDER[idx]) this.togglePlaceMode(TOWER_ORDER[idx]);
+          if (this.loadout[idx]) this.togglePlaceMode(this.loadout[idx]);
         } else if (e.key === 'Escape') {
           this.placingType = null;
           this.selectedTower = null;
@@ -730,7 +874,7 @@
     }
 
     togglePlaceMode(type) {
-      if (!this.started || this.gameOver || this.bookOpen) return;
+      if (this.inLobby || !this.started || this.gameOver || this.bookOpen) return;
       if (this.placingType === type) {
         this.placingType = null;
       } else {
@@ -836,7 +980,6 @@
       this.updateInspector();
     }
 
-    // 서포트 버프 재계산: 기절(Stun)된 서포트 제외 + 동일 버프 중복 불가(최대치 1개 적용)
     recalculateAuras() {
       for (const t of this.towers) {
         t.fireRateBuff = 0;
@@ -922,7 +1065,7 @@
     }
 
     togglePause(forceVal) {
-      if (!this.started || this.gameOver) return;
+      if (this.inLobby || !this.started || this.gameOver) return;
       this.paused = typeof forceVal === 'boolean' ? forceVal : !this.paused;
       this.el.pauseOverlay.classList.toggle('hidden', !this.paused);
       this.el.btnPause.classList.toggle('active', this.paused);
@@ -969,7 +1112,7 @@
     }
 
     startNextWave(isFromSkip = false) {
-      if (!this.started || this.gameOver) return;
+      if (this.inLobby || !this.started || this.gameOver) return;
       if (!isFromSkip && this.waveActive) return;
       if (!this.hasNextWave()) return;
 
@@ -977,19 +1120,21 @@
       this.waveActive = true;
       this.intermissionTimer = 0;
 
+      const diff = this.getDifficulty();
       const waveDef = getWaveDef(this.wave);
       const queue = [];
       let cursor = 0.2;
-      const baseHpScale = 1 + (this.wave - 1) * 0.12;
+      const baseHpScale = (1 + (this.wave - 1) * 0.12) * diff.hpMult;
 
       for (const g of waveDef.groups) {
         cursor += g.delay || 0;
-        const scale = g.hpScale ? g.hpScale : baseHpScale;
+        const scale = g.hpScale ? g.hpScale * diff.hpMult : baseHpScale;
         for (let i = 0; i < g.count; i++) {
           queue.push({
             time: cursor,
             type: g.type,
             hpScale: scale,
+            speedScale: diff.speedMult,
           });
           cursor += g.interval;
         }
@@ -1017,13 +1162,13 @@
       if (hasBoss) {
         this.showToast(`🌪️ 경고! 웨이브 ${this.wave} — 보스 등장 (주기적 타워 기절 주의!)`);
       } else if (hasHidden && this.wave === 6) {
-        this.showToast(`👻 웨이브 ${this.wave} — 은신(Hidden) 적 등장! (Lv.2 사과·고추 등)`);
+        this.showToast(`👻 웨이브 ${this.wave} — 은신(Hidden) 적 등장!`);
       } else if (hasFlying && this.wave === 7) {
-        this.showToast(`🪽 웨이브 ${this.wave} — 비행(Flying) 적 등장! (대공 또는 ⛰️고지대 타워)`);
+        this.showToast(`🪽 웨이브 ${this.wave} — 비행(Flying) 적 등장!`);
       } else if (hasLead && this.wave === 8) {
-        this.showToast(`⚙️ 웨이브 ${this.wave} — 납(Lead) 중장갑 등장! (폭발·화염·홍삼만 피해)`);
+        this.showToast(`⚙️ 웨이브 ${this.wave} — 납(Lead) 중장갑 등장!`);
       } else if (hasBreaker && this.wave === 9) {
-        this.showToast(`💥 웨이브 ${this.wave} — 분열(Breaker) 바위 등장! (처치 시 3마리 분열)`);
+        this.showToast(`💥 웨이브 ${this.wave} — 분열(Breaker) 바위 등장!`);
       } else if (!isFromSkip) {
         this.showToast(`🌊 웨이브 ${this.wave} 시작!`);
       }
@@ -1032,7 +1177,6 @@
       this.updateWavePreview();
     }
 
-    // 보스 기절 충격파 실행: 반경 내 아군 타워 2.6초간 기절!
     triggerBossStunWave(boss) {
       const radius = boss.def.stunRadius || 165;
       const duration = boss.def.stunDuration || 2.6;
@@ -1070,7 +1214,7 @@
     }
 
     triggerSpaSkill() {
-      if (!this.started || this.paused || this.bookOpen || this.gameOver) return;
+      if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
       if (this.spaCooldown > 0) {
         this.sound.error();
         return;
@@ -1095,7 +1239,7 @@
     }
 
     triggerPagodaSkill() {
-      if (!this.started || this.paused || this.bookOpen || this.gameOver) return;
+      if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
       if (this.pagodaCooldown > 0) {
         this.sound.error();
         return;
@@ -1128,12 +1272,10 @@
       this.updateHUD();
     }
 
-    // TDS 피해 파이프라인: Lead 면역 / Defense 경감 / 방어관통·DoT 무시 / 실시간 피해 캐시 / 분열(Breaker)
     damageEnemy(enemy, amount, killerTower, opts = {}) {
       if (enemy.dead) return;
       const { isSpecial = false, leadPierce = false, armorPierce = false, isDoT = false } = opts;
 
-      // 1. Lead(납) 중장갑: 폭발·화염·사포닌 관통·도트가 아니면 피해 0 (면역!)
       if (enemy.lead && !leadPierce && !isDoT) {
         if (enemy.immunePopupCd <= 0) {
           enemy.immunePopupCd = 0.7;
@@ -1142,7 +1284,6 @@
         return;
       }
 
-      // 2. Defense(방어력 %): 관통/도트 피해는 100% 그대로, 일반 피해는 방어력만큼 경감
       let effectiveAmount = amount;
       if (enemy.defense > 0 && !armorPierce && !isDoT) {
         effectiveAmount = Math.max(1, Math.round(amount * (1 - enemy.defense)));
@@ -1175,15 +1316,16 @@
 
         this.spawnBurst(enemy.x, enemy.y, enemy.def.color, enemy.isBoss ? 26 : 11);
 
-        // 분열형 적 (Breaker: 3마리 / 물안개 슬라임: 2마리)
         if (enemy.def.splitInto) {
+          const diff = this.getDifficulty();
           const count = enemy.def.splitCount || 2;
           for (let i = 0; i < count; i++) {
             const offset = (i - (count - 1) / 2) * 11;
             const mini = new Enemy(
               enemy.def.splitInto,
               this.pathPoints,
-              1 + (this.wave - 1) * 0.08,
+              (1 + (this.wave - 1) * 0.08) * diff.hpMult,
+              diff.speedMult,
               enemy.wpIndex,
               { x: enemy.x + offset, y: enemy.y + offset * 0.35 },
               Math.max(0, enemy.distTraveled - i * 8)
@@ -1241,11 +1383,12 @@
     }
 
     updateHUD() {
+      const diff = this.getDifficulty();
       this.el.lives.textContent = this.lives;
       this.el.coins.textContent = this.coins;
       this.el.wave.textContent = this.wave;
       this.el.waveMax.textContent = this.endlessMode ? ' / ∞' : ` / ${CONST.MAX_BASE_WAVES}`;
-      this.el.mapCornerBadge.textContent = `${this.mapDef.icon} ${this.mapDef.name} ▾`;
+      this.el.mapCornerBadge.textContent = `${this.mapDef.icon} ${this.mapDef.name} · ${diff.name}`;
 
       const totalTowers = this.towers.length;
       const atGlobalLimit = totalTowers >= CONST.MAX_TOTAL_TOWERS;
@@ -1323,7 +1466,7 @@
 
     updateShopHighlight() {
       const globalFull = this.towers.length >= CONST.MAX_TOTAL_TOWERS;
-      for (const id of TOWER_ORDER) {
+      for (const id of this.loadout) {
         const btn = this.shopButtons[id];
         const countEl = this.shopCountEls[id];
         if (!btn) continue;
@@ -1359,41 +1502,20 @@
       this.el.inspLevel.textContent = t.level >= CONST.MAX_TOWER_LEVEL ? 'Lv.5 MAX' : `Lv.${t.level} / 5`;
       this.el.inspRole.textContent = def.role;
 
-      // 특성/버프/상태 배지 구성
       const chips = [];
-      if (t.stunTimer > 0) {
-        chips.push({ text: `⚡ 기절 (${t.stunTimer.toFixed(1)}s)`, cls: 'unlock' });
-      }
-      if (t.onCliff && !t.isNonCombat()) {
-        chips.push({ text: '⛰️ 고지대(+10%)', cls: 'unlock' });
-      }
-      if (!t.isNonCombat() && t.hasFlyingDetect()) {
-        chips.push({ text: '🪽 대공', cls: '' });
-      }
+      if (t.stunTimer > 0) chips.push({ text: `⚡ 기절 (${t.stunTimer.toFixed(1)}s)`, cls: 'unlock' });
+      if (t.onCliff && !t.isNonCombat()) chips.push({ text: '⛰️ 고지대(+10%)', cls: 'unlock' });
+      if (!t.isNonCombat() && t.hasFlyingDetect()) chips.push({ text: '🪽 대공', cls: '' });
       if (!t.isNonCombat() && t.hasHiddenDetect()) {
         chips.push({ text: t.sharedHiddenDetect && !stats.hiddenDetect ? '👁️ 은신(버프)' : '👁️ 은신감지', cls: 'unlock' });
       }
-      if (!t.isNonCombat() && t.hasLeadPierce()) {
-        chips.push({ text: '⚙️ 납 관통', cls: 'unlock' });
-      }
-      if (!t.isNonCombat() && t.hasArmorPierce()) {
-        chips.push({ text: '🛡️ 방어관통', cls: '' });
-      }
-      if (stats.burnDps) {
-        chips.push({ text: `🔥 화상 ${stats.burnDps}/s`, cls: 'unlock' });
-      }
-      if (stats.burstCount && stats.burstCount > 1) {
-        chips.push({ text: `⚡ ${stats.burstCount}연사`, cls: 'unlock' });
-      }
-      if (t.fireRateBuff > 0 && !t.isNonCombat()) {
-        chips.push({ text: `🥁 공속 +${Math.round(t.fireRateBuff * 100)}%`, cls: 'buff' });
-      }
-      if (t.rangeBuff > 0 && !t.isNonCombat()) {
-        chips.push({ text: `📡 사거리 +${Math.round(t.rangeBuff * 100)}%`, cls: 'buff' });
-      }
-      if (t.discountBuff > 0) {
-        chips.push({ text: `🏷️ 업글 -${Math.round(t.discountBuff * 100)}%`, cls: 'buff' });
-      }
+      if (!t.isNonCombat() && t.hasLeadPierce()) chips.push({ text: '⚙️ 납 관통', cls: 'unlock' });
+      if (!t.isNonCombat() && t.hasArmorPierce()) chips.push({ text: '🛡️ 방어관통', cls: '' });
+      if (stats.burnDps) chips.push({ text: `🔥 화상 ${stats.burnDps}/s`, cls: 'unlock' });
+      if (stats.burstCount && stats.burstCount > 1) chips.push({ text: `⚡ ${stats.burstCount}연사`, cls: 'unlock' });
+      if (t.fireRateBuff > 0 && !t.isNonCombat()) chips.push({ text: `🥁 공속 +${Math.round(t.fireRateBuff * 100)}%`, cls: 'buff' });
+      if (t.rangeBuff > 0 && !t.isNonCombat()) chips.push({ text: `📡 사거리 +${Math.round(t.rangeBuff * 100)}%`, cls: 'buff' });
+      if (t.discountBuff > 0) chips.push({ text: `🏷️ 업글 -${Math.round(t.discountBuff * 100)}%`, cls: 'buff' });
 
       this.el.inspBadges.innerHTML = '';
       if (chips.length > 0) {
@@ -1542,28 +1664,34 @@
     showResultModal(isVictory) {
       this.gameOver = true;
       this.waveActive = false;
+
+      const diff = this.getDifficulty();
+      const earnedMedals = isVictory
+        ? diff.rewardMedal
+        : Math.max(10, Math.round(this.wave * 8 * diff.hpMult));
+      this.addMedals(earnedMedals);
+
       this.el.resultOverlay.classList.remove('hidden');
       this.el.resWave.textContent = this.wave;
       this.el.resKills.textContent = this.totalKills;
-      this.el.resLives.textContent = Math.max(0, this.lives);
+      this.el.resMedals.textContent = `+${earnedMedals} 🏅`;
 
       if (isVictory) {
         this.saveClearedMap(this.selectedMapId);
         this.sound.victory();
         this.el.resultEmoji.textContent = '🎉⛰️';
         this.el.resultTitle.textContent = `${this.mapDef.name} 수호 완료!`;
-        this.el.resultDesc.textContent = `${this.mapDef.goalName}을(를) 무사히 지켜내고 도감 스탬프를 획득했어요!`;
+        this.el.resultDesc.textContent = `${diff.badge} 난이도 클리어! 진안 메달 +${earnedMedals}과 도감 스탬프를 획득했어요!`;
         this.el.btnEndless.classList.remove('hidden');
       } else {
         this.sound.defeat();
         this.el.resultEmoji.textContent = '🌧️⛰️';
         this.el.resultTitle.textContent = `${this.mapDef.goalName} 방어 실패...`;
-        this.el.resultDesc.textContent = '은신·납·비행 속성에 맞는 타워와 ⛰️고지대 배치를 활용해 다시 도전해 보세요!';
+        this.el.resultDesc.textContent = `대기실에서 출격 덱을 조정하거나 난이도를 바꿔 다시 도전해 보세요!`;
         this.el.btnEndless.classList.add('hidden');
       }
     }
 
-    // TDS 5종 타겟팅 + 은신(Hidden) 감지 + 비행(Flying/Cliff) 감지 + 기절(Stun) 제외
     pickTarget(tower) {
       if (tower.isNonCombat() || tower.stunTimer > 0) return null;
 
@@ -1652,7 +1780,7 @@
       if (this.pagodaFlash > 0) this.pagodaFlash = Math.max(0, this.pagodaFlash - dt * 1.6);
       if (this.houseShake > 0) this.houseShake = Math.max(0, this.houseShake - dt * 2.5);
 
-      if (!this.started || this.paused || this.bookOpen || this.gameOver) return;
+      if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
 
       const simDt = dt * this.speedMult;
       let hudDirty = false;
@@ -1668,20 +1796,18 @@
         if (Math.ceil(this.pagodaCooldown) !== prev) hudDirty = true;
       }
 
-      // 멀티 웨이브 스포너 업데이트
       for (let i = this.activeSpawners.length - 1; i >= 0; i--) {
         const sp = this.activeSpawners[i];
         sp.timer += simDt;
         while (sp.queue.length > 0 && sp.queue[0].time <= sp.timer) {
           const item = sp.queue.shift();
-          this.enemies.push(new Enemy(item.type, this.pathPoints, item.hpScale));
+          this.enemies.push(new Enemy(item.type, this.pathPoints, item.hpScale, item.speedScale || 1));
         }
         if (sp.queue.length === 0) {
           this.activeSpawners.splice(i, 1);
         }
       }
 
-      // 웨이브 타이머 & 스킵 해제 카운트다운
       if (this.waveActive) {
         const prevTimerSec = Math.ceil(this.waveTimer);
         const prevSkipState = this.canSkipWave();
@@ -1705,13 +1831,11 @@
         if (Math.ceil(this.intermissionTimer) !== prevInter) hudDirty = true;
       }
 
-      // 적 이동, 화상 DoT, 보스 기절 충격파
       for (const e of [...this.enemies]) {
         if (e.dead) continue;
         if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - simDt);
         if (e.immunePopupCd > 0) e.immunePopupCd = Math.max(0, e.immunePopupCd - simDt);
 
-        // 화상 지속 피해 (DoT: 방어력·납 완전 관통!)
         if (e.burnTimer > 0) {
           e.burnTimer -= simDt;
           e.burnTickAcc += simDt;
@@ -1732,7 +1856,6 @@
           continue;
         }
 
-        // 보스 주기적 타워 기절 충격파 기믹
         if (e.isBoss) {
           if (e.stunTelegraph > 0) {
             e.stunTelegraph -= simDt;
@@ -1788,7 +1911,6 @@
         }
       }
 
-      // 타워 기절 해제 및 공격 처리
       let supportRecovered = false;
       for (const t of this.towers) {
         if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - simDt * 6);
@@ -1834,7 +1956,6 @@
         if (this.selectedTower) this.updateInspector();
       }
 
-      // 투사체 업데이트
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const p = this.projectiles[i];
         if (p.target && !p.target.dead) {
@@ -1879,7 +2000,6 @@
 
       this.updateBossBar();
 
-      // 웨이브 진행 / 자동 스킵 / 타이머 만료 처리
       if (this.waveActive) {
         if (this.activeSpawners.length === 0 && this.enemies.length === 0) {
           this.onWaveCleared();
@@ -1981,7 +2101,9 @@
       this.lastFrameTime = now;
 
       this.update(dt);
-      this.renderer.render(this);
+      if (!this.inLobby) {
+        this.renderer.render(this);
+      }
 
       requestAnimationFrame((t) => this.loop(t));
     }
