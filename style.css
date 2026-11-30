@@ -343,6 +343,221 @@ html, body {
   z-index: 60;
 }
 
+/* 5슬롯 덱 바 & 상점 탭 */
+.lobby-slots-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.deck-slot {
+  border: 2px dashed #c8d9b4;
+  background: #f8fbf2;
+  border-radius: 13px;
+  padding: 7px 6px;
+  min-height: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.deck-slot.filled {
+  border-style: solid;
+  border-color: #5bb558;
+  background: #eaf9df;
+}
+
+.deck-slot.filled:hover {
+  background: #ffe8eb;
+  border-color: #e67a86;
+}
+
+.deck-slot-num {
+  font-size: 10px;
+  font-weight: 800;
+  color: #6f825b;
+}
+
+.deck-slot-emoji {
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.deck-slot-name {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-main);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lobby-subtabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.lobby-subtab {
+  flex: 1;
+  border: 2px solid #dce6cc;
+  background: #f7faf2;
+  color: var(--text-soft);
+  border-radius: 12px;
+  padding: 7px 10px;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.lobby-subtab.active {
+  background: #5fb85b;
+  border-color: #4aa046;
+  color: #fff;
+}
+
+.lobby-toast {
+  background: #fff5d9;
+  border: 1.5px solid #f0cf7b;
+  color: #7c4e08;
+  border-radius: 10px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 9px;
+  text-align: center;
+}
+
+.loadout-card.locked {
+  background: #f5f3ec;
+  border-color: #dfd9c9;
+  opacity: 0.88;
+}
+
+.loadout-buy-btn {
+  margin-top: 4px;
+  border: none;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  background: linear-gradient(180deg, #ffcf4d 0%, #f09e1a 100%);
+  color: #543100;
+  box-shadow: 0 2px 0 #c27808;
+}
+
+.loadout-buy-btn:disabled {
+  background: #e5e1d5;
+  color: #8c8475;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* ==================== 인게임 하단 5슬롯 배치 바 ==================== */
+.battle-layout {
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+}
+
+.battle-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inspector-side {
+  width: 300px;
+  flex-shrink: 0;
+}
+
+.bottom-dock {
+  background: var(--panel-bg);
+  border: 2px solid var(--panel-border);
+  border-radius: var(--radius-lg);
+  padding: 10px 14px 12px;
+  box-shadow: var(--shadow-soft);
+}
+
+.bottom-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.dock-title {
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 17px;
+  color: #426532;
+}
+
+.bottom-tower-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bottom-tower-bar .shop-item {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 8px 6px;
+  gap: 5px;
+}
+
+.bottom-tower-bar .shop-item:hover {
+  transform: translateY(-2px);
+}
+
+.bottom-tower-bar .shop-info {
+  width: 100%;
+}
+
+.bottom-tower-bar .shop-top {
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 0;
+}
+
+.bottom-tower-bar .shop-name {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bottom-tower-bar .shop-desc {
+  display: none;
+}
+
+.bottom-slot-empty {
+  border: 2px dashed #d7e2c8;
+  border-radius: 13px;
+  background: #fafcf7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #a1ad93;
+  min-height: 92px;
+}
+
 /* HUD BAR */
 .hud-bar {
   display: flex;
@@ -1491,9 +1706,17 @@ html, body {
   .game-layout, .lobby-body {
     grid-template-columns: 1fr;
   }
-  .tower-shop {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  .battle-layout {
+    flex-direction: column;
+  }
+  .inspector-side {
+    width: 100%;
+  }
+  .bottom-tower-bar {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+  .lobby-slots-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .map-selector, .lobby-map-grid, .lobby-diff-grid {
     grid-template-columns: 1fr;

@@ -1387,10 +1387,28 @@
         ctx.beginPath();
         ctx.arc(r * 0.35, -2, e.type === 'breaker' ? 2.8 : 2, 0, Math.PI * 2);
         ctx.fill();
-      } else if (e.type === 'boss') {
-        // 거대 태풍 구름대왕
-        ctx.fillStyle = flash ? '#fff' : '#6c5b8c';
-        ctx.strokeStyle = '#3a2c54';
+      } else if (e.isBoss) {
+        // 난이도별 보스 스타일 (중간보스 / Easy 먹구름 / Molten 화염용왕 / Fallen 대마왕)
+        const style = e.def.bossStyle || 'storm';
+        const palette = {
+          storm: { body: '#6c5b8c', stroke: '#3a2c54', crown: '#ffd541', eye: '#ffe96b' },
+          easy: { body: '#5a6b8c', stroke: '#2c3a54', crown: '#dbe4f0', eye: '#a8e4ff' },
+          molten: { body: '#d9481f', stroke: '#701805', crown: '#ffcf38', eye: '#fff394' },
+          fallen: { body: '#34244d', stroke: '#150b24', crown: '#66f2ff', eye: '#70f5ff' },
+        }[style] || { body: '#6c5b8c', stroke: '#3a2c54', crown: '#ffd541', eye: '#ffe96b' };
+
+        const scale = e.radius / 26;
+        ctx.scale(scale, scale);
+
+        if (style === 'molten' || style === 'fallen') {
+          ctx.fillStyle = style === 'molten' ? 'rgba(255, 118, 42, 0.25)' : 'rgba(110, 232, 255, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 29, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = flash ? '#fff' : palette.body;
+        ctx.strokeStyle = palette.stroke;
         ctx.lineWidth = 2.8;
         ctx.beginPath();
         ctx.arc(-12, 4, 15, 0, Math.PI * 2);
@@ -1399,9 +1417,9 @@
         ctx.fill();
         ctx.stroke();
 
-        // 번개 왕관
-        ctx.fillStyle = '#ffd541';
-        ctx.strokeStyle = '#a87000';
+        // 왕관
+        ctx.fillStyle = palette.crown;
+        ctx.strokeStyle = palette.stroke;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(-11, -18);
@@ -1415,13 +1433,13 @@
         ctx.fill();
         ctx.stroke();
 
-        // 화난 귀여운 눈
-        ctx.fillStyle = '#ffe96b';
+        // 눈
+        ctx.fillStyle = palette.eye;
         ctx.beginPath();
         ctx.arc(-6, -1, 4, 0, Math.PI * 2);
         ctx.arc(8, -1, 4, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#241836';
+        ctx.fillStyle = '#181024';
         ctx.beginPath();
         ctx.arc(-5, -1, 2, 0, Math.PI * 2);
         ctx.arc(9, -1, 2, 0, Math.PI * 2);
