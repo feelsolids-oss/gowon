@@ -1037,6 +1037,67 @@
         const anyStunned = game.towers.some((t) => t.stunTimer > 0.5);
         assert('B6 지진(W24) 8초 후 타워 기절', anyStunned, `stuns=${game.towers.map((t) => t.stunTimer.toFixed(2)).join(',')}`);
       }
+
+      if (stage === 'C' || stage === 'all') {
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers.add('apple');
+        game.loadout = ['apple'];
+        game.deployToBattle();
+        game.coins = 5000;
+        const tiles = buildScoredTiles(game, true);
+        const placed = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+        const t = placed.tower;
+        game.selectedTower = t;
+
+        // Lv.5 (인덱스 4)까지 업그레이드 — 진화 불가/비활성 확인
+        for (let i = 0; i < 4; i++) game.debugUpgrade(t);
+        game.updateInspector();
+        const preEvoHidden = document.getElementById('insp-evo-box').classList.contains('hidden');
+        const preRes = game.evolveTower('apple_honey', t);
+        assert('C1 Lv.6 전 진화 비활성', preEvoHidden && !preRes.ok && preRes.reason === 'not_max_level', `hidden=${preEvoHidden}, reason=${preRes.reason}`);
+
+        // Lv.6 (인덱스 5) 도달 — 2개 버튼 노출 확인
+        game.debugUpgrade(t);
+        game.updateInspector();
+        const evoBtns = document.querySelectorAll('#insp-evo-box .evo-choice-btn').length;
+        const preDmg = t.getEffectiveDamage();
+        const preRate = t.getEffectiveFireRate();
+        const preRange = t.getStats().range;
+        const preSpent = t.totalSpent;
+
+        // 분기 선택 실행 (apple_honey: cost 350, dmg*1.15, rate*1.30, range+24)
+        const evoRes = game.evolveTower('apple_honey', t);
+        const postDmg = t.getEffectiveDamage();
+        const postRate = t.getEffectiveFireRate();
+        const postRange = t.getStats().range;
+        const inspName = document.getElementById('insp-name').textContent;
+        const expectedSell = Math.round((preSpent + 350) * 0.7);
+        const actualSell = t.getSellValue();
+
+        assert(
+          'C2 Lv.6 분기 버튼 2개 & 스탯/이름 즉시 반영',
+          evoBtns === 2 && evoRes.ok && postDmg > preDmg && postRate > preRate && postRange === preRange + 24 && inspName === '꿀사과 속사포',
+          `btns=${evoBtns}, dmg ${preDmg}→${postDmg}, rate ${preRate}→${postRate}, range ${preRange}→${postRange}, name=${inspName}`
+        );
+        assert('C3 판매 환불액(총투자+진화비 70%)', actualSell === expectedSell, `expected=${expectedSell}, actual=${actualSell}`);
+
+        // 렌더러 크래시 없음 확인
+        let renderOk = true;
+        try {
+          game.renderer.render(game);
+        } catch (e) {
+          renderOk = false;
+        }
+        assert('C4 진화 타워 렌더러(색 틴트+배지) 정상', renderOk, `branch=${t.branch}`);
+
+        // 새 판 초기화 확인
+        game.resetState('maisan');
+        const freshPlace = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+        assert('C5 새 판 시작 시 분기 초기화', freshPlace.ok && freshPlace.tower.branch === null, `branch=${freshPlace.tower?.branch}`);
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {

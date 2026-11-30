@@ -764,6 +764,23 @@
         ctx.stroke();
       }
 
+      // 진화 분기 색 틴트 오라 (판 내 진화 완료 시)
+      if (t.branch) {
+        const evos = t.getDef().evolutions || [];
+        const bIdx = evos.findIndex((e) => e.id === t.branch);
+        const tintStroke = bIdx === 1 ? 'rgba(56, 189, 248, 0.9)' : 'rgba(255, 196, 36, 0.95)';
+        const tintFill = bIdx === 1 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(255, 206, 68, 0.24)';
+        ctx.save();
+        ctx.fillStyle = tintFill;
+        ctx.strokeStyle = tintStroke;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y + 2, 23 + Math.sin(state.time * 5) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
       const recoil = t.recoil > 0 ? t.recoil : 0;
       const stunShake = t.stunTimer > 0 ? Math.sin(state.time * 42) * 2 : 0;
       ctx.translate(t.x + stunShake, t.y + bounce);
@@ -796,20 +813,21 @@
         ctx.restore();
       }
 
-      // Lv.1~Lv.6 배지 표시 (내부 인덱스 0~5 -> 표시 level + 1)
-      if (t.level > 0) {
+      // Lv.1~Lv.6 / 진화 배지 표시 (내부 인덱스 0~5 -> 표시 level + 1)
+      if (t.level > 0 || t.branch) {
         const def = t.getDef();
         const maxIdx = def && def.levels ? def.levels.length - 1 : 5;
         const isMax = t.level >= maxIdx;
-        const label = isMax ? 'MAX' : `Lv.${t.level + 1}`;
+        const label = t.branch ? '✨진화' : isMax ? 'MAX' : `Lv.${t.level + 1}`;
         ctx.save();
-        ctx.fillStyle = isMax ? '#ffbf2e' : '#5fb85b';
-        ctx.strokeStyle = isMax ? '#8f5900' : '#2d6b29';
+        ctx.fillStyle = t.branch ? '#ffb703' : isMax ? '#ffbf2e' : '#5fb85b';
+        ctx.strokeStyle = t.branch ? '#7c3f00' : isMax ? '#8f5900' : '#2d6b29';
         ctx.lineWidth = 1.4;
-        roundRectPath(ctx, t.x - 15, t.y + 16, 30, 13, 6);
+        const bw = t.branch ? 36 : 30;
+        roundRectPath(ctx, t.x - bw / 2, t.y + 16, bw, 13, 6);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = isMax ? '#4a2c00' : '#ffffff';
+        ctx.fillStyle = t.branch || isMax ? '#4a2c00' : '#ffffff';
         ctx.font = '800 9px "Noto Sans KR", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(label, t.x, t.y + 25.5);

@@ -73,7 +73,8 @@
       this.y = row * CONST.TILE + CONST.TILE / 2;
       this.type = type;
       this.onCliff = Boolean(onCliff);
-      this.level = 0; // Lv.0(기본) ~ Lv.5(MAX)
+      this.level = 0; // 내부 0~5 (표시 Lv.1~Lv.6)
+      this.branch = null; // Lv.6 진화 분기 id (판 내에서만 유지)
       this.totalSpent = TOWERS[type].cost;
       this.cooldown = 0;
       this.burstRemaining = 0;
@@ -91,6 +92,7 @@
       this.discountBuff = 0;
       this.rangeBuff = 0;
       this.sharedHiddenDetect = false;
+      this.sharedFlyingDetect = false;
       this.waveFireRateMult = 1;
     }
 
@@ -98,8 +100,44 @@
       return TOWERS[this.type];
     }
 
+    getEvolution() {
+      if (!this.branch) return null;
+      const evos = this.getDef().evolutions;
+      if (!Array.isArray(evos)) return null;
+      return evos.find((e) => e.id === this.branch) || null;
+    }
+
     getStats() {
-      return TOWERS[this.type].levels[this.level];
+      const base = TOWERS[this.type].levels[this.level];
+      const evo = this.getEvolution();
+      if (!evo || !evo.patch) return base;
+
+      const p = evo.patch;
+      const merged = { ...base };
+      if (merged.damage > 0 && p.damageMult) {
+        merged.damage = Math.max(1, Math.round(merged.damage * p.damageMult));
+      }
+      if (merged.fireRate > 0 && p.fireRateMult) {
+        merged.fireRate = Math.round(merged.fireRate * p.fireRateMult * 100) / 100;
+      }
+      if (p.rangeAdd) {
+        merged.range = (merged.range || 0) + p.rangeAdd;
+      }
+      if (p.splashAdd) {
+        merged.splash = (merged.splash || 0) + p.splashAdd;
+      }
+      if (Array.isArray(p.addFlags)) {
+        for (const f of p.addFlags) {
+          if (f === 'incomeBoost') {
+            merged.income = Math.round((merged.income || 0) * 1.25);
+          } else if (f === 'localDiscount') {
+            merged.discountBuff = Math.max(merged.discountBuff || 0, 0.10);
+          } else {
+            merged[f] = true;
+          }
+        }
+      }
+      return merged;
     }
 
     getNextStats() {
@@ -116,7 +154,7 @@
     }
 
     hasFlyingDetect() {
-      return Boolean(this.getStats().flyingDetect || this.onCliff);
+      return Boolean(this.getStats().flyingDetect || this.sharedFlyingDetect || this.onCliff);
     }
 
     hasLeadPierce() {
@@ -476,6 +514,7 @@
         inspKills: document.getElementById('insp-kills'),
         inspSpecial: document.getElementById('insp-special'),
         inspNext: document.getElementById('insp-next'),
+        inspEvoBox: document.getElementById('insp-evo-box'),
         targetModeRow: document.getElementById('target-mode-row'),
         btnTargetMode: document.getElementById('btn-target-mode'),
         btnUpgrade: document.getElementById('btn-upgrade'),
@@ -1370,12 +1409,19 @@
         t.discountBuff = 0;
         t.rangeBuff = 0;
         t.sharedHiddenDetect = false;
+        t.sharedFlyingDetect = false;
         t.affectedCount = 0;
       }
 
       for (const src of this.towers) {
-        if (!src.getDef().isSupport || src.stunTimer > 0) continue;
+        if (src.stunTimer > 0) continue;
         const srcStats = src.getStats();
+        const isAuraProvider =
+          src.getDef().isSupport ||
+          (srcStats.discountBuff && srcStats.discountBuff > 0) ||
+          srcStats.shareHiddenDetect ||
+          srcStats.shareFlyingDetect;
+        if (!isAuraProvider) continue;
         const srcRange = srcStats.range;
         let count = 0;
 
@@ -1386,13 +1432,58 @@
             t.fireRateBuff = Math.max(t.fireRateBuff, srcStats.fireRateBuff || 0);
             t.discountBuff = Math.max(t.discountBuff, srcStats.discountBuff || 0);
             t.rangeBuff = Math.max(t.rangeBuff, srcStats.rangeBuff || 0);
-            if (srcStats.shareHiddenDetect) {
-              t.sharedHiddenDetect = true;
-            }
+            if (srcStats.shareHiddenDetect) t.sharedHiddenDetect = true;
+            if (srcStats.shareFlyingDetect) t.sharedFlyingDetect = true;
           }
         }
         src.affectedCount = count;
       }
+    }
+
+    evolveTower(evoId, towerOverride = null) {
+      const t = towerOverride || this.selectedTower;
+      if (!t || !this.towers.includes(t)) return { ok: false, reason: 'invalid_tower' };
+      const def = t.getDef();
+      if (t.level < def.levels.length - 1) return { ok: false, reason: 'not_max_level' };
+      if (t.branch) return { ok: false, reason: 'already_evolved' };
+      const evos = Array.isArray(def.evolutions) ? def.evolutions : [];
+      const evo = evos.find((e) => e.id === evoId);
+      if (!evo) return { ok: false, reason: 'invalid_evo' };
+      if (this.coins < evo.cost) {
+        this.sound.error();
+        this.showToast(`🪙 진화 캐시가 부족해요! (${evo.cost} 필요)`);
+        return { ok: false, reason: 'no_coins', cost: evo.cost };
+      }
+
+      this.coins -= evo.cost;
+      t.totalSpent += evo.cost;
+      t.branch = evo.id;
+      this.recalculateAuras();
+      this.syncWaveModTowerEffects();
+
+      if (!this.simMode) {
+        this.stats.evolutionsCount = (this.stats.evolutionsCount || 0) + 1;
+        this.saveProfile();
+      }
+
+      this.sound.upgrade();
+      this.spawnBurst(t.x, t.y, '#ffe066', 22);
+      this.particles.push({
+        kind: 'ring',
+        x: t.x,
+        y: t.y,
+        startR: 12,
+        endR: 58,
+        life: 0.45,
+        maxLife: 0.45,
+        color: '#ffb703',
+      });
+      this.addFloatingText(t.x, t.y - 28, `✨ ${evo.name}!`, '#ffe875', true);
+      this.showToast(`✨ ${def.name} → [${evo.name}] 진화 완료!`);
+
+      this.updateHUD();
+      this.updateInspector();
+      return { ok: true, evo };
     }
 
     upgradeSelectedTower() {
@@ -1920,6 +2011,12 @@
         const upCost = this.selectedTower.getUpgradeCost();
         if (upCost > 0) {
           this.el.btnUpgrade.disabled = this.coins < upCost;
+        } else if (this.el.inspEvoBox && !this.el.inspEvoBox.classList.contains('hidden')) {
+          const evos = this.selectedTower.getDef().evolutions || [];
+          const btns = this.el.inspEvoBox.querySelectorAll('.evo-choice-btn');
+          btns.forEach((b, idx) => {
+            if (evos[idx]) b.disabled = this.coins < evos[idx].cost;
+          });
         }
       }
     }
@@ -1960,13 +2057,19 @@
       const maxIdx = def.levels.length - 1;
       const maxDisp = def.levels.length;
       const displayLv = t.level + 1;
+      const evo = t.getEvolution();
 
       this.el.inspEmoji.textContent = def.emoji;
-      this.el.inspName.textContent = def.name;
-      this.el.inspLevel.textContent = t.level >= maxIdx ? `Lv.${maxDisp} MAX` : `Lv.${displayLv} / ${maxDisp}`;
-      this.el.inspRole.textContent = def.role;
+      this.el.inspName.textContent = evo ? evo.name : def.name;
+      this.el.inspLevel.textContent = evo
+        ? `✨ 진화 MAX`
+        : t.level >= maxIdx
+          ? `Lv.${maxDisp} MAX`
+          : `Lv.${displayLv} / ${maxDisp}`;
+      this.el.inspRole.textContent = evo ? `${def.name} 진화 · ${def.role}` : def.role;
 
       const chips = [];
+      if (evo) chips.push({ text: `✨ ${evo.name}`, cls: 'unlock' });
       if (t.stunTimer > 0) chips.push({ text: `⚡ 기절 (${t.stunTimer.toFixed(1)}s)`, cls: 'unlock' });
       if (t.onCliff && !t.isNonCombat()) chips.push({ text: '⛰️ 고지대(+10%)', cls: 'unlock' });
       if (!t.isNonCombat() && t.hasFlyingDetect()) chips.push({ text: '🪽 대공', cls: '' });
@@ -2084,6 +2187,33 @@
         this.el.inspNext.classList.remove('hidden');
       } else {
         this.el.inspNext.classList.add('hidden');
+      }
+
+      if (evo) {
+        this.el.inspSpecial.textContent = `✨ 진화 효과: ${evo.desc}`;
+      }
+
+      if (this.el.inspEvoBox) {
+        const evos = Array.isArray(def.evolutions) ? def.evolutions : [];
+        if (t.level >= maxIdx && evos.length > 0 && !t.branch) {
+          this.el.inspEvoBox.classList.remove('hidden');
+          this.el.inspEvoBox.innerHTML = `<div class="insp-evo-title">✨ Lv.6 진화 분기 선택 (판 내 유지)</div>`;
+          for (const opt of evos) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'action-btn evo-choice-btn';
+            btn.disabled = this.coins < opt.cost;
+            btn.innerHTML = `
+              <div class="evo-btn-top"><span>✨ ${opt.name}</span><span>🪙 ${opt.cost}</span></div>
+              <div class="evo-btn-desc">${opt.desc}</div>
+            `;
+            btn.addEventListener('click', () => this.evolveTower(opt.id));
+            this.el.inspEvoBox.appendChild(btn);
+          }
+        } else {
+          this.el.inspEvoBox.classList.add('hidden');
+          this.el.inspEvoBox.innerHTML = '';
+        }
       }
 
       this.el.btnTargetMode.textContent = t.getTargetMode().label;

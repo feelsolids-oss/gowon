@@ -1939,6 +1939,48 @@ html, body {
   }
 }
 
+.insp-evo-box {
+  background: #fff9e6;
+  border: 2px solid #f2c95d;
+  border-radius: 12px;
+  padding: 7px 8px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.insp-evo-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #8f5600;
+}
+
+.evo-choice-btn {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 7px 9px;
+  background: linear-gradient(180deg, #ffe27a 0%, #f5b726 100%);
+  color: #4f2e00;
+  box-shadow: 0 3px 0 #c28008;
+  text-align: left;
+}
+
+.evo-btn-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.evo-btn-desc {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #6b4104;
+}
+
 .hud-wave-mods {
   display: inline-flex;
   align-items: center;
