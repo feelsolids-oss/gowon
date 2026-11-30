@@ -5,7 +5,7 @@
   const COLS = 15;
   const ROWS = 10;
 
-  // 전북특별자치도 진안군 대표 관광지 3종 맵
+  // 전북특별자치도 진안군 대표 관광지 3종 맵 (+ 고지대 Cliff 타일 추가!)
   const MAPS = {
     maisan: {
       id: 'maisan',
@@ -24,7 +24,7 @@
         pathInner: '#f7e3be',
         petals: true,
       },
-      startCoins: 160,
+      startCoins: 170,
       startLives: 20,
       waypoints: [
         [-0.5, 2],
@@ -35,6 +35,13 @@
         [11, 2],
         [11, 7],
         [14, 7],
+      ],
+      // 고지대(Cliff) 타일: 여기 배치된 타워는 비행(Flying) 적 공격 가능 + 사거리 +10%!
+      cliffTiles: [
+        [5, 3],
+        [9, 4],
+        [5, 6],
+        [9, 6],
       ],
       pondTiles: [],
       streamCol: null,
@@ -75,7 +82,7 @@
         pathInner: '#f3dec0',
         petals: false,
       },
-      startCoins: 175,
+      startCoins: 185,
       startLives: 20,
       waypoints: [
         [-0.5, 1],
@@ -86,6 +93,12 @@
         [1, 3],
         [1, 8],
         [14, 8],
+      ],
+      cliffTiles: [
+        [6, 2],
+        [8, 2],
+        [3, 5],
+        [10, 4],
       ],
       pondTiles: [
         [6, 4], [7, 4], [8, 4],
@@ -106,7 +119,6 @@
         { type: 'bush', col: 9, row: 9 },
         { type: 'flower', col: 5, row: 2, color: '#ffa372' },
         { type: 'flower', col: 9, row: 2, color: '#ffd166' },
-        { type: 'flower', col: 3, row: 5, color: '#9be2ff' },
         { type: 'flower', col: 13, row: 6, color: '#c4a6ff' },
         { type: 'flower', col: 6, row: 9, color: '#ff9b71' },
       ],
@@ -128,7 +140,7 @@
         pathInner: '#ebd8bc',
         petals: false,
       },
-      startCoins: 190,
+      startCoins: 200,
       startLives: 20,
       waypoints: [
         [-0.5, 2],
@@ -137,6 +149,12 @@
         [2, 5],
         [2, 8],
         [14, 8],
+      ],
+      cliffTiles: [
+        [5, 3],
+        [9, 3],
+        [5, 6],
+        [9, 6],
       ],
       pondTiles: [],
       streamCol: 7,
@@ -154,13 +172,11 @@
         { type: 'pine', col: 12, row: 9 },
         { type: 'flower', col: 4, row: 3, color: '#ffd166' },
         { type: 'flower', col: 10, row: 3, color: '#ff8da1' },
-        { type: 'flower', col: 5, row: 6, color: '#9be2ff' },
-        { type: 'flower', col: 9, row: 6, color: '#ff9b71' },
       ],
     },
   };
 
-  // TDS 스타일 0~5레벨 구조화 타워 7종 (공격 5 + 농장 1 + 서포트 1)
+  // TDS 스타일 0~5레벨 타워 7종 (대공·은신감지·납관통·화상도트·방어관통 역할 분담!)
   const TOWERS = {
     apple: {
       id: 'apple',
@@ -170,19 +186,18 @@
       emoji: '🍎',
       bgColor: '#ffe0e2',
       accentColor: '#e04852',
-      role: '만능 연사 · 은신/연사 해금',
-      shortDesc: 'Lv.2 은신감지 · Lv.3 범위 · Lv.5 3연사',
+      role: '대공/은신 연사 · 기본 딜러',
+      shortDesc: 'Lv.1 대공 · Lv.2 은신 · Lv.5 3연사',
       cost: 40,
       maxCount: 8,
-      special: '초반을 든든히 지키며 레벨업 시 은신 감지, 과즙 스플래시, 3연발 연사 모드를 해금합니다.',
-      // Lv.0(기본) ~ Lv.5(MAX)
+      special: 'Lv.1 대공, Lv.2 은신 감지, Lv.3 스플래시, Lv.5 3연사 해금! (납/중장갑은 관통 불가)',
       levels: [
         { damage: 11, range: 135, fireRate: 1.45, projSpeed: 470, upgradeCost: 45 },
-        { damage: 16, range: 145, fireRate: 1.65, projSpeed: 490, upgradeCost: 85 },
-        { damage: 22, range: 158, fireRate: 1.85, projSpeed: 520, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 160 },
-        { damage: 30, range: 170, fireRate: 2.05, projSpeed: 540, hiddenDetect: true, splash: 42, unlockNote: '💥 과즙 스플래시 해금', upgradeCost: 310 },
-        { damage: 36, range: 182, fireRate: 2.15, projSpeed: 560, hiddenDetect: true, splash: 48, burstCount: 2, unlockNote: '⚡ 2연사 모드 전환', upgradeCost: 580 },
-        { damage: 46, range: 198, fireRate: 2.35, projSpeed: 600, hiddenDetect: true, splash: 56, burstCount: 3, unlockNote: '⚡ 황금 3연사 모드 해금', upgradeCost: 0 },
+        { damage: 16, range: 145, fireRate: 1.65, projSpeed: 490, flyingDetect: true, unlockNote: '🪽 대공 공격 해금', upgradeCost: 85 },
+        { damage: 22, range: 158, fireRate: 1.85, projSpeed: 520, flyingDetect: true, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 160 },
+        { damage: 30, range: 170, fireRate: 2.05, projSpeed: 540, flyingDetect: true, hiddenDetect: true, splash: 42, unlockNote: '💥 과즙 스플래시 해금', upgradeCost: 310 },
+        { damage: 36, range: 182, fireRate: 2.15, projSpeed: 560, flyingDetect: true, hiddenDetect: true, splash: 48, burstCount: 2, unlockNote: '⚡ 2연사 모드 전환', upgradeCost: 580 },
+        { damage: 46, range: 198, fireRate: 2.35, projSpeed: 600, flyingDetect: true, hiddenDetect: true, splash: 56, burstCount: 3, unlockNote: '⚡ 황금 3연사 모드 해금', upgradeCost: 0 },
       ],
     },
     watermelon: {
@@ -194,17 +209,17 @@
       bgColor: '#d9f6e2',
       accentColor: '#3cb371',
       role: '광역 둔화 서포터',
-      shortDesc: '과즙 폭발로 범위 둔화 · Lv.5 은신감지',
+      shortDesc: '과즙 범위 둔화 · 분열 적(Breaker) 특효',
       cost: 65,
       maxCount: 6,
-      special: '시원한 진안 고원 수박! 레벨업 시 광역 둔화 범위와 빙결 감속률이 크게 늘어납니다.',
+      special: '시원한 과즙 폭발로 다수의 적과 분열 적을 묶어둡니다. Lv.5에 은신 감지를 해금합니다.',
       levels: [
-        { damage: 10, range: 130, fireRate: 1.0, projSpeed: 380, slowFactor: 0.62, slowDuration: 2.0, splash: 44, upgradeCost: 60 },
-        { damage: 15, range: 142, fireRate: 1.1, projSpeed: 400, slowFactor: 0.54, slowDuration: 2.3, splash: 52, upgradeCost: 115 },
-        { damage: 22, range: 155, fireRate: 1.2, projSpeed: 420, slowFactor: 0.48, slowDuration: 2.6, splash: 62, upgradeCost: 210 },
-        { damage: 32, range: 168, fireRate: 1.32, projSpeed: 440, slowFactor: 0.42, slowDuration: 3.0, splash: 76, unlockNote: '❄️ 극한 과즙 스플래시 확대', upgradeCost: 390 },
-        { damage: 46, range: 182, fireRate: 1.45, projSpeed: 460, slowFactor: 0.36, slowDuration: 3.4, splash: 86, upgradeCost: 680 },
-        { damage: 64, range: 198, fireRate: 1.6, projSpeed: 490, slowFactor: 0.30, slowDuration: 3.8, splash: 98, hiddenDetect: true, unlockNote: '👁️ 은신 감지 + 초대형 수박 폭풍', upgradeCost: 0 },
+        { damage: 10, range: 130, fireRate: 1.0, projSpeed: 380, slowFactor: 0.62, slowDuration: 2.0, splash: 46, upgradeCost: 60 },
+        { damage: 15, range: 142, fireRate: 1.1, projSpeed: 400, slowFactor: 0.54, slowDuration: 2.3, splash: 54, upgradeCost: 115 },
+        { damage: 22, range: 155, fireRate: 1.2, projSpeed: 420, slowFactor: 0.48, slowDuration: 2.6, splash: 64, upgradeCost: 210 },
+        { damage: 32, range: 168, fireRate: 1.32, projSpeed: 440, slowFactor: 0.42, slowDuration: 3.0, splash: 78, unlockNote: '❄️ 극한 과즙 스플래시 확대', upgradeCost: 390 },
+        { damage: 46, range: 182, fireRate: 1.45, projSpeed: 460, slowFactor: 0.36, slowDuration: 3.4, splash: 88, upgradeCost: 680 },
+        { damage: 64, range: 198, fireRate: 1.6, projSpeed: 490, slowFactor: 0.30, slowDuration: 3.8, splash: 100, hiddenDetect: true, unlockNote: '👁️ 은신 감지 + 초대형 수박 폭풍', upgradeCost: 0 },
       ],
     },
     pig: {
@@ -215,18 +230,18 @@
       emoji: '🐷',
       bgColor: '#f4e6de',
       accentColor: '#6d5149',
-      role: '근중거리 충격파 · 기절',
-      shortDesc: 'Lv.2 스플래시 · Lv.4 기절 · Lv.5 2연타',
+      role: '폭발 납 관통 · 충격 기절',
+      shortDesc: 'Lv.2 폭발(납 타격) · Lv.4 기절 · Lv.5 2연타',
       cost: 80,
       maxCount: 6,
-      special: '진안 명품 흑돼지 깜도야! Lv.2부터 광역 충격파, Lv.4 충격 기절, Lv.5 2연타를 해금합니다.',
+      special: 'Lv.2 고원 충격파 해금 시 납(Lead) 적 타격 & 방어력 관통 가능! 분열 적과 중장갑에 강력합니다.',
       levels: [
         { damage: 24, range: 120, fireRate: 0.85, projSpeed: 370, upgradeCost: 75 },
         { damage: 36, range: 128, fireRate: 0.95, projSpeed: 390, upgradeCost: 145 },
-        { damage: 50, range: 138, fireRate: 1.05, projSpeed: 410, splash: 68, unlockNote: '💥 고원 충격파 스플래시 해금', upgradeCost: 260 },
-        { damage: 68, range: 148, fireRate: 1.15, projSpeed: 430, splash: 82, upgradeCost: 470 },
-        { damage: 92, range: 158, fireRate: 1.25, projSpeed: 450, splash: 94, stunChance: 0.35, stunDuration: 0.45, unlockNote: '💫 충격 기절(35%) 해금', upgradeCost: 820 },
-        { damage: 118, range: 172, fireRate: 1.35, projSpeed: 480, splash: 106, stunChance: 0.45, stunDuration: 0.55, burstCount: 2, hiddenDetect: true, unlockNote: '⚡ 2연속 강타 + 👁️ 은신 감지', upgradeCost: 0 },
+        { damage: 50, range: 138, fireRate: 1.05, projSpeed: 410, splash: 68, leadPierce: true, armorPierce: true, unlockNote: '💥 폭발 충격파 + ⚙️ 납/방어 관통 해금', upgradeCost: 260 },
+        { damage: 68, range: 148, fireRate: 1.15, projSpeed: 430, splash: 82, leadPierce: true, armorPierce: true, upgradeCost: 470 },
+        { damage: 92, range: 158, fireRate: 1.25, projSpeed: 450, splash: 94, leadPierce: true, armorPierce: true, stunChance: 0.35, stunDuration: 0.45, unlockNote: '💫 충격 기절(35%) 해금', upgradeCost: 820 },
+        { damage: 118, range: 172, fireRate: 1.35, projSpeed: 480, splash: 106, leadPierce: true, armorPierce: true, stunChance: 0.45, stunDuration: 0.55, burstCount: 2, hiddenDetect: true, unlockNote: '⚡ 2연속 강타 + 👁️ 은신 감지', upgradeCost: 0 },
       ],
     },
     chili: {
@@ -237,18 +252,18 @@
       emoji: '🌶️',
       bgColor: '#ffe4cf',
       accentColor: '#e65100',
-      role: '초장거리 은신 저격수',
-      shortDesc: 'Lv.2 은신감지 · Lv.4 폭발탄 · 치명타',
+      role: '대공 · 화상 도트 · 납 관통 저격',
+      shortDesc: '기본 대공 · Lv.1 화상 도트 · Lv.3 납 관통',
       cost: 95,
       maxCount: 6,
-      special: '청정 진안고원 홍고추! 먼 거리에서 은신 적을 저격하고 고레벨에는 화끈한 폭발 치명타를 날립니다.',
+      special: '기본 대공 저격! Lv.1 방어 무시 화상(DoT), Lv.2 은신 감지, Lv.3 화염 납(Lead) 관통을 해금합니다.',
       levels: [
-        { damage: 32, range: 195, fireRate: 0.72, projSpeed: 650, critChance: 0.22, critMult: 1.8, upgradeCost: 85 },
-        { damage: 48, range: 215, fireRate: 0.80, projSpeed: 680, critChance: 0.28, critMult: 1.9, upgradeCost: 165 },
-        { damage: 68, range: 235, fireRate: 0.90, projSpeed: 710, critChance: 0.34, critMult: 2.0, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 300 },
-        { damage: 96, range: 255, fireRate: 1.00, projSpeed: 740, critChance: 0.40, critMult: 2.1, hiddenDetect: true, upgradeCost: 520 },
-        { damage: 132, range: 275, fireRate: 1.12, projSpeed: 780, critChance: 0.48, critMult: 2.2, hiddenDetect: true, splash: 58, unlockNote: '💥 매운 화염 스플래시 해금', upgradeCost: 900 },
-        { damage: 185, range: 300, fireRate: 1.25, projSpeed: 840, critChance: 0.58, critMult: 2.4, hiddenDetect: true, splash: 74, unlockNote: '🔥 극화력 치명타 저격(58%)', upgradeCost: 0 },
+        { damage: 30, range: 195, fireRate: 0.72, projSpeed: 650, flyingDetect: true, critChance: 0.22, critMult: 1.8, upgradeCost: 85 },
+        { damage: 44, range: 215, fireRate: 0.80, projSpeed: 680, flyingDetect: true, critChance: 0.28, critMult: 1.9, burnDps: 10, burnDuration: 3.0, unlockNote: '🔥 방어 무시 화상 도트(10/s) 해금', upgradeCost: 165 },
+        { damage: 64, range: 235, fireRate: 0.90, projSpeed: 710, flyingDetect: true, hiddenDetect: true, critChance: 0.34, critMult: 2.0, burnDps: 16, burnDuration: 3.2, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 300 },
+        { damage: 90, range: 255, fireRate: 1.00, projSpeed: 740, flyingDetect: true, hiddenDetect: true, leadPierce: true, critChance: 0.40, critMult: 2.1, burnDps: 24, burnDuration: 3.5, unlockNote: '⚙️ 화염 납(Lead) 관통 해금', upgradeCost: 520 },
+        { damage: 126, range: 275, fireRate: 1.12, projSpeed: 780, flyingDetect: true, hiddenDetect: true, leadPierce: true, armorPierce: true, critChance: 0.48, critMult: 2.2, burnDps: 34, burnDuration: 3.8, splash: 58, unlockNote: '💥 화염 폭발 + 방어력 완전 관통', upgradeCost: 900 },
+        { damage: 175, range: 300, fireRate: 1.25, projSpeed: 840, flyingDetect: true, hiddenDetect: true, leadPierce: true, armorPierce: true, critChance: 0.58, critMult: 2.4, burnDps: 48, burnDuration: 4.0, splash: 74, unlockNote: '🔥 극화력 치명타 저격(58%)', upgradeCost: 0 },
       ],
     },
     redginseng: {
@@ -259,18 +274,18 @@
       emoji: '🫚',
       bgColor: '#ffe8cc',
       accentColor: '#c94a24',
-      role: '최상급 사포닌 광역 딜러',
-      shortDesc: 'Lv.3 은신감지 · Lv.5 2연발 사포닌 파동',
+      role: '사포닌 방어·납 관통 에이스',
+      shortDesc: '기본 납/방어 관통 · Lv.2 대공 · Lv.3 은신',
       cost: 140,
       maxCount: 4,
-      special: '진안의 자부심 홍삼! 강력한 사포닌 광역 파동으로 보스와 대규모 웨이브를 제압하는 에이스 딜러입니다.',
+      special: 'Lv.0부터 납(Lead)과 방어력(Defense)을 100% 관통하는 사포닌 에너지 파동! 만능 최종 병기입니다.',
       levels: [
-        { damage: 34, range: 150, fireRate: 0.78, projSpeed: 420, splash: 56, upgradeCost: 120 },
-        { damage: 52, range: 162, fireRate: 0.88, projSpeed: 440, splash: 64, upgradeCost: 230 },
-        { damage: 76, range: 175, fireRate: 0.98, projSpeed: 460, splash: 74, upgradeCost: 420 },
-        { damage: 108, range: 190, fireRate: 1.10, projSpeed: 490, splash: 84, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 720 },
-        { damage: 150, range: 205, fireRate: 1.22, projSpeed: 520, splash: 94, hiddenDetect: true, upgradeCost: 1200 },
-        { damage: 195, range: 225, fireRate: 1.35, projSpeed: 560, splash: 108, hiddenDetect: true, burstCount: 2, unlockNote: '⚡ 황금 2연발 사포닌 파동', upgradeCost: 0 },
+        { damage: 34, range: 150, fireRate: 0.78, projSpeed: 420, splash: 56, leadPierce: true, armorPierce: true, upgradeCost: 120 },
+        { damage: 52, range: 162, fireRate: 0.88, projSpeed: 440, splash: 64, leadPierce: true, armorPierce: true, upgradeCost: 230 },
+        { damage: 76, range: 175, fireRate: 0.98, projSpeed: 460, splash: 74, leadPierce: true, armorPierce: true, flyingDetect: true, unlockNote: '🪽 대공 사포닌 파동 해금', upgradeCost: 420 },
+        { damage: 108, range: 190, fireRate: 1.10, projSpeed: 490, splash: 84, leadPierce: true, armorPierce: true, flyingDetect: true, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 720 },
+        { damage: 150, range: 205, fireRate: 1.22, projSpeed: 520, splash: 94, leadPierce: true, armorPierce: true, flyingDetect: true, hiddenDetect: true, upgradeCost: 1200 },
+        { damage: 195, range: 225, fireRate: 1.35, projSpeed: 560, splash: 108, leadPierce: true, armorPierce: true, flyingDetect: true, hiddenDetect: true, burstCount: 2, unlockNote: '⚡ 황금 2연발 사포닌 파동', upgradeCost: 0 },
       ],
     },
     farm: {
@@ -323,7 +338,7 @@
 
   const TOWER_ORDER = ['apple', 'watermelon', 'pig', 'chili', 'redginseng', 'farm', 'support'];
 
-  // 진안고원 침입자 6종 + 분열 미니 슬라임 (용담 물안개 계열 = 은신 특성!)
+  // 진안고원 침입자 (Hidden / Lead / Defense / Flying / Breaker 분열형 / Stun 보스!)
   const ENEMIES = {
     caterpillar: {
       id: 'caterpillar',
@@ -349,7 +364,7 @@
     },
     boar: {
       id: 'boar',
-      name: '욕심쟁이 멧돼지',
+      name: '강철 멧돼지',
       emoji: '🐗',
       hp: 135,
       speed: 44,
@@ -357,29 +372,31 @@
       damage: 2,
       radius: 17,
       color: '#8c614c',
+      defense: 0.30, // 방어력 30%
     },
     magpie: {
       id: 'magpie',
-      name: '곶감 도둑 까치',
+      name: '비행 곶감 까치',
       emoji: '🐦',
-      hp: 90,
-      speed: 90,
+      hp: 82,
+      speed: 88,
       reward: 15,
       damage: 2,
       radius: 15,
       color: '#4e678f',
+      flying: true, // 비행 (대공 or 고지대 타워만 타격!)
     },
     mistSlime: {
       id: 'mistSlime',
       name: '은신 물안개 슬라임',
       emoji: '👻',
-      hp: 120,
+      hp: 115,
       speed: 54,
       reward: 14,
       damage: 2,
       radius: 18,
       color: '#78d2f5',
-      hidden: true,
+      hidden: true, // 은신!
       splitInto: 'miniMist',
       splitCount: 2,
     },
@@ -387,7 +404,7 @@
       id: 'miniMist',
       name: '은신 꼬마 물방울',
       emoji: '💧',
-      hp: 38,
+      hp: 36,
       speed: 82,
       reward: 5,
       damage: 1,
@@ -395,21 +412,65 @@
       color: '#a6e5ff',
       hidden: true,
     },
+    ironBeetle: {
+      id: 'ironBeetle',
+      name: '무쇠 장수풍뎅이',
+      emoji: '⚙️',
+      hp: 140,
+      speed: 42,
+      reward: 20,
+      damage: 2,
+      radius: 18,
+      color: '#5c6675',
+      lead: true, // 납(Lead): 일반 공격 피해 0! 폭발·화염·사포닌만 피해!
+      defense: 0.25, // 방어력 25%
+    },
+    breaker: {
+      id: 'breaker',
+      name: '마이산 바위 분열체',
+      emoji: '🪨',
+      hp: 170,
+      speed: 46,
+      reward: 18,
+      damage: 3,
+      radius: 19,
+      color: '#8e877a',
+      defense: 0.35, // 방어력 35%
+      isBreaker: true,
+      splitInto: 'miniBreaker',
+      splitCount: 3, // 사망 시 3마리로 분열!
+    },
+    miniBreaker: {
+      id: 'miniBreaker',
+      name: '꼬마 돌멩이',
+      emoji: '🧱',
+      hp: 42,
+      speed: 84,
+      reward: 5,
+      damage: 1,
+      radius: 12,
+      color: '#ada698',
+      defense: 0.20,
+    },
     boss: {
       id: 'boss',
       name: '거대 태풍 구름대왕',
       emoji: '🌪️',
-      hp: 820,
+      hp: 860,
       speed: 35,
-      reward: 90,
+      reward: 95,
       damage: 5,
       radius: 26,
       color: '#6b5b95',
+      defense: 0.40, // 방어력 40%
       isBoss: true,
+      stunCooldown: 7.5, // 7.5초마다 주변 타워 기절 충격파!
+      stunRadius: 165,
+      stunDuration: 2.6,
     },
   };
 
-  // 진안군 자원 도감 데이터 (특산물 & 관광지)
+  // 진안군 자원 도감 데이터
   const ENCYCLOPEDIA = {
     specialties: [
       {
@@ -417,21 +478,21 @@
         name: '진안 홍삼 (인삼)',
         tag: '대한민국 홍삼 메카',
         desc: '해발 300~400m 진안고원의 큰 일교차 속에서 자라 조직이 단단하고 사포닌 함량이 풍부한 진안 대표 특산물입니다.',
-        gameRole: '게임 내: 사포닌 광역 포격 · Lv.5 2연발 파동',
+        gameRole: '게임 내: 기본 납/방어력 관통 · Lv.2 대공 · Lv.3 은신 · Lv.5 2연발',
       },
       {
         emoji: '🐷',
         name: "진안 흑돼지 '깜도야'",
         tag: '진안 대표 축산 브랜드',
         desc: '청정 고원의 맑은 물과 공기로 길러 육질이 쫄깃하고 고소한 진안군의 대표 향토 먹거리 브랜드입니다.',
-        gameRole: '게임 내: Lv.2 충격파 스플래시 · Lv.4 기절 · Lv.5 2연타',
+        gameRole: '게임 내: Lv.2 폭발 충격파(납/방어 관통) · Lv.4 기절 · Lv.5 2연타',
       },
       {
         emoji: '🍎',
         name: '진안 고랭지 사과',
         tag: '고당도·아삭한 식감',
         desc: '풍부한 일조량과 서늘한 밤 기온 덕분에 과육이 단단하고 당도가 뛰어난 진안 명품 과일입니다.',
-        gameRole: '게임 내: Lv.2 은신 감지 · Lv.3 범위 · Lv.5 3연사 모드',
+        gameRole: '게임 내: Lv.1 대공 · Lv.2 은신 감지 · Lv.3 범위 · Lv.5 3연사',
       },
       {
         emoji: '🌾',
@@ -445,14 +506,14 @@
         name: '진안 고원 수박',
         tag: '여름 대표 고랭지 과일',
         desc: '일교차가 큰 고원에서 재배되어 아삭하고 당도가 높아 여름철 큰 사랑을 받는 진안 특산 수박입니다.',
-        gameRole: '게임 내: 시원한 과즙 폭발 광역 둔화 · Lv.5 은신 감지',
+        gameRole: '게임 내: 시원한 과즙 폭발 광역 둔화 · 분열 적(Breaker) 특효',
       },
       {
         emoji: '🌶️',
         name: '진안 청정 고추 & 풍물단',
         tag: '청정 농특산물 · 진안홍삼축제',
         desc: '맑은 바람에 말린 진안 고추와 신명나는 진안 풍물놀이·홍삼축제 문화는 진안의 활력을 상징합니다.',
-        gameRole: '게임 내: 고추(초장거리 은신 저격) · 풍물단(공속/할인 버프)',
+        gameRole: '게임 내: 고추(기본 대공·화상 도트·납 관통) · 풍물단(공속/할인 버프)',
       },
     ],
     landmarks: [
@@ -494,40 +555,40 @@
     ],
   };
 
-  // 15개 기본 웨이브 (5단계 성장과 농장 경제에 맞춰 6웨이브부터 은신 적 등장!)
+  // 15개 기본 웨이브: 방어력(W3) -> 보스 기절(W5) -> 은신(W6) -> 비행(W7) -> 납(W8) -> 분열 Breaker(W9) 순차 도입!
   const WAVES = [
     { groups: [{ type: 'caterpillar', count: 7, interval: 0.95 }] },
     { groups: [{ type: 'caterpillar', count: 10, interval: 0.85 }, { type: 'hopper', count: 4, interval: 0.72, delay: 1.0 }] },
     { groups: [{ type: 'caterpillar', count: 8, interval: 0.75 }, { type: 'boar', count: 4, interval: 1.15, delay: 1.0 }] },
-    { groups: [{ type: 'hopper', count: 10, interval: 0.55 }, { type: 'caterpillar', count: 8, interval: 0.65, delay: 0.8 }] },
+    { groups: [{ type: 'hopper', count: 10, interval: 0.55 }, { type: 'boar', count: 5, interval: 1.0, delay: 0.8 }] },
     {
       groups: [
         { type: 'boar', count: 4, interval: 1.1 },
-        { type: 'boss', count: 1, interval: 1.0, delay: 1.2, hpScale: 0.9 },
+        { type: 'boss', count: 1, interval: 1.0, delay: 1.2, hpScale: 0.85 },
         { type: 'caterpillar', count: 6, interval: 0.7, delay: 1.2 },
       ],
     },
     { groups: [{ type: 'mistSlime', count: 5, interval: 1.15 }, { type: 'hopper', count: 9, interval: 0.52, delay: 1.1 }] },
-    { groups: [{ type: 'magpie', count: 9, interval: 0.68 }, { type: 'boar', count: 6, interval: 1.0, delay: 1.0 }] },
-    { groups: [{ type: 'mistSlime', count: 8, interval: 0.95 }, { type: 'magpie', count: 9, interval: 0.65, delay: 0.9 }] },
-    { groups: [{ type: 'boar', count: 11, interval: 0.78 }, { type: 'hopper', count: 14, interval: 0.42, delay: 0.8 }] },
+    { groups: [{ type: 'magpie', count: 8, interval: 0.72 }, { type: 'boar', count: 6, interval: 1.0, delay: 1.0 }] },
+    { groups: [{ type: 'ironBeetle', count: 5, interval: 1.15 }, { type: 'mistSlime', count: 6, interval: 0.95, delay: 1.0 }] },
+    { groups: [{ type: 'breaker', count: 5, interval: 1.2 }, { type: 'magpie', count: 8, interval: 0.65, delay: 0.9 }] },
     {
       groups: [
-        { type: 'mistSlime', count: 6, interval: 0.9 },
-        { type: 'boss', count: 1, interval: 1.0, delay: 1.0, hpScale: 1.8 },
-        { type: 'magpie', count: 10, interval: 0.58, delay: 1.2 },
+        { type: 'ironBeetle', count: 5, interval: 1.0 },
+        { type: 'boss', count: 1, interval: 1.0, delay: 1.0, hpScale: 1.75 },
+        { type: 'breaker', count: 4, interval: 1.1, delay: 1.2 },
       ],
     },
-    { groups: [{ type: 'magpie', count: 14, interval: 0.5 }, { type: 'mistSlime', count: 9, interval: 0.78, delay: 0.8 }] },
-    { groups: [{ type: 'boar', count: 15, interval: 0.66 }, { type: 'magpie', count: 13, interval: 0.48, delay: 0.8 }] },
-    { groups: [{ type: 'mistSlime', count: 12, interval: 0.7 }, { type: 'hopper', count: 18, interval: 0.35, delay: 0.8 }] },
-    { groups: [{ type: 'boar', count: 14, interval: 0.62 }, { type: 'magpie', count: 16, interval: 0.44, delay: 0.7 }, { type: 'mistSlime', count: 9, interval: 0.68, delay: 0.7 }] },
+    { groups: [{ type: 'magpie', count: 12, interval: 0.52 }, { type: 'mistSlime', count: 8, interval: 0.78, delay: 0.8 }] },
+    { groups: [{ type: 'ironBeetle', count: 9, interval: 0.82 }, { type: 'breaker', count: 7, interval: 0.95, delay: 0.8 }] },
+    { groups: [{ type: 'mistSlime', count: 10, interval: 0.72 }, { type: 'magpie', count: 12, interval: 0.48, delay: 0.8 }] },
+    { groups: [{ type: 'ironBeetle', count: 10, interval: 0.72 }, { type: 'breaker', count: 8, interval: 0.85, delay: 0.7 }, { type: 'magpie', count: 10, interval: 0.5, delay: 0.7 }] },
     {
       groups: [
-        { type: 'boar', count: 10, interval: 0.62 },
-        { type: 'boss', count: 2, interval: 3.2, delay: 1.0, hpScale: 2.9 },
-        { type: 'mistSlime', count: 10, interval: 0.65, delay: 1.0 },
-        { type: 'magpie', count: 15, interval: 0.44, delay: 0.8 },
+        { type: 'ironBeetle', count: 7, interval: 0.72 },
+        { type: 'boss', count: 2, interval: 3.4, delay: 1.0, hpScale: 2.75 },
+        { type: 'breaker', count: 8, interval: 0.8, delay: 1.0 },
+        { type: 'magpie', count: 12, interval: 0.46, delay: 0.8 },
       ],
     },
   ];
@@ -537,9 +598,10 @@
     const extra = waveNum - WAVES.length;
     const scale = 1.2 + extra * 0.32;
     const groups = [
-      { type: 'boar', count: 8 + Math.min(18, extra * 2), interval: 0.55, hpScale: scale },
-      { type: 'mistSlime', count: 7 + Math.min(16, extra * 2), interval: 0.62, delay: 0.7, hpScale: scale },
-      { type: 'magpie', count: 10 + Math.min(22, extra * 2), interval: 0.4, delay: 0.7, hpScale: scale },
+      { type: 'ironBeetle', count: 6 + Math.min(14, extra * 2), interval: 0.65, hpScale: scale },
+      { type: 'breaker', count: 6 + Math.min(12, extra * 2), interval: 0.78, delay: 0.7, hpScale: scale },
+      { type: 'mistSlime', count: 6 + Math.min(12, extra * 2), interval: 0.65, delay: 0.7, hpScale: scale },
+      { type: 'magpie', count: 8 + Math.min(16, extra * 2), interval: 0.45, delay: 0.7, hpScale: scale },
     ];
     if (waveNum % 3 === 0) {
       groups.push({
@@ -586,6 +648,14 @@
     return blocked;
   }
 
+  function computeCliffTiles(mapDef) {
+    const cliffs = new Set();
+    for (const [c, r] of (mapDef.cliffTiles || [])) {
+      cliffs.add(`${c},${r}`);
+    }
+    return cliffs;
+  }
+
   function getPathPixelPoints(mapDef) {
     return mapDef.waypoints.map(([c, r]) => ({
       x: c * TILE + TILE / 2,
@@ -610,6 +680,7 @@
     MAX_BASE_WAVES: WAVES.length,
     MAX_TOWER_LEVEL: 5,
     MAX_TOTAL_TOWERS: 25,
+    CLIFF_RANGE_BONUS: 0.10,
     DAMAGE_CASH_RATE: 0.22,
     SKIP_UNLOCK_SECONDS: 8,
     INTERMISSION_SECONDS: 6,
@@ -626,5 +697,6 @@
   window.JinanTD.getWaveClearBonus = getWaveClearBonus;
   window.JinanTD.getSkipBonus = getSkipBonus;
   window.JinanTD.computeBlockedTiles = computeBlockedTiles;
+  window.JinanTD.computeCliffTiles = computeCliffTiles;
   window.JinanTD.getPathPixelPoints = getPathPixelPoints;
 })();

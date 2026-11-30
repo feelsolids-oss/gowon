@@ -11,6 +11,7 @@
     getWaveClearBonus,
     getSkipBonus,
     computeBlockedTiles,
+    computeCliffTiles,
     getPathPixelPoints,
     SoundManager,
     JinanRenderer,
@@ -44,17 +45,19 @@
   }
 
   class Tower {
-    constructor(col, row, type) {
+    constructor(col, row, type, onCliff = false) {
       this.col = col;
       this.row = row;
       this.x = col * CONST.TILE + CONST.TILE / 2;
       this.y = row * CONST.TILE + CONST.TILE / 2;
       this.type = type;
+      this.onCliff = Boolean(onCliff);
       this.level = 0; // Lv.0(기본) ~ Lv.5(MAX)
       this.totalSpent = TOWERS[type].cost;
       this.cooldown = 0;
       this.burstRemaining = 0;
       this.burstTimer = 0;
+      this.stunTimer = 0;
       this.angle = 0;
       this.recoil = 0;
       this.kills = 0;
@@ -90,10 +93,23 @@
       return Boolean(this.getStats().hiddenDetect || this.sharedHiddenDetect);
     }
 
+    hasFlyingDetect() {
+      return Boolean(this.getStats().flyingDetect || this.onCliff);
+    }
+
+    hasLeadPierce() {
+      return Boolean(this.getStats().leadPierce);
+    }
+
+    hasArmorPierce() {
+      return Boolean(this.getStats().armorPierce);
+    }
+
     getRange() {
       const base = this.getStats().range;
       if (this.getDef().isSupport || this.getDef().isFarm) return base;
-      return Math.round(base * (1 + this.rangeBuff));
+      const cliffBonus = this.onCliff ? CONST.CLIFF_RANGE_BONUS : 0;
+      return Math.round(base * (1 + this.rangeBuff + cliffBonus));
     }
 
     getEffectiveDamage() {
@@ -137,7 +153,12 @@
       this.damage = def.damage;
       this.radius = def.radius;
       this.isBoss = !!def.isBoss;
+
+      // TDS 4대 특수 속성
       this.hidden = !!def.hidden;
+      this.lead = !!def.lead;
+      this.defense = def.defense || 0;
+      this.flying = !!def.flying;
 
       this.wpIndex = startWpIndex;
       this.x = startPos ? startPos.x : pathPoints[0].x;
@@ -149,6 +170,18 @@
       this.slowTimer = 0;
       this.stunTimer = 0;
       this.hitFlash = 0;
+      this.immunePopupCd = 0;
+
+      // 화상 DoT 상태 (방어력 무시)
+      this.burnDps = 0;
+      this.burnTimer = 0;
+      this.burnTickAcc = 0;
+      this.burnSource = null;
+
+      // 보스 타워 기절 충격파 기믹
+      this.bossStunCd = def.isBoss ? 4.2 : 0;
+      this.stunTelegraph = 0;
+
       this.dead = false;
       this.reachedEnd = false;
       this.seed = Math.random() * 10;
@@ -296,6 +329,7 @@
       this.mapDef = MAPS[mapId];
       this.pathPoints = getPathPixelPoints(this.mapDef);
       this.blockedTiles = computeBlockedTiles(this.mapDef);
+      this.cliffTiles = computeCliffTiles(this.mapDef);
 
       this.lives = this.mapDef.startLives;
       this.maxLives = this.mapDef.startLives;
@@ -760,7 +794,7 @@
         }
         if (!this.canPlaceAt(col, row, this.placingType)) {
           this.sound.error();
-          this.showToast('🌱 빈 잔디 구역에만 배치할 수 있어요!');
+          this.showToast('🌱 빈 잔디·고지대 구역에만 배치할 수 있어요!');
           return;
         }
         if (this.coins < def.cost) {
@@ -769,13 +803,20 @@
           return;
         }
 
+        const isCliff = this.cliffTiles.has(`${col},${row}`);
         this.coins -= def.cost;
-        const tower = new Tower(col, row, this.placingType);
+        const tower = new Tower(col, row, this.placingType, isCliff);
         this.towers.push(tower);
         this.recalculateAuras();
         this.sound.place();
-        this.spawnBurst(tower.x, tower.y, '#c2f29b', 10);
-        this.addFloatingText(tower.x, tower.y - 20, `${def.emoji} 배치!`, '#fff6cc', false);
+        this.spawnBurst(tower.x, tower.y, isCliff ? '#ffe082' : '#c2f29b', 10);
+        this.addFloatingText(
+          tower.x,
+          tower.y - 20,
+          isCliff ? `⛰️ 고지대 배치! (대공)` : `${def.emoji} 배치!`,
+          isCliff ? '#ffe985' : '#fff6cc',
+          false
+        );
 
         if (
           this.coins < def.cost ||
@@ -795,7 +836,7 @@
       this.updateInspector();
     }
 
-    // 서포트 버프 재계산: 같은 종류의 버프는 중복 합산 없이 가장 높은 수치 1개만 적용!
+    // 서포트 버프 재계산: 기절(Stun)된 서포트 제외 + 동일 버프 중복 불가(최대치 1개 적용)
     recalculateAuras() {
       for (const t of this.towers) {
         t.fireRateBuff = 0;
@@ -806,7 +847,7 @@
       }
 
       for (const src of this.towers) {
-        if (!src.getDef().isSupport) continue;
+        if (!src.getDef().isSupport || src.stunTimer > 0) continue;
         const srcStats = src.getStats();
         const srcRange = srcStats.range;
         let count = 0;
@@ -887,7 +928,6 @@
       this.el.btnPause.classList.toggle('active', this.paused);
     }
 
-    // 웨이브 클리어 보너스 + 농장(Farm) 고정 수입 + 스킵 보너스
     grantWaveBonus(waveNum, { skipped = false, skipBonus = 0 } = {}) {
       if (waveNum <= 0 || this.paidBonusWaves.has(waveNum)) return;
       this.paidBonusWaves.add(waveNum);
@@ -969,17 +1009,64 @@
       this.sound.waveStart();
 
       const hasBoss = waveDef.groups.some((g) => g.type === 'boss');
+      const hasLead = waveDef.groups.some((g) => ENEMIES[g.type] && ENEMIES[g.type].lead);
+      const hasFlying = waveDef.groups.some((g) => ENEMIES[g.type] && ENEMIES[g.type].flying);
+      const hasBreaker = waveDef.groups.some((g) => ENEMIES[g.type] && ENEMIES[g.type].isBreaker);
       const hasHidden = waveDef.groups.some((g) => ENEMIES[g.type] && ENEMIES[g.type].hidden);
+
       if (hasBoss) {
-        this.showToast(`🌪️ 경고! 웨이브 ${this.wave} — 거대 태풍 구름대왕 등장!`);
+        this.showToast(`🌪️ 경고! 웨이브 ${this.wave} — 보스 등장 (주기적 타워 기절 주의!)`);
       } else if (hasHidden && this.wave === 6) {
-        this.showToast(`👻 경고! 웨이브 ${this.wave} — 은신 적 등장! (Lv.2 사과·고추 등 은신 감지 필요)`);
+        this.showToast(`👻 웨이브 ${this.wave} — 은신(Hidden) 적 등장! (Lv.2 사과·고추 등)`);
+      } else if (hasFlying && this.wave === 7) {
+        this.showToast(`🪽 웨이브 ${this.wave} — 비행(Flying) 적 등장! (대공 또는 ⛰️고지대 타워)`);
+      } else if (hasLead && this.wave === 8) {
+        this.showToast(`⚙️ 웨이브 ${this.wave} — 납(Lead) 중장갑 등장! (폭발·화염·홍삼만 피해)`);
+      } else if (hasBreaker && this.wave === 9) {
+        this.showToast(`💥 웨이브 ${this.wave} — 분열(Breaker) 바위 등장! (처치 시 3마리 분열)`);
       } else if (!isFromSkip) {
         this.showToast(`🌊 웨이브 ${this.wave} 시작!`);
       }
 
       this.updateHUD();
       this.updateWavePreview();
+    }
+
+    // 보스 기절 충격파 실행: 반경 내 아군 타워 2.6초간 기절!
+    triggerBossStunWave(boss) {
+      const radius = boss.def.stunRadius || 165;
+      const duration = boss.def.stunDuration || 2.6;
+
+      this.particles.push({
+        kind: 'ring',
+        x: boss.x,
+        y: boss.y,
+        startR: 16,
+        endR: radius,
+        life: 0.45,
+        maxLife: 0.45,
+        color: '#c27dff',
+      });
+      this.spawnBurst(boss.x, boss.y, '#ffe066', 18);
+      this.sound.hurt();
+
+      let stunnedCount = 0;
+      let supportAffected = false;
+      for (const t of this.towers) {
+        if (Math.hypot(t.x - boss.x, t.y - boss.y) <= radius) {
+          t.stunTimer = Math.max(t.stunTimer, duration);
+          t.burstRemaining = 0;
+          stunnedCount += 1;
+          if (t.getDef().isSupport) supportAffected = true;
+          this.addFloatingText(t.x, t.y - 24, '⚡ 기절!', '#ffe066', false);
+        }
+      }
+
+      if (supportAffected) this.recalculateAuras();
+      if (stunnedCount > 0) {
+        this.showToast(`⚡ 보스 태풍 충격파! 주변 타워 ${stunnedCount}기 ${duration}초간 기절!`);
+        if (this.selectedTower) this.updateInspector();
+      }
     }
 
     triggerSpaSkill() {
@@ -1000,10 +1087,10 @@
       const dmg = 45 + this.wave * 11;
       for (const e of [...this.enemies]) {
         e.stunTimer = Math.max(e.stunTimer, 2.2);
-        this.damageEnemy(e, dmg, null, true);
+        this.damageEnemy(e, dmg, null, { isSpecial: true, leadPierce: true, armorPierce: true });
         this.spawnBurst(e.x, e.y, '#ffb366', 8);
       }
-      this.showToast(`♨️ 진안홍삼스파 발동! 전체 ${dmg} 사포닌 피해 + 기절!`);
+      this.showToast(`♨️ 진안홍삼스파 발동! 전체 ${dmg} 사포닌 관통 피해 + 기절!`);
       this.updateHUD();
     }
 
@@ -1041,11 +1128,29 @@
       this.updateHUD();
     }
 
-    damageEnemy(enemy, amount, killerTower, isSpecial = false) {
+    // TDS 피해 파이프라인: Lead 면역 / Defense 경감 / 방어관통·DoT 무시 / 실시간 피해 캐시 / 분열(Breaker)
+    damageEnemy(enemy, amount, killerTower, opts = {}) {
       if (enemy.dead) return;
-      const actualDmg = Math.max(0, Math.min(enemy.hp, amount));
+      const { isSpecial = false, leadPierce = false, armorPierce = false, isDoT = false } = opts;
+
+      // 1. Lead(납) 중장갑: 폭발·화염·사포닌 관통·도트가 아니면 피해 0 (면역!)
+      if (enemy.lead && !leadPierce && !isDoT) {
+        if (enemy.immunePopupCd <= 0) {
+          enemy.immunePopupCd = 0.7;
+          this.addFloatingText(enemy.x, enemy.y - enemy.radius - 6, '⚙️면역!', '#d0d7e2', false);
+        }
+        return;
+      }
+
+      // 2. Defense(방어력 %): 관통/도트 피해는 100% 그대로, 일반 피해는 방어력만큼 경감
+      let effectiveAmount = amount;
+      if (enemy.defense > 0 && !armorPierce && !isDoT) {
+        effectiveAmount = Math.max(1, Math.round(amount * (1 - enemy.defense)));
+      }
+
+      const actualDmg = Math.max(0, Math.min(enemy.hp, effectiveAmount));
       enemy.hp -= actualDmg;
-      enemy.hitFlash = 0.1;
+      enemy.hitFlash = isDoT ? 0.05 : 0.1;
 
       this.damageCashBank += actualDmg * CONST.DAMAGE_CASH_RATE;
       const earned = Math.floor(this.damageCashBank);
@@ -1070,18 +1175,23 @@
 
         this.spawnBurst(enemy.x, enemy.y, enemy.def.color, enemy.isBoss ? 26 : 11);
 
+        // 분열형 적 (Breaker: 3마리 / 물안개 슬라임: 2마리)
         if (enemy.def.splitInto) {
-          for (let i = 0; i < enemy.def.splitCount; i++) {
-            const offset = (i === 0 ? -1 : 1) * 10;
+          const count = enemy.def.splitCount || 2;
+          for (let i = 0; i < count; i++) {
+            const offset = (i - (count - 1) / 2) * 11;
             const mini = new Enemy(
               enemy.def.splitInto,
               this.pathPoints,
               1 + (this.wave - 1) * 0.08,
               enemy.wpIndex,
-              { x: enemy.x + offset, y: enemy.y + offset * 0.4 },
+              { x: enemy.x + offset, y: enemy.y + offset * 0.35 },
               Math.max(0, enemy.distTraveled - i * 8)
             );
             this.enemies.push(mini);
+          }
+          if (enemy.def.isBreaker) {
+            this.addFloatingText(enemy.x, enemy.y - 22, `💥 ${count}분열!`, '#ffb866', false);
           }
         }
 
@@ -1127,7 +1237,7 @@
       clearTimeout(this.toastTimer);
       this.toastTimer = setTimeout(() => {
         this.el.toast.classList.add('hidden');
-      }, 3000);
+      }, 3100);
     }
 
     updateHUD() {
@@ -1249,16 +1359,31 @@
       this.el.inspLevel.textContent = t.level >= CONST.MAX_TOWER_LEVEL ? 'Lv.5 MAX' : `Lv.${t.level} / 5`;
       this.el.inspRole.textContent = def.role;
 
-      // 특성/버프 배지 구성
+      // 특성/버프/상태 배지 구성
       const chips = [];
+      if (t.stunTimer > 0) {
+        chips.push({ text: `⚡ 기절 (${t.stunTimer.toFixed(1)}s)`, cls: 'unlock' });
+      }
+      if (t.onCliff && !t.isNonCombat()) {
+        chips.push({ text: '⛰️ 고지대(+10%)', cls: 'unlock' });
+      }
+      if (!t.isNonCombat() && t.hasFlyingDetect()) {
+        chips.push({ text: '🪽 대공', cls: '' });
+      }
       if (!t.isNonCombat() && t.hasHiddenDetect()) {
-        chips.push({ text: t.sharedHiddenDetect && !stats.hiddenDetect ? '👁️ 은신 감지(버프)' : '👁️ 은신 감지', cls: 'unlock' });
+        chips.push({ text: t.sharedHiddenDetect && !stats.hiddenDetect ? '👁️ 은신(버프)' : '👁️ 은신감지', cls: 'unlock' });
+      }
+      if (!t.isNonCombat() && t.hasLeadPierce()) {
+        chips.push({ text: '⚙️ 납 관통', cls: 'unlock' });
+      }
+      if (!t.isNonCombat() && t.hasArmorPierce()) {
+        chips.push({ text: '🛡️ 방어관통', cls: '' });
+      }
+      if (stats.burnDps) {
+        chips.push({ text: `🔥 화상 ${stats.burnDps}/s`, cls: 'unlock' });
       }
       if (stats.burstCount && stats.burstCount > 1) {
         chips.push({ text: `⚡ ${stats.burstCount}연사`, cls: 'unlock' });
-      }
-      if (stats.splash && !t.isNonCombat()) {
-        chips.push({ text: `💥 범위 ${stats.splash}`, cls: '' });
       }
       if (t.fireRateBuff > 0 && !t.isNonCombat()) {
         chips.push({ text: `🥁 공속 +${Math.round(t.fireRateBuff * 100)}%`, cls: 'buff' });
@@ -1283,7 +1408,6 @@
         this.el.inspBadges.classList.add('hidden');
       }
 
-      // 역할별 스탯 표시 (농장 / 서포트 / 전투 타워)
       if (def.isFarm) {
         this.el.inspStat1Label.textContent = '웨이브 수입';
         this.el.inspDmg.textContent = `+${stats.income}🪙`;
@@ -1325,19 +1449,18 @@
         if (t.type === 'watermelon') {
           specialText = `과즙 폭발 반경 ${stats.splash} · 이동속도 ${Math.round((1 - stats.slowFactor) * 100)}% 둔화 (${stats.slowDuration}초)`;
         } else if (t.type === 'chili') {
-          const sp = stats.splash ? ` · 화염 범위 ${stats.splash}` : '';
-          specialText = `치명타 ${Math.round(stats.critChance * 100)}% (${stats.critMult}배)${sp}`;
+          const burn = stats.burnDps ? ` · 방어무시 화상 ${stats.burnDps}/s` : '';
+          specialText = `치명타 ${Math.round(stats.critChance * 100)}% (${stats.critMult}배)${burn}`;
         } else if (t.type === 'pig') {
-          const sp = stats.splash ? `충격파 반경 ${stats.splash}` : '단일 강타';
+          const sp = stats.splash ? `폭발 반경 ${stats.splash} (납/방어 관통)` : '단일 강타 (Lv.2 납 관통)';
           const st = stats.stunChance ? ` · 기절 ${Math.round(stats.stunChance * 100)}%` : '';
           specialText = `${sp}${st}`;
         } else if (t.type === 'redginseng') {
-          specialText = `사포닌 폭발 반경 ${stats.splash}${stats.burstCount > 1 ? ' · 2연발 파동' : ''}`;
+          specialText = `사포닌 납/방어 완전 관통 · 폭발 반경 ${stats.splash}${stats.burstCount > 1 ? ' · 2연발' : ''}`;
         }
         this.el.inspSpecial.textContent = specialText;
       }
 
-      // 다음 레벨 미리보기
       if (next) {
         const parts = [];
         if (def.isFarm) {
@@ -1388,9 +1511,17 @@
       this.el.wavePreviewList.innerHTML = '';
       for (const [type, count] of Object.entries(counts)) {
         const def = ENEMIES[type];
+        const tags = [];
+        if (def.hidden) tags.push('은신');
+        if (def.lead) tags.push('납');
+        if (def.flying) tags.push('비행');
+        if (def.defense) tags.push(`방어${Math.round(def.defense * 100)}%`);
+        if (def.isBreaker) tags.push('3분열');
+        const tagText = tags.length > 0 ? ` [${tags.join('·')}]` : '';
+
         const chip = document.createElement('span');
         chip.className = 'preview-chip';
-        chip.textContent = `${def.emoji} ${def.name} ×${count}`;
+        chip.textContent = `${def.emoji} ${def.name} ×${count}${tagText}`;
         this.el.wavePreviewList.appendChild(chip);
       }
       this.el.wavePreview.classList.remove('hidden');
@@ -1403,7 +1534,7 @@
         return;
       }
       this.el.bossBarWrap.classList.remove('hidden');
-      this.el.bossName.textContent = `🌪️ ${boss.def.name}`;
+      this.el.bossName.textContent = `🌪️ ${boss.def.name} [🛡️${Math.round(boss.defense * 100)}% · ⚡타워기절]`;
       this.el.bossHpText.textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
       this.el.bossBarFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
     }
@@ -1427,22 +1558,24 @@
         this.sound.defeat();
         this.el.resultEmoji.textContent = '🌧️⛰️';
         this.el.resultTitle.textContent = `${this.mapDef.goalName} 방어 실패...`;
-        this.el.resultDesc.textContent = '농장(Farm) 수입과 풍물단(할인/공속 버프), 은신 감지(Lv.2)를 조합해 도전해 보세요!';
+        this.el.resultDesc.textContent = '은신·납·비행 속성에 맞는 타워와 ⛰️고지대 배치를 활용해 다시 도전해 보세요!';
         this.el.btnEndless.classList.add('hidden');
       }
     }
 
-    // TDS 5종 타겟팅 우선순위 + 은신 감지 체크 + 비전투 타워 제외
+    // TDS 5종 타겟팅 + 은신(Hidden) 감지 + 비행(Flying/Cliff) 감지 + 기절(Stun) 제외
     pickTarget(tower) {
-      if (tower.isNonCombat()) return null;
+      if (tower.isNonCombat() || tower.stunTimer > 0) return null;
 
       const range = tower.getRange();
       const canSeeHidden = tower.hasHiddenDetect();
+      const canHitFlying = tower.hasFlyingDetect();
       const inRange = [];
 
       for (const e of this.enemies) {
         if (e.dead) continue;
         if (e.hidden && !canSeeHidden) continue;
+        if (e.flying && !canHitFlying) continue;
         const d = Math.hypot(e.x - tower.x, e.y - tower.y);
         if (d <= range + e.radius * 0.5) {
           inRange.push({ e, d });
@@ -1499,6 +1632,10 @@
         slowDuration: stats.slowDuration || 0,
         stunChance: stats.stunChance || 0,
         stunDuration: stats.stunDuration || 0,
+        leadPierce: Boolean(stats.leadPierce),
+        armorPierce: Boolean(stats.armorPierce),
+        burnDps: stats.burnDps || 0,
+        burnDuration: stats.burnDuration || 0,
       });
 
       if (!isBurstFollowup && stats.burstCount && stats.burstCount > 1) {
@@ -1568,10 +1705,24 @@
         if (Math.ceil(this.intermissionTimer) !== prevInter) hudDirty = true;
       }
 
-      // 적 이동
-      for (const e of this.enemies) {
+      // 적 이동, 화상 DoT, 보스 기절 충격파
+      for (const e of [...this.enemies]) {
         if (e.dead) continue;
         if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - simDt);
+        if (e.immunePopupCd > 0) e.immunePopupCd = Math.max(0, e.immunePopupCd - simDt);
+
+        // 화상 지속 피해 (DoT: 방어력·납 완전 관통!)
+        if (e.burnTimer > 0) {
+          e.burnTimer -= simDt;
+          e.burnTickAcc += simDt;
+          if (e.burnTickAcc >= 0.5) {
+            e.burnTickAcc -= 0.5;
+            this.damageEnemy(e, e.burnDps * 0.5, e.burnSource, { isDoT: true, armorPierce: true, leadPierce: true });
+            this.spawnBurst(e.x, e.y, '#ff7b3b', 2);
+            if (e.dead) continue;
+          }
+        }
+
         if (e.slowTimer > 0) {
           e.slowTimer -= simDt;
           if (e.slowTimer <= 0) e.slowFactor = 1;
@@ -1579,6 +1730,22 @@
         if (e.stunTimer > 0) {
           e.stunTimer -= simDt;
           continue;
+        }
+
+        // 보스 주기적 타워 기절 충격파 기믹
+        if (e.isBoss) {
+          if (e.stunTelegraph > 0) {
+            e.stunTelegraph -= simDt;
+            if (e.stunTelegraph <= 0) {
+              this.triggerBossStunWave(e);
+              e.bossStunCd = e.def.stunCooldown || 7.5;
+            }
+          } else {
+            e.bossStunCd -= simDt;
+            if (e.bossStunCd <= 0) {
+              e.stunTelegraph = 0.85;
+            }
+          }
         }
 
         let moveDist = e.baseSpeed * e.slowFactor * simDt;
@@ -1621,9 +1788,19 @@
         }
       }
 
-      // 타워 공격 (비전투 Farm/Support 제외 + 연사 모드 버스트 처리)
+      // 타워 기절 해제 및 공격 처리
+      let supportRecovered = false;
       for (const t of this.towers) {
         if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - simDt * 6);
+
+        if (t.stunTimer > 0) {
+          t.stunTimer = Math.max(0, t.stunTimer - simDt);
+          if (t.stunTimer <= 0 && t.getDef().isSupport) {
+            supportRecovered = true;
+          }
+          continue;
+        }
+
         if (t.isNonCombat()) continue;
 
         if (t.burstRemaining > 0) {
@@ -1651,6 +1828,10 @@
             t.cooldown = rate > 0 ? 1 / rate : 1;
           }
         }
+      }
+      if (supportRecovered) {
+        this.recalculateAuras();
+        if (this.selectedTower) this.updateInspector();
       }
 
       // 투사체 업데이트
@@ -1719,7 +1900,19 @@
       if (hudDirty) this.updateHUD();
     }
 
+    applyBurnIfAny(enemy, p) {
+      if (!p.burnDps || !p.burnDuration) return;
+      enemy.burnDps = Math.max(enemy.burnDps, p.burnDps);
+      enemy.burnTimer = Math.max(enemy.burnTimer, p.burnDuration);
+      enemy.burnSource = p.tower;
+    }
+
     resolveProjectileHit(p) {
+      const hitOpts = {
+        leadPierce: p.leadPierce,
+        armorPierce: p.armorPierce,
+      };
+
       if (p.splash > 0) {
         const ringColor =
           p.towerType === 'watermelon' ? '#62d0ff' :
@@ -1750,7 +1943,8 @@
             if (p.stunChance && Math.random() < p.stunChance) {
               e.stunTimer = Math.max(e.stunTimer, p.stunDuration || 0.4);
             }
-            this.damageEnemy(e, p.damage, p.tower, p.isCrit && e === p.target);
+            this.applyBurnIfAny(e, p);
+            this.damageEnemy(e, p.damage, p.tower, { ...hitOpts, isSpecial: p.isCrit && e === p.target });
           }
         }
       } else if (p.target && !p.target.dead) {
@@ -1760,7 +1954,8 @@
         if (p.stunChance && Math.random() < p.stunChance) {
           p.target.stunTimer = Math.max(p.target.stunTimer, p.stunDuration || 0.4);
         }
-        this.damageEnemy(p.target, p.damage, p.tower, p.isCrit);
+        this.applyBurnIfAny(p.target, p);
+        this.damageEnemy(p.target, p.damage, p.tower, { ...hitOpts, isSpecial: p.isCrit });
       }
     }
 

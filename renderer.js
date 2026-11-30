@@ -45,6 +45,7 @@
       this.drawStream(ctx, state);
       this.drawPath(ctx, state);
       this.drawBridges(ctx, state);
+      this.drawCliffTiles(ctx, state);
       this.drawGroundDecor(ctx, state);
       this.drawHoverPreview(ctx, state);
       this.drawTowerAuras(ctx, state);
@@ -288,6 +289,47 @@
         ctx.lineDashOffset = dashOffset;
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    drawCliffTiles(ctx, state) {
+      const cliffs = state.mapDef.cliffTiles;
+      if (!cliffs || cliffs.length === 0) return;
+      const { TILE } = window.JinanTD.CONST;
+
+      ctx.save();
+      for (const [c, r] of cliffs) {
+        const x = c * TILE + 4;
+        const y = r * TILE + 4;
+        const w = TILE - 8;
+        const h = TILE - 8;
+
+        // 고지대(Cliff) 입체 언덕 그림자 및 돌단
+        ctx.fillStyle = 'rgba(78, 66, 46, 0.25)';
+        roundRectPath(ctx, x, y + 4, w, h, 12);
+        ctx.fill();
+
+        ctx.fillStyle = '#b9ad94';
+        ctx.strokeStyle = '#7e735c';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, x, y, w, h - 2, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        // 상단 밝은 고원 잔디-석판
+        ctx.fillStyle = '#dce8c5';
+        roundRectPath(ctx, x + 4, y + 3, w - 8, h - 10, 8);
+        ctx.fill();
+
+        // 타워가 아직 없으면 고지대 라벨 표시
+        const occupied = state.towers.some((t) => t.col === c && t.row === r);
+        if (!occupied) {
+          ctx.fillStyle = '#5e5642';
+          ctx.font = '800 10px "Noto Sans KR", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('⛰️고지대', c * TILE + TILE / 2, r * TILE + TILE / 2 + 3);
+        }
       }
       ctx.restore();
     }
@@ -723,11 +765,36 @@
       }
 
       const recoil = t.recoil > 0 ? t.recoil : 0;
-      ctx.translate(t.x, t.y + bounce);
+      const stunShake = t.stunTimer > 0 ? Math.sin(state.time * 42) * 2 : 0;
+      ctx.translate(t.x + stunShake, t.y + bounce);
       ctx.scale(1 + recoil * 0.15, 1 - recoil * 0.13);
+      if (t.stunTimer > 0) ctx.globalAlpha = 0.72;
 
       this.drawTowerArt(ctx, t.type, 0, 0, t.level, t.angle, recoil, state.time);
       ctx.restore();
+
+      // 보스 충격파 기절(Stun) 표시
+      if (t.stunTimer > 0) {
+        ctx.save();
+        for (let i = 0; i < 3; i++) {
+          const a = state.time * 6.5 + (i * Math.PI * 2) / 3;
+          ctx.fillStyle = '#ffe04d';
+          ctx.strokeStyle = '#9e6200';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(t.x + Math.cos(a) * 14, t.y - 20 + Math.sin(a) * 4, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(72, 42, 112, 0.88)';
+        roundRectPath(ctx, t.x - 19, t.y - 35, 38, 13, 6);
+        ctx.fill();
+        ctx.fillStyle = '#ffe46b';
+        ctx.font = '800 9px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⚡${t.stunTimer.toFixed(1)}s`, t.x, t.y - 25.5);
+        ctx.restore();
+      }
 
       // 0~5레벨 배지 표시
       if (t.level > 0) {
@@ -1114,16 +1181,32 @@
 
     drawEnemy(ctx, e, time) {
       const hop = Math.abs(Math.sin(time * (e.type === 'hopper' ? 11 : 6.5) + e.seed)) * (e.type === 'hopper' ? 8 : 3.5);
+      const flyLift = e.flying ? 12 + Math.sin(time * 7 + e.seed) * 3 : 0;
       const x = e.x;
-      const y = e.y - hop;
+      const y = e.y - hop - flyLift;
+
+      // 보스 기절 충격파 예고 링
+      if (e.isBoss && e.stunTelegraph > 0) {
+        const progress = 1 - e.stunTelegraph / 0.85;
+        const maxR = e.def.stunRadius || 165;
+        ctx.save();
+        ctx.fillStyle = `rgba(148, 86, 224, ${0.08 + progress * 0.16})`;
+        ctx.strokeStyle = `rgba(255, 214, 68, ${0.55 + progress * 0.4})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, maxR * Math.max(0.2, progress), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
 
       ctx.save();
       if (e.hidden) {
         ctx.globalAlpha = 0.56;
       }
-      ctx.fillStyle = 'rgba(70, 55, 30, 0.2)';
+      ctx.fillStyle = e.flying ? 'rgba(50, 45, 30, 0.14)' : 'rgba(70, 55, 30, 0.2)';
       ctx.beginPath();
-      ctx.ellipse(e.x, e.y + e.radius * 0.7, e.radius * 0.85, e.radius * 0.36, 0, 0, Math.PI * 2);
+      ctx.ellipse(e.x, e.y + e.radius * 0.7, e.radius * (e.flying ? 0.65 : 0.85), e.radius * 0.36, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.translate(x, y);
@@ -1239,6 +1322,71 @@
         ctx.arc(r * 0.18, 0, r * 0.13, 0, Math.PI * 2);
         ctx.arc(r * 0.52, 0, r * 0.13, 0, Math.PI * 2);
         ctx.fill();
+      } else if (e.type === 'ironBeetle') {
+        // 무쇠 장수풍뎅이 (Lead / 납 면역 중장갑)
+        ctx.fillStyle = flash ? '#fff' : '#586270';
+        ctx.strokeStyle = '#252b33';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 17, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 금속 광택 & 리벳
+        ctx.fillStyle = '#aeb9c7';
+        ctx.beginPath();
+        ctx.ellipse(-4, -5, 6.5, 3, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#cfd8e3';
+        [[-8, 3], [0, 6], [6, 3]].forEach(([rx, ry]) => {
+          ctx.beginPath();
+          ctx.arc(rx, ry, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        // 강철 뿔
+        ctx.strokeStyle = '#9aa7b8';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(14, -1);
+        ctx.lineTo(22, -7);
+        ctx.stroke();
+        ctx.fillStyle = '#ff6b6b';
+        ctx.beginPath();
+        ctx.arc(10, -2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'breaker' || e.type === 'miniBreaker') {
+        // 마이산 바위 분열체 / 꼬마 돌멩이 (Breaker)
+        const r = e.radius;
+        ctx.fillStyle = flash ? '#fff' : (e.type === 'breaker' ? '#8c8477' : '#aba294');
+        ctx.strokeStyle = '#4f4940';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-r, 4);
+        ctx.lineTo(-r * 0.7, -r * 0.85);
+        ctx.lineTo(r * 0.2, -r);
+        ctx.lineTo(r, -r * 0.3);
+        ctx.lineTo(r * 0.85, r * 0.7);
+        ctx.lineTo(-r * 0.6, r * 0.75);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 분열 예고 균열선 (Breaker)
+        if (e.type === 'breaker') {
+          ctx.strokeStyle = '#ffb347';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-4, -10);
+          ctx.lineTo(1, 0);
+          ctx.lineTo(-5, 9);
+          ctx.moveTo(1, 0);
+          ctx.lineTo(9, 4);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath();
+        ctx.arc(r * 0.35, -2, e.type === 'breaker' ? 2.8 : 2, 0, Math.PI * 2);
+        ctx.fill();
       } else if (e.type === 'boss') {
         // 거대 태풍 구름대왕
         ctx.fillStyle = flash ? '#fff' : '#6c5b8c';
@@ -1290,6 +1438,14 @@
         ctx.stroke();
       }
 
+      if (e.burnTimer > 0) {
+        ctx.strokeStyle = 'rgba(255, 115, 45, 0.9)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(x, y, e.radius + 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       if (e.stunTimer > 0) {
         for (let i = 0; i < 3; i++) {
           const a = time * 6 + (i * Math.PI * 2) / 3;
@@ -1300,19 +1456,47 @@
         }
       }
 
-      if (e.hp < e.maxHp || e.isBoss) {
-        const bw = e.isBoss ? 50 : 30;
+      // 특수 속성 배지 목록 계산
+      const badges = [];
+      if (e.hidden) badges.push({ text: '👻은신', bg: '#455a8a', fg: '#e3f4ff' });
+      if (e.lead) badges.push({ text: '⚙️납', bg: '#3e4652', fg: '#ffe082' });
+      if (e.flying) badges.push({ text: '🪽비행', bg: '#2f82b8', fg: '#ffffff' });
+      if (e.defense > 0) badges.push({ text: `🛡️${Math.round(e.defense * 100)}%`, bg: '#496387', fg: '#e8f1ff' });
+      if (e.def && e.def.isBreaker) badges.push({ text: '💥분열', bg: '#b85d19', fg: '#fff4d6' });
+
+      const showBar = e.hp < e.maxHp || e.isBoss || badges.length > 0;
+      if (showBar) {
+        const bw = e.isBoss ? 52 : 32;
         const bh = e.isBoss ? 6 : 4.5;
         const bx = x - bw / 2;
-        const by = y - e.radius - (e.isBoss ? 36 : 13);
+        const by = y - e.radius - (e.isBoss ? 36 : 14);
         const ratio = Math.max(0, e.hp / e.maxHp);
 
-        ctx.fillStyle = 'rgba(45, 36, 28, 0.55)';
+        ctx.fillStyle = 'rgba(45, 36, 28, 0.58)';
         roundRectPath(ctx, bx - 1, by - 1, bw + 2, bh + 2, 3);
         ctx.fill();
         ctx.fillStyle = ratio > 0.5 ? '#66d964' : ratio > 0.25 ? '#ffc947' : '#ff6675';
         roundRectPath(ctx, bx, by, bw * ratio, bh, 2.5);
         ctx.fill();
+
+        // 체력바 바로 옆에 속성 미니 배지 렌더링
+        if (badges.length > 0) {
+          ctx.save();
+          ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
+          ctx.textAlign = 'left';
+          let curX = bx + bw + 4;
+          const badgeY = by - 4;
+          for (const b of badges) {
+            const tw = ctx.measureText(b.text).width + 7;
+            ctx.fillStyle = b.bg;
+            roundRectPath(ctx, curX, badgeY, tw, 12, 4);
+            ctx.fill();
+            ctx.fillStyle = b.fg;
+            ctx.fillText(b.text, curX + 3.5, badgeY + 9);
+            curX += tw + 2;
+          }
+          ctx.restore();
+        }
       }
     }
 
