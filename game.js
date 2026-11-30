@@ -45,6 +45,18 @@
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   }
 
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  window.JinanTD.mulberry32 = mulberry32;
+
   function formatTimer(sec) {
     const clamped = Math.max(0, Math.ceil(sec));
     const m = Math.floor(clamped / 60);
@@ -150,7 +162,7 @@
   }
 
   class Enemy {
-    constructor(type, pathPoints, hpScale = 1, speedScale = 1, startWpIndex = 1, startPos = null, startDist = 0) {
+    constructor(type, pathPoints, hpScale = 1, speedScale = 1, startWpIndex = 1, startPos = null, startDist = 0, randFn = null) {
       const def = ENEMIES[type];
       this.type = type;
       this.def = def;
@@ -192,7 +204,7 @@
 
       this.dead = false;
       this.reachedEnd = false;
-      this.seed = Math.random() * 10;
+      this.seed = (randFn ? randFn() : Math.random()) * 10;
     }
   }
 
@@ -201,6 +213,9 @@
       this.canvas = document.getElementById('game-canvas');
       this.renderer = new JinanRenderer(this.canvas);
       this.sound = new SoundManager();
+
+      this._rng = Math.random;
+      this.simMode = false;
 
       this.loadProfile();
 
@@ -301,7 +316,16 @@
       this.saveProfile();
     }
 
+    rand() {
+      return this._rng();
+    }
+
+    setSeed(seed) {
+      this._rng = seed === null || seed === undefined ? Math.random : mulberry32(seed >>> 0);
+    }
+
     saveProfile() {
+      if (this.simMode) return;
       try {
         localStorage.setItem(
           STORAGE_KEY_PROFILE,
@@ -447,6 +471,8 @@
 
       this.wave = 0;
       this.totalKills = 0;
+      this.totalLeaks = 0;
+      this.waveLeaks = {};
       this.waveActive = false;
       this.activeSpawners = [];
       this.paidBonusWaves = new Set();
@@ -1142,6 +1168,81 @@
       this.updateInspector();
     }
 
+    tryPlaceTower(col, row, type, { silent = false } = {}) {
+      const def = TOWERS[type];
+      if (!def) return { ok: false, reason: 'invalid_type' };
+
+      const existing = this.towers.find((t) => t.col === col && t.row === row);
+      if (existing) return { ok: false, reason: 'occupied', tower: existing };
+
+      if (this.towers.length >= CONST.MAX_TOTAL_TOWERS) {
+        return { ok: false, reason: 'total_limit' };
+      }
+      if (this.getTowerCountByType(type) >= def.maxCount) {
+        return { ok: false, reason: 'max_count', maxCount: def.maxCount };
+      }
+
+      const cx = col * CONST.TILE + CONST.TILE / 2;
+      const cy = row * CONST.TILE + CONST.TILE / 2;
+      if (this.isPointOnPath(cx, cy)) {
+        return { ok: false, reason: 'on_path' };
+      }
+      if (!this.canPlaceAt(col, row, type)) {
+        return { ok: false, reason: 'blocked_tile' };
+      }
+      if (this.coins < def.cost) {
+        return { ok: false, reason: 'no_coins', cost: def.cost };
+      }
+
+      const isCliff = this.cliffTiles.has(`${col},${row}`);
+      this.coins -= def.cost;
+      const tower = new Tower(col, row, type, isCliff);
+      this.towers.push(tower);
+      this.recalculateAuras();
+
+      if (!silent) {
+        this.sound.place();
+        this.spawnBurst(tower.x, tower.y, isCliff ? '#ffe082' : '#c2f29b', 10);
+        this.addFloatingText(
+          tower.x,
+          tower.y - 20,
+          isCliff ? `⛰️ 고지대 배치! (대공)` : `${def.emoji} 배치!`,
+          isCliff ? '#ffe985' : '#fff6cc',
+          false
+        );
+      }
+
+      return { ok: true, tower, isCliff };
+    }
+
+    debugPlaceAt(col, row, type) {
+      return this.tryPlaceTower(col, row, type, { silent: true });
+    }
+
+    debugUpgrade(tower) {
+      if (!tower || !this.towers.includes(tower)) return { ok: false, reason: 'invalid_tower' };
+      const def = tower.getDef();
+      if (tower.level >= def.levels.length - 1) return { ok: false, reason: 'max_level' };
+      const cost = tower.getUpgradeCost();
+      if (!cost) return { ok: false, reason: 'no_cost' };
+      if (this.coins < cost) return { ok: false, reason: 'no_coins', cost };
+      this.coins -= cost;
+      tower.totalSpent += cost;
+      tower.level += 1;
+      this.recalculateAuras();
+      return { ok: true, level: tower.level, cost };
+    }
+
+    debugSell(tower) {
+      if (!tower || !this.towers.includes(tower)) return { ok: false, reason: 'invalid_tower' };
+      const val = tower.getSellValue();
+      this.coins += val;
+      this.towers = this.towers.filter((item) => item !== tower);
+      if (this.selectedTower === tower) this.selectedTower = null;
+      this.recalculateAuras();
+      return { ok: true, value: val };
+    }
+
     handleTileClick(col, row) {
       const existing = this.towers.find((t) => t.col === col && t.row === row);
 
@@ -1155,53 +1256,26 @@
         }
 
         const def = TOWERS[this.placingType];
-        if (this.towers.length >= CONST.MAX_TOTAL_TOWERS) {
+        const res = this.tryPlaceTower(col, row, this.placingType, { silent: false });
+        if (!res.ok) {
           this.sound.error();
-          this.placingType = null;
-          this.showToast(`🗼 전체 최대 설치 한도(${CONST.MAX_TOTAL_TOWERS}기)에 도달했어요!`);
-          this.updateShopHighlight();
+          if (res.reason === 'total_limit') {
+            this.placingType = null;
+            this.showToast(`🗼 전체 최대 설치 한도(${CONST.MAX_TOTAL_TOWERS}기)에 도달했어요!`);
+            this.updateShopHighlight();
+          } else if (res.reason === 'max_count') {
+            this.placingType = null;
+            this.showToast(`${def.emoji} ${def.name} 최대 설치 한도(${def.maxCount}기)에 도달했어요!`);
+            this.updateShopHighlight();
+          } else if (res.reason === 'on_path') {
+            this.showToast('🚫 적이 이동하는 경로 위에는 설치할 수 없어요!');
+          } else if (res.reason === 'blocked_tile') {
+            this.showToast('🌱 빈 잔디·고지대 구역에만 배치할 수 있어요!');
+          } else if (res.reason === 'no_coins') {
+            this.showToast('🪙 전투 캐시가 부족해요!');
+          }
           return;
         }
-        if (this.getTowerCountByType(this.placingType) >= def.maxCount) {
-          this.sound.error();
-          this.placingType = null;
-          this.showToast(`${def.emoji} ${def.name} 최대 설치 한도(${def.maxCount}기)에 도달했어요!`);
-          this.updateShopHighlight();
-          return;
-        }
-
-        const cx = col * CONST.TILE + CONST.TILE / 2;
-        const cy = row * CONST.TILE + CONST.TILE / 2;
-        if (this.isPointOnPath(cx, cy)) {
-          this.sound.error();
-          this.showToast('🚫 적이 이동하는 경로 위에는 설치할 수 없어요!');
-          return;
-        }
-        if (!this.canPlaceAt(col, row, this.placingType)) {
-          this.sound.error();
-          this.showToast('🌱 빈 잔디·고지대 구역에만 배치할 수 있어요!');
-          return;
-        }
-        if (this.coins < def.cost) {
-          this.sound.error();
-          this.showToast('🪙 전투 캐시가 부족해요!');
-          return;
-        }
-
-        const isCliff = this.cliffTiles.has(`${col},${row}`);
-        this.coins -= def.cost;
-        const tower = new Tower(col, row, this.placingType, isCliff);
-        this.towers.push(tower);
-        this.recalculateAuras();
-        this.sound.place();
-        this.spawnBurst(tower.x, tower.y, isCliff ? '#ffe082' : '#c2f29b', 10);
-        this.addFloatingText(
-          tower.x,
-          tower.y - 20,
-          isCliff ? `⛰️ 고지대 배치! (대공)` : `${def.emoji} 배치!`,
-          isCliff ? '#ffe985' : '#fff6cc',
-          false
-        );
 
         if (
           this.coins < def.cost ||
@@ -1210,7 +1284,7 @@
         ) {
           this.placingType = null;
         }
-        this.selectedTower = tower;
+        this.selectedTower = res.tower;
         this.updateHUD();
         this.updateShopHighlight();
         this.updateInspector();
@@ -1576,7 +1650,8 @@
               diff.speedMult,
               enemy.wpIndex,
               { x: enemy.x + offset, y: enemy.y + offset * 0.35 },
-              Math.max(0, enemy.distTraveled - i * 8)
+              Math.max(0, enemy.distTraveled - i * 8),
+              () => this.rand()
             );
             this.enemies.push(mini);
           }
@@ -1592,17 +1667,18 @@
     }
 
     spawnBurst(x, y, color, count) {
+      if (this.simMode) return;
       for (let i = 0; i < count; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const sp = 35 + Math.random() * 95;
+        const a = this.rand() * Math.PI * 2;
+        const sp = 35 + this.rand() * 95;
         this.particles.push({
           kind: 'dot',
           x,
           y,
           vx: Math.cos(a) * sp,
           vy: Math.sin(a) * sp - 15,
-          size: 3 + Math.random() * 4,
-          life: 0.35 + Math.random() * 0.25,
+          size: 3 + this.rand() * 4,
+          life: 0.35 + this.rand() * 0.25,
           maxLife: 0.55,
           color,
         });
@@ -1610,6 +1686,7 @@
     }
 
     addFloatingText(x, y, text, color, big = false) {
+      if (this.simMode) return;
       this.floatingTexts.push({
         x,
         y,
@@ -1622,6 +1699,7 @@
     }
 
     showToast(msg) {
+      if (this.simMode) return;
       this.el.toast.textContent = msg;
       this.el.toast.classList.remove('hidden');
       clearTimeout(this.toastTimer);
@@ -1631,6 +1709,7 @@
     }
 
     updateHUD() {
+      if (this.simMode) return;
       const diff = this.getDifficulty();
       this.el.lives.textContent = this.lives;
       this.el.coins.textContent = this.coins;
@@ -1921,6 +2000,7 @@
     }
 
     updateBossBar() {
+      if (this.simMode) return;
       const boss = this.enemies.find((e) => e.isBoss && !e.dead);
       if (!boss) {
         this.el.bossBarWrap.classList.add('hidden');
@@ -1935,6 +2015,7 @@
     showResultModal(isVictory) {
       this.gameOver = true;
       this.waveActive = false;
+      if (this.simMode) return;
 
       const diff = this.getDifficulty();
       const maxW = this.getMaxWaves();
@@ -2011,7 +2092,7 @@
 
       let dmg = tower.getEffectiveDamage();
       let isCrit = false;
-      if (stats.critChance && Math.random() < stats.critChance) {
+      if (stats.critChance && this.rand() < stats.critChance) {
         dmg = Math.round(dmg * (stats.critMult || 1.85));
         isCrit = true;
       }
@@ -2080,7 +2161,7 @@
         sp.timer += simDt;
         while (sp.queue.length > 0 && sp.queue[0].time <= sp.timer) {
           const item = sp.queue.shift();
-          this.enemies.push(new Enemy(item.type, this.pathPoints, item.hpScale, item.speedScale || 1));
+          this.enemies.push(new Enemy(item.type, this.pathPoints, item.hpScale, item.speedScale || 1, 1, null, 0, () => this.rand()));
         }
         if (sp.queue.length === 0) {
           this.activeSpawners.splice(i, 1);
@@ -2177,6 +2258,8 @@
           e.reachedEnd = true;
           e.dead = true;
           this.lives = Math.max(0, this.lives - e.damage);
+          this.totalLeaks += e.damage;
+          this.waveLeaks[this.wave] = (this.waveLeaks[this.wave] || 0) + e.damage;
           this.houseShake = 1.0;
           this.sound.hurt();
           const house = this.pathPoints[this.pathPoints.length - 1];
@@ -2339,7 +2422,7 @@
               e.slowFactor = Math.min(e.slowFactor, p.slowFactor);
               e.slowTimer = Math.max(e.slowTimer, p.slowDuration);
             }
-            if (p.stunChance && Math.random() < p.stunChance) {
+            if (p.stunChance && this.rand() < p.stunChance) {
               e.stunTimer = Math.max(e.stunTimer, p.stunDuration || 0.4);
             }
             this.applyBurnIfAny(e, p);
@@ -2350,7 +2433,7 @@
         if (p.isCrit) {
           this.spawnBurst(p.target.x, p.target.y, '#ff6b4a', 9);
         }
-        if (p.stunChance && Math.random() < p.stunChance) {
+        if (p.stunChance && this.rand() < p.stunChance) {
           p.target.stunTimer = Math.max(p.target.stunTimer, p.stunDuration || 0.4);
         }
         this.applyBurnIfAny(p.target, p);
@@ -2379,9 +2462,11 @@
       const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
       this.lastFrameTime = now;
 
-      this.update(dt);
-      if (!this.inLobby) {
-        this.renderer.render(this);
+      if (!this.simMode) {
+        this.update(dt);
+        if (!this.inLobby) {
+          this.renderer.render(this);
+        }
       }
 
       requestAnimationFrame((t) => this.loop(t));

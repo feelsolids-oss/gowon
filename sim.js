@@ -1,0 +1,921 @@
+(function () {
+  const {
+    CONST,
+    TOWERS,
+    TOWER_ORDER,
+    DIFFICULTIES,
+    MAPS,
+    getWaveDef,
+  } = window.JinanTD;
+
+  const STRATEGIES = {
+    apple_only: {
+      id: 'apple_only',
+      label: '사과 단일 (apple_only)',
+      loadout: ['apple'],
+      allowCliff: true,
+    },
+    apple_strawberry: {
+      id: 'apple_strawberry',
+      label: '사과+딸기 (apple_strawberry)',
+      loadout: ['apple', 'strawberry'],
+      allowCliff: true,
+    },
+    apple_chili: {
+      id: 'apple_chili',
+      label: '사과+고추 2계열 (apple_chili)',
+      loadout: ['apple', 'chili'],
+      allowCliff: true,
+    },
+    five_family: {
+      id: 'five_family',
+      label: '5계열 조합 (five_family)',
+      loadout: ['apple', 'watermelon', 'redginseng', 'haneulma', 'support'],
+      allowCliff: true,
+    },
+    no_air: {
+      id: 'no_air',
+      label: '대공 없음 (no_air)',
+      loadout: ['watermelon', 'pig', 'tomato', 'deodeok', 'farm'],
+      allowCliff: false,
+    },
+    no_pierce: {
+      id: 'no_pierce',
+      label: '관통 없음 (no_pierce)',
+      loadout: ['apple', 'watermelon', 'strawberry', 'tomato', 'haneulma'],
+      allowCliff: true,
+    },
+  };
+
+  const DEFAULT_STRATEGY_ORDER = [
+    'apple_only',
+    'apple_strawberry',
+    'apple_chili',
+    'five_family',
+    'no_air',
+    'no_pierce',
+  ];
+
+  // 경로 커버리지 점수 기준으로 배치 후보 타일 정렬
+  function buildScoredTiles(game, allowCliff) {
+    const pathSamples = [];
+    const pts = game.pathPoints;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const steps = Math.max(2, Math.ceil(segLen / 20));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        pathSamples.push({
+          x: p1.x + (p2.x - p1.x) * t,
+          y: p1.y + (p2.y - p1.y) * t,
+        });
+      }
+    }
+
+    const tiles = [];
+    for (let r = 0; r < CONST.ROWS; r++) {
+      for (let c = 0; c < CONST.COLS; c++) {
+        const isCliff = game.cliffTiles.has(`${c},${r}`);
+        if (!allowCliff && isCliff) continue;
+        if (!game.canPlaceAt(c, r, null)) continue;
+        const cx = c * CONST.TILE + CONST.TILE / 2;
+        const cy = r * CONST.TILE + CONST.TILE / 2;
+        let cover = 0;
+        let minDist = Infinity;
+        for (const sp of pathSamples) {
+          const d = Math.hypot(sp.x - cx, sp.y - cy);
+          if (d < minDist) minDist = d;
+          if (d <= 155) cover += 1;
+        }
+        tiles.push({ col: c, row: r, x: cx, y: cy, isCliff, cover, minDist });
+      }
+    }
+
+    tiles.sort((a, b) => b.cover - a.cover || a.minDist - b.minDist);
+    return tiles;
+  }
+
+  function towerHasCapabilityAtAnyLevel(type, flag) {
+    const def = TOWERS[type];
+    if (!def || !def.levels) return false;
+    return def.levels.some((lv) => Boolean(lv[flag]));
+  }
+
+  function firstLevelWithFlag(type, flag) {
+    const def = TOWERS[type];
+    if (!def || !def.levels) return -1;
+    return def.levels.findIndex((lv) => Boolean(lv[flag]));
+  }
+
+  function levelDps(lv) {
+    if (!lv || !lv.damage || !lv.fireRate) return 0;
+    const burst = lv.burstCount || 1;
+    const crit = lv.critChance ? 1 + lv.critChance * ((lv.critMult || 1.8) - 1) : 1;
+    return lv.damage * burst * lv.fireRate * crit + (lv.burnDps || 0);
+  }
+
+  function pickBestTileForType(game, tiles, type, allowCliff) {
+    const def = TOWERS[type];
+    if (!def) return null;
+    if (def.isFarm) {
+      // 농장은 전투 명당을 아끼기 위해 커버리지가 가장 낮은 뒤쪽 타일 사용
+      for (let i = tiles.length - 1; i >= 0; i--) {
+        const t = tiles[i];
+        if (game.canPlaceAt(t.col, t.row, type)) return t;
+      }
+      return null;
+    }
+    if (def.isSupport && game.towers.length > 0) {
+      // 서포트는 아군 전투 타워를 가장 많이 포함하는 자리 우선
+      const combatTowers = game.towers.filter((tw) => !tw.isNonCombat());
+      if (combatTowers.length > 0) {
+        let best = null;
+        let bestHits = -1;
+        const supRange = def.levels[0].range || 140;
+        for (const t of tiles) {
+          if (!game.canPlaceAt(t.col, t.row, type)) continue;
+          let hits = 0;
+          for (const ct of combatTowers) {
+            if (Math.hypot(ct.x - t.x, ct.y - t.y) <= supRange + 35) hits += 1;
+          }
+          if (hits > bestHits) {
+            bestHits = hits;
+            best = t;
+          }
+        }
+        if (best) return best;
+      }
+    }
+
+    // 대공/장거리 타워는 고지대(allowCliff일 때) 약간 우대
+    if (allowCliff && def.levels[0].range >= 170) {
+      const cliffCand = tiles.find((t) => t.isCliff && game.canPlaceAt(t.col, t.row, type));
+      if (cliffCand) return cliffCand;
+    }
+
+    for (const t of tiles) {
+      if (game.canPlaceAt(t.col, t.row, type)) return t;
+    }
+    return null;
+  }
+
+  function runBotDecision(game, strat, tiles) {
+    const diff = game.getDifficulty();
+    const u = diff.unlockAt;
+    const targetWave = Math.max(1, game.wave + (game.waveActive ? 0 : 1));
+    const loadout = strat.loadout.filter((id) => Boolean(TOWERS[id]));
+
+    const needHidden = targetWave >= Math.max(2, u.hidden - 2);
+    const needFlying = targetWave >= Math.max(2, u.flying - 2);
+    const needLead = targetWave >= Math.max(2, u.lead - 2);
+    const needArmor = targetWave >= Math.max(2, u.defense - 1);
+
+    const combatIds = loadout.filter((id) => !TOWERS[id].isFarm && !TOWERS[id].isSupport);
+    const farmIds = loadout.filter((id) => TOWERS[id].isFarm);
+    const supportIds = loadout.filter((id) => TOWERS[id].isSupport);
+
+    for (let action = 0; action < 10; action++) {
+      let didSomething = false;
+
+      // (a) 막힌 역할 대응 우선 (납 > 대공 > 은신 > 방어)
+      const roleChecks = [
+        { need: needLead, flag: 'leadPierce', has: () => game.towers.some((t) => t.hasLeadPierce()) },
+        { need: needFlying, flag: 'flyingDetect', has: () => game.towers.some((t) => t.hasFlyingDetect()) },
+        { need: needHidden, flag: 'hiddenDetect', has: () => game.towers.some((t) => t.hasHiddenDetect()) },
+        { need: needArmor, flag: 'armorPierce', has: () => game.towers.some((t) => t.hasArmorPierce() || (t.getStats().burnDps || 0) > 0) },
+      ];
+
+      for (const rc of roleChecks) {
+        if (!rc.need || rc.has()) continue;
+        // 기존 타워 업그레이드로 해금 가능한지 먼저 확인
+        const upgradable = game.towers
+          .filter((t) => {
+            const reqLv = firstLevelWithFlag(t.type, rc.flag);
+            return reqLv > t.level && t.level < t.getDef().levels.length - 1;
+          })
+          .sort((a, b) => a.getUpgradeCost() - b.getUpgradeCost())[0];
+
+        if (upgradable) {
+          const cost = upgradable.getUpgradeCost();
+          if (cost > 0 && game.coins >= cost) {
+            if (game.debugUpgrade(upgradable).ok) {
+              didSomething = true;
+              break;
+            }
+          } else {
+            // 역할 해금을 위해 캐시를 모으며 대기
+            return;
+          }
+        }
+
+        // 없으면 로드아웃 중 해당 역할 타워 배치
+        const candidateId = combatIds
+          .filter((id) => towerHasCapabilityAtAnyLevel(id, rc.flag))
+          .sort((a, b) => {
+            const la = firstLevelWithFlag(a, rc.flag);
+            const lb = firstLevelWithFlag(b, rc.flag);
+            return la - lb || TOWERS[a].cost - TOWERS[b].cost;
+          })[0];
+
+        if (candidateId) {
+          const def = TOWERS[candidateId];
+          if (game.getTowerCountByType(candidateId) < def.maxCount && game.towers.length < CONST.MAX_TOTAL_TOWERS) {
+            if (game.coins >= def.cost) {
+              const tile = pickBestTileForType(game, tiles, candidateId, strat.allowCliff);
+              if (tile && game.debugPlaceAt(tile.col, tile.row, candidateId).ok) {
+                didSomething = true;
+                break;
+              }
+            } else {
+              return;
+            }
+          }
+        }
+      }
+      if (didSomething) continue;
+
+      // (c) 농장/서포트는 1~2기 제한
+      const totalCombat = game.towers.filter((t) => !t.isNonCombat()).length;
+      if (farmIds.length > 0 && totalCombat >= 2 && targetWave >= 2 && targetWave <= diff.maxWaves - 6) {
+        const fid = farmIds[0];
+        const fCount = game.getTowerCountByType(fid);
+        const targetFarms = targetWave >= 6 ? 2 : 1;
+        if (fCount < Math.min(2, targetFarms) && game.coins >= TOWERS[fid].cost) {
+          const tile = pickBestTileForType(game, tiles, fid, strat.allowCliff);
+          if (tile && game.debugPlaceAt(tile.col, tile.row, fid).ok) {
+            didSomething = true;
+            continue;
+          }
+        }
+      }
+      if (supportIds.length > 0 && totalCombat >= 3 && targetWave >= 5) {
+        const sid = supportIds[0];
+        const sCount = game.getTowerCountByType(sid);
+        const targetSup = targetWave >= 15 ? 2 : 1;
+        if (sCount < Math.min(2, targetSup) && game.coins >= TOWERS[sid].cost) {
+          const tile = pickBestTileForType(game, tiles, sid, strat.allowCliff);
+          if (tile && game.debugPlaceAt(tile.col, tile.row, sid).ok) {
+            didSomething = true;
+            continue;
+          }
+        }
+      }
+
+      // (b) 전투 타워 초기 확보 + 기존 타워 업그레이드 균형
+      const desiredCombatCount = Math.min(
+        CONST.MAX_TOTAL_TOWERS - 3,
+        Math.max(2, Math.min(14, 1 + Math.floor(targetWave * 0.55)))
+      );
+
+      // 아직 1기도 안 깔린 전투 타워 우선 1기씩 확보 (다계열 조합 활용)
+      const unplacedCombat = combatIds.find((id) => game.getTowerCountByType(id) === 0);
+      if (unplacedCombat && totalCombat < desiredCombatCount) {
+        const def = TOWERS[unplacedCombat];
+        if (game.coins >= def.cost) {
+          const tile = pickBestTileForType(game, tiles, unplacedCombat, strat.allowCliff);
+          if (tile && game.debugPlaceAt(tile.col, tile.row, unplacedCombat).ok) {
+            didSomething = true;
+            continue;
+          }
+        }
+      }
+
+      // 업그레이드 후보 평가 (ΔDPS/비용 + 핵심 역할 보정)
+      let bestUpgrade = null;
+      let bestUpScore = -1;
+      for (const t of game.towers) {
+        const def = t.getDef();
+        if (t.level >= def.levels.length - 1) continue;
+        const cost = t.getUpgradeCost();
+        if (!cost || game.coins < cost) continue;
+
+        let score = 0;
+        if (def.isFarm) {
+          const curInc = t.getStats().income || 0;
+          const nextInc = t.getNextStats().income || 0;
+          score = targetWave <= diff.maxWaves - 5 ? ((nextInc - curInc) / cost) * 1.4 : 0.01;
+        } else if (def.isSupport) {
+          score = totalCombat >= 4 ? (0.35 * totalCombat) / (cost / 100) : 0.05;
+        } else {
+          const curD = levelDps(t.getStats());
+          const nxtD = levelDps(t.getNextStats());
+          let bonus = 1.0;
+          const nxt = t.getNextStats();
+          if (nxt.leadPierce && !t.getStats().leadPierce) bonus += 0.9;
+          if (nxt.armorPierce && !t.getStats().armorPierce) bonus += 0.7;
+          if (nxt.hiddenDetect && !t.getStats().hiddenDetect && needHidden) bonus += 0.6;
+          if (nxt.flyingDetect && !t.getStats().flyingDetect && needFlying) bonus += 0.6;
+          if (nxt.splash && !t.getStats().splash) bonus += 0.35;
+          score = (Math.max(2, nxtD - curD) / cost) * bonus;
+        }
+
+        if (score > bestUpScore) {
+          bestUpScore = score;
+          bestUpgrade = t;
+        }
+      }
+
+      // 신규 배치 후보 평가
+      let bestPlaceType = null;
+      let bestPlaceScore = -1;
+      if (game.towers.length < CONST.MAX_TOTAL_TOWERS && totalCombat < desiredCombatCount) {
+        for (const id of combatIds) {
+          const def = TOWERS[id];
+          if (game.getTowerCountByType(id) >= def.maxCount) continue;
+          if (game.coins < def.cost) continue;
+          const baseD = levelDps(def.levels[0]);
+          let mult = 1.0;
+          if (needLead && towerHasCapabilityAtAnyLevel(id, 'leadPierce')) mult += 0.55;
+          if (needArmor && towerHasCapabilityAtAnyLevel(id, 'armorPierce')) mult += 0.4;
+          if (def.category === 'crowd' && game.getTowerCountByType(id) < 2) mult += 0.35;
+          if (def.category === 'crowd' && game.getTowerCountByType(id) >= 2) mult *= 0.45;
+          const score = (baseD / def.cost) * mult;
+          if (score > bestPlaceScore) {
+            bestPlaceScore = score;
+            bestPlaceType = id;
+          }
+        }
+      }
+
+      if (bestUpgrade && (!bestPlaceType || bestUpScore >= bestPlaceScore * 0.92)) {
+        if (game.debugUpgrade(bestUpgrade).ok) {
+          didSomething = true;
+          continue;
+        }
+      } else if (bestPlaceType) {
+        const tile = pickBestTileForType(game, tiles, bestPlaceType, strat.allowCliff);
+        if (tile && game.debugPlaceAt(tile.col, tile.row, bestPlaceType).ok) {
+          didSomething = true;
+          continue;
+        }
+      }
+
+      // 더 이상 배치할 게 없고 기존 타워 중 가장 저렴한 업그레이드가 가능하면 수행
+      if (!didSomething) {
+        const cheapUp = game.towers
+          .filter((t) => t.level < t.getDef().levels.length - 1 && t.getUpgradeCost() > 0 && game.coins >= t.getUpgradeCost())
+          .sort((a, b) => a.getUpgradeCost() - b.getUpgradeCost())[0];
+        if (cheapUp && game.debugUpgrade(cheapUp).ok) {
+          didSomething = true;
+          continue;
+        }
+      }
+
+      if (!didSomething) break;
+    }
+  }
+
+  function hasInvalidNumbers(game) {
+    if (!Number.isFinite(game.coins) || !Number.isFinite(game.lives)) return true;
+    for (const e of game.enemies) {
+      if (!Number.isFinite(e.hp) || !Number.isFinite(e.x) || !Number.isFinite(e.y)) return true;
+    }
+    for (const p of game.projectiles) {
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.damage)) return true;
+    }
+    return false;
+  }
+
+  function snapshotGameState(game) {
+    return {
+      selectedMapId: game.selectedMapId,
+      selectedDifficultyId: game.selectedDifficultyId,
+      loadout: [...game.loadout],
+      unlockedTowers: new Set(game.unlockedTowers),
+      lobbyCoins: game.lobbyCoins,
+      clearedMaps: new Set(game.clearedMaps),
+      clearedModes: new Set(game.clearedModes),
+      soundEnabled: game.sound.enabled,
+      speedMult: game.speedMult,
+      autoWave: game.autoWave,
+      inLobby: game.inLobby,
+    };
+  }
+
+  function restoreGameState(game, snap) {
+    game.simMode = false;
+    game.setSeed(null);
+    game.selectedMapId = snap.selectedMapId;
+    game.selectedDifficultyId = snap.selectedDifficultyId;
+    game.loadout = snap.loadout;
+    game.unlockedTowers = snap.unlockedTowers;
+    game.lobbyCoins = snap.lobbyCoins;
+    game.clearedMaps = snap.clearedMaps;
+    game.clearedModes = snap.clearedModes;
+    game.sound.enabled = snap.soundEnabled;
+    game.speedMult = snap.speedMult;
+    game.autoWave = snap.autoWave;
+    game.lastFrameTime = performance.now();
+    game.enterLobby();
+  }
+
+  function run(strategyOrName, opts = {}) {
+    const game = window.jinanGame;
+    if (!game) throw new Error('window.jinanGame이 초기화되지 않았습니다.');
+
+    const strat = typeof strategyOrName === 'string'
+      ? STRATEGIES[strategyOrName]
+      : strategyOrName;
+    if (!strat) throw new Error(`알 수 없는 전략: ${strategyOrName}`);
+
+    const mapId = opts.map || 'maisan';
+    const diffId = opts.diff || 'easy';
+    const seed = opts.seed !== undefined ? opts.seed : 12345;
+    const maxSimSec = opts.maxSimSec || 2600;
+    const maxWallMs = opts.maxWallMs || 50000;
+    const dt = 1 / 60;
+
+    const snap = snapshotGameState(game);
+    const wallStart = performance.now();
+    let nanDetected = false;
+    let timedOut = false;
+
+    try {
+      game.simMode = true;
+      game.sound.enabled = false;
+      game.speedMult = 1;
+      game.autoWave = false;
+      game.setSeed(seed);
+
+      game.selectedMapId = MAPS[mapId] ? mapId : 'maisan';
+      game.selectedDifficultyId = DIFFICULTIES[diffId] ? diffId : 'easy';
+      for (const id of strat.loadout) game.unlockedTowers.add(id);
+      game.loadout = [...strat.loadout];
+
+      game.deployToBattle();
+
+      const tiles = buildScoredTiles(game, strat.allowCliff !== false);
+      let simTime = 0;
+      let botAcc = 0;
+      let checkAcc = 0;
+
+      // 웨이브 1 시작 전 초기 배치
+      runBotDecision(game, strat, tiles);
+      game.startNextWave(false);
+
+      while (!game.gameOver && simTime < maxSimSec) {
+        game.update(dt);
+        simTime += dt;
+        botAcc += dt;
+        checkAcc += dt;
+
+        if (!game.waveActive && !game.gameOver && game.hasNextWave()) {
+          runBotDecision(game, strat, tiles);
+          game.startNextWave(false);
+          botAcc = 0;
+        } else if (botAcc >= 0.75) {
+          runBotDecision(game, strat, tiles);
+          botAcc = 0;
+        }
+
+        if (checkAcc >= 1.0) {
+          checkAcc = 0;
+          if (hasInvalidNumbers(game)) {
+            nanDetected = true;
+            break;
+          }
+          if (performance.now() - wallStart > maxWallMs) {
+            timedOut = true;
+            break;
+          }
+        }
+      }
+
+      const towerMix = {};
+      for (const t of game.towers) {
+        towerMix[t.type] = (towerMix[t.type] || 0) + 1;
+      }
+
+      let leaksWave20Plus = 0;
+      for (const [wStr, dmg] of Object.entries(game.waveLeaks || {})) {
+        if (Number(wStr) >= 20) leaksWave20Plus += dmg;
+      }
+
+      const cleared = Boolean(game.gameOver && game.lives > 0 && game.wave >= game.getMaxWaves());
+      return {
+        strategy: strat.id,
+        map: game.selectedMapId,
+        diff: game.selectedDifficultyId,
+        cleared,
+        wave: game.wave,
+        maxWaves: game.getMaxWaves(),
+        lives: game.lives,
+        maxLives: game.maxLives,
+        leaks: game.totalLeaks,
+        leaksWave20Plus,
+        timeSec: Math.round(simTime * 10) / 10,
+        wallMs: Math.round(performance.now() - wallStart),
+        coinsLeft: Math.round(game.coins),
+        towerMix,
+        nanDetected,
+        timedOut,
+      };
+    } finally {
+      restoreGameState(game, snap);
+    }
+  }
+
+  // 수용 기준 F: 총투자 1,200코인 DPS 감사 + Lv.6 절대 DPS + 광역 3기 배율
+  function calcDpsAudit(budget = 1200) {
+    const rows = [];
+    for (const id of TOWER_ORDER) {
+      const def = TOWERS[id];
+      if (!def || def.isFarm || def.isSupport) continue;
+
+      // 각 레벨(0~5)의 누적 비용과 단일 DPS 계산
+      const lvCosts = [];
+      const lvDpsList = [];
+      let acc = def.cost;
+      for (let i = 0; i < def.levels.length; i++) {
+        lvCosts.push(acc);
+        lvDpsList.push(levelDps(def.levels[i]));
+        acc += def.levels[i].upgradeCost || 0;
+      }
+
+      // 1,200코인 예산 내(maxCount 제한 포함) 최적 단일 DPS (동일 타워 여러 기 조합 포함)
+      let best1200Dps = 0;
+      let best1200Detail = '';
+      // 간단 DP: dp[c][b] = c기 사용, 예산 b 이하 최대 DPS (5코인 단위 양자화)
+      const step = 5;
+      const B = Math.floor(budget / step);
+      let dp = new Float64Array(B + 1);
+      for (let k = 0; k < def.maxCount; k++) {
+        const next = new Float64Array(dp);
+        for (let lv = 0; lv < def.levels.length; lv++) {
+          const w = Math.ceil(lvCosts[lv] / step);
+          const v = lvDpsList[lv];
+          if (w > B) continue;
+          for (let b = B; b >= w; b--) {
+            const cand = dp[b - w] + v;
+            if (cand > next[b]) next[b] = cand;
+          }
+        }
+        dp = next;
+      }
+      best1200Dps = dp[B];
+
+      // 대표 단일 최적 레벨도 기록
+      let singleBestLv = 0;
+      for (let i = 0; i < def.levels.length; i++) {
+        if (lvCosts[i] <= budget) singleBestLv = i;
+      }
+      best1200Detail = `1기최대Lv.${singleBestLv + 1}(${lvCosts[singleBestLv]}🪙)`;
+
+      const lv6 = def.levels[def.levels.length - 1];
+      const lv6Dps = lvDpsList[lvDpsList.length - 1];
+      const isAoe = Boolean((lv6.splash || 0) >= 40);
+      const aoe3Dps = isAoe ? (lv6Dps - (lv6.burnDps || 0)) * 3 + (lv6.burnDps || 0) : lv6Dps;
+
+      rows.push({
+        id,
+        name: def.name,
+        family: def.family,
+        cost: def.cost,
+        isAoe,
+        dpsAt1200: Math.round(best1200Dps * 10) / 10,
+        lv6Dps: Math.round(lv6Dps * 10) / 10,
+        aoe3Dps: Math.round(aoe3Dps * 10) / 10,
+        detail: best1200Detail,
+      });
+    }
+
+    const singleDealers = rows.filter((r) => !r.isAoe);
+    const aoeDealers = rows.filter((r) => r.isAoe);
+    const single1200Vals = singleDealers.map((r) => r.dpsAt1200);
+    const maxSingle1200 = Math.max(...single1200Vals);
+    const minSingle1200 = Math.min(...single1200Vals);
+    const singleRatio = minSingle1200 > 0 ? Math.round((maxSingle1200 / minSingle1200) * 100) / 100 : Infinity;
+
+    const avgSingleLv6 = singleDealers.reduce((s, r) => s + r.lv6Dps, 0) / Math.max(1, singleDealers.length);
+
+    const outliers = [];
+    for (const r of rows) {
+      let dev = 0;
+      const reasons = [];
+      if (r.lv6Dps < 75 || r.lv6Dps > 550) {
+        dev += r.lv6Dps < 75 ? (75 - r.lv6Dps) / 75 : (r.lv6Dps - 550) / 550;
+        reasons.push(`Lv6 DPS=${r.lv6Dps} (범위 75~550 이탈)`);
+      }
+      if (!r.isAoe) {
+        const median = single1200Vals.slice().sort((a, b) => a - b)[Math.floor(single1200Vals.length / 2)];
+        const ratioToMed = r.dpsAt1200 / Math.max(1, median);
+        if (ratioToMed > 1.2 || ratioToMed < 0.8) {
+          dev += Math.abs(ratioToMed - 1);
+          reasons.push(`1200🪙 DPS=${r.dpsAt1200} (중앙값 ${median} 대비 ${ratioToMed.toFixed(2)}x)`);
+        }
+      } else {
+        const mult = r.aoe3Dps / Math.max(1, avgSingleLv6);
+        if (mult < 1.2 || mult > 1.8) {
+          dev += mult < 1.2 ? (1.2 - mult) : (mult - 1.8);
+          reasons.push(`광역3기=${r.aoe3Dps} (단일평균 ${avgSingleLv6.toFixed(1)} 대비 ${mult.toFixed(2)}x)`);
+        }
+      }
+      if (reasons.length > 0) {
+        outliers.push({ id: r.id, name: r.name, dev: Math.round(dev * 100) / 100, reasons: reasons.join('; '), ...r });
+      }
+    }
+    outliers.sort((a, b) => b.dev - a.dev);
+
+    return {
+      budget,
+      singleCount: singleDealers.length,
+      aoeCount: aoeDealers.length,
+      maxSingle1200,
+      minSingle1200,
+      singleRatio,
+      avgSingleLv6: Math.round(avgSingleLv6 * 10) / 10,
+      outliersTop5: outliers.slice(0, 5),
+      rows,
+    };
+  }
+
+  // 수용 기준 H: 30종 Lv.1 · Lv.6 30초 전투 스모크 테스트
+  function runSmoke30(opts = {}) {
+    const game = window.jinanGame;
+    if (!game) throw new Error('window.jinanGame이 초기화되지 않았습니다.');
+
+    const snap = snapshotGameState(game);
+    const errors = [];
+    const dt = 1 / 60;
+    const ticks = Math.round((opts.durationSec || 30) * 60);
+    const wallStart = performance.now();
+
+    try {
+      game.simMode = true;
+      game.sound.enabled = false;
+      game.speedMult = 1;
+      game.autoWave = false;
+      game.selectedMapId = 'maisan';
+      game.selectedDifficultyId = 'easy';
+
+      for (const id of TOWER_ORDER) {
+        for (const targetLv of [0, 5]) {
+          try {
+            game.setSeed(9001 + targetLv);
+            game.unlockedTowers.add(id);
+            game.loadout = [id];
+            game.deployToBattle();
+            game.coins = 99999;
+
+            const tiles = buildScoredTiles(game, true);
+            const tile = tiles[0];
+            const placed = game.debugPlaceAt(tile.col, tile.row, id);
+            if (!placed.ok) {
+              errors.push({ id, lv: targetLv + 1, err: `배치 실패: ${placed.reason}` });
+              continue;
+            }
+            for (let u = 0; u < targetLv; u++) {
+              const up = game.debugUpgrade(placed.tower);
+              if (!up.ok) {
+                errors.push({ id, lv: targetLv + 1, err: `업그레이드 실패(step ${u + 1}): ${up.reason}` });
+                break;
+              }
+            }
+
+            game.startNextWave(false);
+            for (let f = 0; f < ticks; f++) {
+              if (game.gameOver) break;
+              game.update(dt);
+              if (!game.waveActive && !game.gameOver && game.hasNextWave()) {
+                game.startNextWave(false);
+              }
+            }
+            if (hasInvalidNumbers(game)) {
+              errors.push({ id, lv: targetLv + 1, err: 'NaN/Infinity 감지' });
+            }
+          } catch (e) {
+            errors.push({ id, lv: targetLv + 1, err: String(e && e.message ? e.message : e) });
+          }
+        }
+      }
+    } finally {
+      restoreGameState(game, snap);
+    }
+
+    return {
+      testedUnits: TOWER_ORDER.length,
+      testedCases: TOWER_ORDER.length * 2,
+      errorCount: errors.length,
+      errors,
+      wallMs: Math.round(performance.now() - wallStart),
+    };
+  }
+
+  function runSuite(opts = {}) {
+    const map = opts.map || 'maisan';
+    const diff = opts.diff || 'easy';
+    const seed = opts.seed !== undefined ? opts.seed : 12345;
+    const list = opts.strategies || DEFAULT_STRATEGY_ORDER;
+
+    const results = [];
+    for (const s of list) {
+      results.push(run(s, { map, diff, seed }));
+    }
+    return results;
+  }
+
+  function renderSimOutput(results, meta = {}, extras = null) {
+    const el = document.getElementById('sim-output');
+    if (!el) return;
+    el.classList.remove('hidden');
+
+    const rowsHtml = results
+      .map((r) => {
+        const mixText = Object.entries(r.towerMix)
+          .map(([k, v]) => `${k}×${v}`)
+          .join(', ');
+        return `
+          <tr>
+            <td><strong>${r.strategy}</strong></td>
+            <td>${r.map}</td>
+            <td>${r.diff}</td>
+            <td>${r.cleared ? '✅ PASS' : '❌ FAIL'}</td>
+            <td>${r.wave}/${r.maxWaves}</td>
+            <td>${r.lives}/${r.maxLives}</td>
+            <td>${r.leaks} (20W+: ${r.leaksWave20Plus})</td>
+            <td>${r.timeSec}s (${r.wallMs}ms)</td>
+            <td>${r.coinsLeft}</td>
+            <td>${r.nanDetected || r.timedOut ? `⚠️ nan=${r.nanDetected} to=${r.timedOut}` : 'OK'}</td>
+            <td>${mixText || '-'}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    let extrasHtml = '';
+    if (extras) {
+      if (extras.determinism) {
+        const d = extras.determinism;
+        extrasHtml += `
+          <div class="sim-extra-block">
+            <h4>🔁 시드 고정 결정론 검증 (seed=${d.seed})</h4>
+            <p>일치 여부: <strong>${d.identical ? '✅ 100% IDENTICAL' : '❌ MISMATCH'}</strong> (run1: W${d.r1.wave}/L${d.r1.lives}/C${d.r1.coinsLeft}, run2: W${d.r2.wave}/L${d.r2.lives}/C${d.r2.coinsLeft})</p>
+          </div>
+        `;
+      }
+      if (extras.multiMap && extras.multiMap.length > 0) {
+        const mmRows = extras.multiMap
+          .map((r) => `<tr><td>${r.strategy}</td><td>${r.map}</td><td>${r.diff}</td><td>${r.cleared ? '✅ PASS' : '❌ FAIL'}</td><td>${r.wave}/${r.maxWaves}</td><td>${r.lives}/${r.maxLives}</td><td>${r.leaks}</td><td>${r.timeSec}s (${r.wallMs}ms)</td><td>${r.nanDetected || r.timedOut ? '⚠️' : 'OK'}</td></tr>`)
+          .join('');
+        extrasHtml += `
+          <div class="sim-extra-block">
+            <h4>🗺️ five_family 다중 맵 / Molten 검증 (기준 D)</h4>
+            <div class="sim-table-wrap"><table class="sim-table"><thead><tr><th>전략</th><th>맵</th><th>난이도</th><th>클리어</th><th>웨이브</th><th>생명</th><th>누수</th><th>시간</th><th>안정</th></tr></thead><tbody>${mmRows}</tbody></table></div>
+          </div>
+        `;
+      }
+      if (extras.dpsAudit) {
+        const a = extras.dpsAudit;
+        const outRows = a.outliersTop5
+          .map((o) => `<tr><td>${o.id}</td><td>${o.name}</td><td>${o.family}</td><td>${o.isAoe ? '광역' : '단일'}</td><td>${o.dpsAt1200}</td><td>${o.lv6Dps}</td><td>${o.aoe3Dps}</td><td>${o.reasons}</td></tr>`)
+          .join('');
+        const allRows = a.rows
+          .slice()
+          .sort((x, y) => y.dpsAt1200 - x.dpsAt1200)
+          .map((r) => `<tr><td>${r.id}</td><td>${r.family}</td><td>${r.isAoe ? '광역' : '단일'}</td><td>${r.dpsAt1200}</td><td>${r.lv6Dps}</td><td>${r.aoe3Dps}</td><td>${r.detail}</td></tr>`)
+          .join('');
+        extrasHtml += `
+          <div class="sim-extra-block">
+            <h4>📊 DPS 감사 — 총투자 ${a.budget}코인 (기준 F)</h4>
+            <p>단일 딜러(${a.singleCount}종) 1,200🪙 DPS 최고/최저: <strong>${a.maxSingle1200} / ${a.minSingle1200} = ${a.singleRatio}x</strong> (목표 ≤1.4) · 단일 Lv.6 평균 DPS: <strong>${a.avgSingleLv6}</strong></p>
+            <h5>이탈 유닛 Top 5</h5>
+            <div class="sim-table-wrap"><table class="sim-table"><thead><tr><th>ID</th><th>이름</th><th>계열</th><th>유형</th><th>1200🪙 DPS</th><th>Lv.6 DPS</th><th>광역3기</th><th>이탈 사유</th></tr></thead><tbody>${outRows || '<tr><td colspan="8">이탈 없음</td></tr>'}</tbody></table></div>
+            <h5>전체 전투 타워 25종 DPS 표</h5>
+            <div class="sim-table-wrap"><table class="sim-table"><thead><tr><th>ID</th><th>계열</th><th>유형</th><th>1200🪙 DPS</th><th>Lv.6 DPS</th><th>광역3기</th><th>비고</th></tr></thead><tbody>${allRows}</tbody></table></div>
+          </div>
+        `;
+      }
+      if (extras.smoke30) {
+        const s = extras.smoke30;
+        extrasHtml += `
+          <div class="sim-extra-block">
+            <h4>🧪 30종 Lv.1 · Lv.6 30초 전투 스모크 (기준 H)</h4>
+            <p>유닛: <strong>${s.testedUnits}종</strong> (${s.testedCases}케이스) · 에러: <strong>${s.errorCount}건</strong> · 실행시간: ${s.wallMs}ms ${s.errors.length ? `· 오류: ${JSON.stringify(s.errors)}` : ''}</p>
+          </div>
+        `;
+      }
+    }
+
+    el.innerHTML = `
+      <div class="sim-output-card">
+        <div class="sim-output-head">
+          <h3>🧪 BalanceSim 결과 (${meta.map || 'maisan'} · ${meta.diff || 'easy'} · seed=${meta.seed ?? 12345})</h3>
+          <button type="button" class="close-mini" id="btn-close-sim">✕</button>
+        </div>
+        <div class="sim-table-wrap">
+          <table class="sim-table">
+            <thead>
+              <tr>
+                <th>전략</th>
+                <th>맵</th>
+                <th>난이도</th>
+                <th>클리어</th>
+                <th>웨이브</th>
+                <th>생명</th>
+                <th>누수</th>
+                <th>시간(실행)</th>
+                <th>잔여캐시</th>
+                <th>안정성</th>
+                <th>타워 구성</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        ${extrasHtml}
+      </div>
+    `;
+
+    const closeBtn = document.getElementById('btn-close-sim');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => el.classList.add('hidden'));
+    }
+  }
+
+  window.JinanTD.BalanceSim = {
+    STRATEGIES,
+    run,
+    runSuite,
+    calcDpsAudit,
+    runSmoke30,
+    renderSimOutput,
+  };
+
+  // URL ?sim=1 자동 실행 (window.jinanGame 초기화 완료 대기)
+  window.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('sim') !== '1') return;
+
+    const map = params.get('map') || 'maisan';
+    const diff = params.get('diff') || 'easy';
+    const seed = params.has('seed') ? Number(params.get('seed')) : 12345;
+    const isFull = params.get('full') === '1';
+
+    const waitAndRun = () => {
+      if (!window.jinanGame) {
+        setTimeout(waitAndRun, 16);
+        return;
+      }
+      setTimeout(() => {
+        try {
+          const results = runSuite({ map, diff, seed });
+          let extras = null;
+          if (isFull) {
+            const r1 = run('apple_only', { map: 'maisan', diff: 'easy', seed });
+            const r2 = run('apple_only', { map: 'maisan', diff: 'easy', seed });
+            const identical =
+              r1.wave === r2.wave &&
+              r1.lives === r2.lives &&
+              r1.leaks === r2.leaks &&
+              r1.timeSec === r2.timeSec &&
+              r1.coinsLeft === r2.coinsLeft &&
+              JSON.stringify(r1.towerMix) === JSON.stringify(r2.towerMix);
+
+            const multiMap = [
+              run('five_family', { map: 'maisan', diff: 'easy', seed }),
+              run('five_family', { map: 'yongdam', diff: 'easy', seed }),
+              run('five_family', { map: 'unilam', diff: 'easy', seed }),
+              run('five_family', { map: 'maisan', diff: 'molten', seed }),
+              run('five_family', { map: 'yongdam', diff: 'molten', seed }),
+              run('five_family', { map: 'unilam', diff: 'molten', seed }),
+            ];
+
+            const dpsAudit = calcDpsAudit(1200);
+            const smoke30 = runSmoke30({ durationSec: 30 });
+            extras = {
+              determinism: { seed, identical, r1, r2 },
+              multiMap,
+              dpsAudit,
+              smoke30,
+            };
+            window.JinanTD.lastSimExtras = extras;
+          }
+          renderSimOutput(results, { map, diff, seed }, extras);
+          console.table(
+            results.map((r) => ({
+              strategy: r.strategy,
+              map: r.map,
+              diff: r.diff,
+              cleared: r.cleared,
+              wave: `${r.wave}/${r.maxWaves}`,
+              lives: `${r.lives}/${r.maxLives}`,
+              leaks: r.leaks,
+              leaks20Plus: r.leaksWave20Plus,
+              timeSec: r.timeSec,
+              wallMs: r.wallMs,
+              coinsLeft: r.coinsLeft,
+              nan: r.nanDetected,
+              towerMix: JSON.stringify(r.towerMix),
+            }))
+          );
+          window.JinanTD.lastSimResults = results;
+        } catch (err) {
+          console.error('[BalanceSim] 실행 오류:', err);
+        }
+      }, 30);
+    };
+    waitAndRun();
+  });
+})();
