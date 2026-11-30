@@ -1939,6 +1939,109 @@ html, body {
   }
 }
 
+/* ==================== DAILY CHALLENGE BANNER ==================== */
+.daily-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: linear-gradient(135deg, #fff9e6 0%, #fef2cc 100%);
+  border: 2.5px solid #ecc665;
+  border-radius: 20px;
+  padding: 13px 18px;
+  box-shadow: var(--shadow-soft);
+}
+
+.daily-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.daily-head-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.daily-badge {
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 16px;
+  color: #7c4700;
+}
+
+.daily-date {
+  font-size: 12px;
+  font-weight: 800;
+  color: #8c5c12;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.daily-streak {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #b83b14;
+  background: #ffe3d6;
+  border: 1px solid #f5b99d;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.daily-spec-line {
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.daily-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.daily-chip {
+  font-size: 11.5px;
+  font-weight: 800;
+  background: #fffdf6;
+  border: 1.5px solid #e6cfa0;
+  color: #4f3a1c;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.daily-chip.mod {
+  background: #edf2ff;
+  border-color: #c2d1f7;
+  color: #354c8c;
+}
+
+.daily-action-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.daily-reward-hint {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #8f5600;
+}
+
+@media (max-width: 640px) {
+  .daily-banner {
+    padding: 11px 12px;
+  }
+  .daily-action-col {
+    width: 100%;
+    align-items: stretch;
+  }
+}
+
 .insp-evo-box {
   background: #fff9e6;
   border: 2px solid #f2c95d;

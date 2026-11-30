@@ -1098,6 +1098,66 @@
         const freshPlace = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
         assert('C5 새 판 시작 시 분기 초기화', freshPlace.ok && freshPlace.tower.branch === null, `branch=${freshPlace.tower?.branch}`);
       }
+
+      if (stage === 'D' || stage === 'all') {
+        const getDC = window.JinanTD.getDailyChallenge;
+        // D-1: 같은 날 새로고침(재호출) 동일 조건
+        const d1a = getDC('2026-11-30');
+        const d1b = getDC('2026-11-30');
+        const sameDayOk =
+          d1a.seed === d1b.seed &&
+          d1a.mapId === d1b.mapId &&
+          d1a.diffId === d1b.diffId &&
+          JSON.stringify(d1a.loadout) === JSON.stringify(d1b.loadout) &&
+          JSON.stringify(d1a.modOrder) === JSON.stringify(d1b.modOrder) &&
+          d1a.loadout.length === 3;
+        assert('D1 같은 날 동일 조건(맵/난이도/3타워/모드)', sameDayOk, `map=${d1a.mapId}, diff=${d1a.diffId}, loadout=${d1a.loadout.join(',')}`);
+
+        // D-2: 날짜 변경 시 조건 갱신
+        const dNext = getDC('2026-12-01');
+        assert('D2 날짜 변경 시 조건 갱신', dNext.seed !== d1a.seed, `11-30:${d1a.seed} vs 12-01:${dNext.seed}`);
+
+        // D-3: 1일 1회 제한 + 첫 클리어 +150 & ★3 +300 보상 + 연속 streak
+        game.simMode = false;
+        game.sound.enabled = false;
+        game._dailyDateOverride = '2026-11-30';
+        game.daily = null;
+        game.syncDailyChallenge('2026-11-30');
+        const start1 = game.startDailyChallenge();
+        const coinsBefore = game.lobbyCoins;
+        const diffReward = DIFFICULTIES[game.selectedDifficultyId].rewardCoins;
+        game.wave = game.getMaxWaves();
+        game.lives = game.maxLives;
+        game.totalLeaks = 0;
+        game.showResultModal(true);
+        const gained = game.lobbyCoins - coinsBefore;
+        game.enterLobby();
+        const start2 = game.startDailyChallenge();
+        assert(
+          'D3 1일 1회 제한 & 첫클리어+150/★3+300 보상 & streak',
+          start1.ok && !start2.ok && start2.reason === 'daily_limit' && gained === diffReward + 450 && game.daily.streak === 1,
+          `start1=${start1.ok}, start2=${start2.reason}, gained=${gained} (expected ${diffReward + 450}), streak=${game.daily.streak}`
+        );
+
+        // 다음 날로 날짜 변경 시 streak 유지 + 재도전 가능
+        game.syncDailyChallenge('2026-12-01');
+        assert(
+          'D4 다음 날 갱신 시 streak 보존 & 시도 초기화',
+          game.daily.date === '2026-12-01' && game.daily.attemptsToday === 0 && game.daily.streak === 1,
+          `date=${game.daily.date}, attempts=${game.daily.attemptsToday}, streak=${game.daily.streak}`
+        );
+        game._dailyDateOverride = null;
+
+        // D-5: 같은 시드 같은 전투 결과
+        const dailyStrat = { id: 'daily_test', loadout: d1a.loadout, allowCliff: true };
+        const dr1 = run(dailyStrat, { map: d1a.mapId, diff: 'easy', seed: d1a.seed });
+        const dr2 = run(dailyStrat, { map: d1a.mapId, diff: 'easy', seed: d1a.seed });
+        assert(
+          'D5 같은 일일 시드 동일 전투 결과',
+          dr1.wave === dr2.wave && dr1.lives === dr2.lives && dr1.coinsLeft === dr2.coinsLeft,
+          `r1:W${dr1.wave}/L${dr1.lives}/C${dr1.coinsLeft} === r2:W${dr2.wave}/L${dr2.lives}/C${dr2.coinsLeft}`
+        );
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {

@@ -4,6 +4,7 @@
     TOWER_FAMILIES,
     TAGS,
     WAVE_MODS,
+    WAVE_MOD_ORDER,
     MAPS,
     MAP_ORDER,
     DIFFICULTIES,
@@ -57,6 +58,69 @@
     };
   }
   window.JinanTD.mulberry32 = mulberry32;
+
+  function hashStringSeed(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function getDateKeyOffset(offsetDays = 0, baseDate = null) {
+    const d = baseDate ? new Date(baseDate) : new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function getDailyChallenge(dateKey = null) {
+    const dk = dateKey || getDateKeyOffset(0);
+    const seed = hashStringSeed(`jinan-daily:${dk}`);
+    const rng = mulberry32(seed);
+
+    const mapId = MAP_ORDER[Math.floor(rng() * MAP_ORDER.length)];
+    const diffId = DIFFICULTY_ORDER[Math.floor(rng() * DIFFICULTY_ORDER.length)];
+
+    const poolAB = TOWER_ORDER.filter((id) => TOWERS[id] && (TOWERS[id].family === 'A' || TOWERS[id].family === 'B'));
+    const poolC = TOWER_ORDER.filter((id) => TOWERS[id] && TOWERS[id].family === 'C');
+    const poolD = TOWER_ORDER.filter((id) => TOWERS[id] && TOWERS[id].family === 'D');
+
+    const pickOne = (arr) => arr[Math.floor(rng() * arr.length)];
+    const loadout = [];
+    for (const pool of [poolAB, poolC, poolD]) {
+      if (pool.length > 0) {
+        const chosen = pickOne(pool);
+        if (!loadout.includes(chosen)) loadout.push(chosen);
+      }
+    }
+
+    const modsPool = Array.isArray(WAVE_MOD_ORDER) ? [...WAVE_MOD_ORDER] : ['fog', 'storm', 'drought', 'harvest', 'northwind', 'quake'];
+    for (let i = modsPool.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [modsPool[i], modsPool[j]] = [modsPool[j], modsPool[i]];
+    }
+
+    const modSchedule = {};
+    const slots = [5, 9, 13, 17, 21, 24, 28, 32, 36, 39];
+    for (let i = 0; i < slots.length; i++) {
+      modSchedule[slots[i]] = [modsPool[i % modsPool.length]];
+    }
+
+    return {
+      date: dk,
+      seed,
+      mapId,
+      diffId,
+      loadout,
+      modOrder: modsPool,
+      modSchedule,
+    };
+  }
+  window.JinanTD.getDailyChallenge = getDailyChallenge;
 
   function formatTimer(sec) {
     const clamped = Math.max(0, Math.ceil(sec));
@@ -256,6 +320,9 @@
 
       this._rng = Math.random;
       this.simMode = false;
+      this.isDailyRun = false;
+      this._savedNormalLoadout = null;
+      this._dailyDateOverride = null;
 
       this.loadProfile();
 
@@ -351,7 +418,47 @@
         towerUses: rawStats.towerUses && typeof rawStats.towerUses === 'object' ? { ...rawStats.towerUses } : {},
         killsByType: rawStats.killsByType && typeof rawStats.killsByType === 'object' ? { ...rawStats.killsByType } : {},
         noLeakWins: typeof rawStats.noLeakWins === 'number' ? rawStats.noLeakWins : 0,
+        lv6Count: typeof rawStats.lv6Count === 'number' ? rawStats.lv6Count : 0,
+        evolutionsCount: typeof rawStats.evolutionsCount === 'number' ? rawStats.evolutionsCount : 0,
       };
+
+      // 일일 도전 상태 동기화 (날짜가 바뀌면 오늘 도전 정보 갱신, 연속 streak은 전일 클리어 시 유지)
+      const todayKey = this.getActiveDailyDateKey();
+      const spec = getDailyChallenge(todayKey);
+      const savedDaily = profile && profile.daily && typeof profile.daily === 'object' ? profile.daily : null;
+      if (savedDaily && savedDaily.date === todayKey) {
+        this.daily = {
+          date: spec.date,
+          seed: spec.seed,
+          mapId: spec.mapId,
+          diffId: spec.diffId,
+          loadout: [...spec.loadout],
+          bestWave: savedDaily.bestWave || 0,
+          bestStars: savedDaily.bestStars || 0,
+          streak: savedDaily.streak || 0,
+          attemptsToday: savedDaily.attemptsToday || 0,
+          rewardedClear: Boolean(savedDaily.rewardedClear),
+          rewardedThreeStar: Boolean(savedDaily.rewardedThreeStar),
+          lastClearDate: savedDaily.lastClearDate || null,
+        };
+      } else {
+        const yesterdayKey = getDateKeyOffset(-1, `${todayKey}T12:00:00`);
+        const keepStreak = savedDaily && savedDaily.lastClearDate === yesterdayKey ? (savedDaily.streak || 0) : 0;
+        this.daily = {
+          date: spec.date,
+          seed: spec.seed,
+          mapId: spec.mapId,
+          diffId: spec.diffId,
+          loadout: [...spec.loadout],
+          bestWave: 0,
+          bestStars: 0,
+          streak: keepStreak,
+          attemptsToday: 0,
+          rewardedClear: false,
+          rewardedThreeStar: false,
+          lastClearDate: savedDaily ? (savedDaily.lastClearDate || null) : null,
+        };
+      }
 
       // 기존 v1/v2 클리어 기록을 records ★1로 승격 (이미 기록이 있으면 유지)
       for (const modeKey of this.clearedModes) {
@@ -396,6 +503,37 @@
       this._rng = seed === null || seed === undefined ? Math.random : mulberry32(seed >>> 0);
     }
 
+    getActiveDailyDateKey() {
+      return this._dailyDateOverride || getDateKeyOffset(0);
+    }
+
+    syncDailyChallenge(dateKeyOverride = null) {
+      if (dateKeyOverride !== null) this._dailyDateOverride = dateKeyOverride;
+      const todayKey = this.getActiveDailyDateKey();
+      const spec = getDailyChallenge(todayKey);
+      if (!this.daily || this.daily.date !== todayKey) {
+        const yesterdayKey = getDateKeyOffset(-1, `${todayKey}T12:00:00`);
+        const keepStreak = this.daily && this.daily.lastClearDate === yesterdayKey ? (this.daily.streak || 0) : 0;
+        const prevLastClear = this.daily ? (this.daily.lastClearDate || null) : null;
+        this.daily = {
+          date: spec.date,
+          seed: spec.seed,
+          mapId: spec.mapId,
+          diffId: spec.diffId,
+          loadout: [...spec.loadout],
+          bestWave: 0,
+          bestStars: 0,
+          streak: keepStreak,
+          attemptsToday: 0,
+          rewardedClear: false,
+          rewardedThreeStar: false,
+          lastClearDate: prevLastClear,
+        };
+        this.saveProfile();
+      }
+      return spec;
+    }
+
     saveProfile() {
       if (this.simMode) return;
       try {
@@ -405,12 +543,13 @@
             version: 3,
             lobbyCoins: this.lobbyCoins,
             unlockedTowers: [...this.unlockedTowers],
-            loadout: this.loadout,
+            loadout: this.isDailyRun && this._savedNormalLoadout ? this._savedNormalLoadout : this.loadout,
             clearedMaps: [...this.clearedMaps],
             clearedModes: [...this.clearedModes],
             records: this.records || {},
             achievements: this.achievements || {},
-            stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0 },
+            stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0, lv6Count: 0, evolutionsCount: 0 },
+            daily: this.daily || null,
           })
         );
       } catch (e) {}
@@ -424,6 +563,11 @@
         lobbyCoins: document.getElementById('lobby-coins'),
         lobbyCleared: document.getElementById('lobby-cleared'),
         btnLobbyBook: document.getElementById('btn-lobby-book'),
+        dailyDateLabel: document.getElementById('daily-date-label'),
+        dailyStreakBadge: document.getElementById('daily-streak-badge'),
+        dailySpecLine: document.getElementById('daily-spec-line'),
+        dailyChips: document.getElementById('daily-chips'),
+        btnDailyStart: document.getElementById('btn-daily-start'),
         lobbyMapList: document.getElementById('lobby-map-list'),
         lobbyDiffList: document.getElementById('lobby-diff-list'),
         lobbyLoadoutCount: document.getElementById('lobby-loadout-count'),
@@ -617,6 +761,33 @@
     renderLobby() {
       this.el.lobbyCoins.textContent = this.lobbyCoins;
       this.el.lobbyCleared.textContent = `${this.clearedMaps.size} / ${MAP_ORDER.length}`;
+
+      // 0. 일일 도전 카드 렌더링
+      const dailySpec = this.syncDailyChallenge();
+      if (this.el.dailyDateLabel) this.el.dailyDateLabel.textContent = dailySpec.date;
+      if (this.el.dailyStreakBadge) this.el.dailyStreakBadge.textContent = `🔥 연속 ${this.daily.streak || 0}일`;
+      if (this.el.dailySpecLine) {
+        const dm = MAPS[dailySpec.mapId];
+        const dd = DIFFICULTIES[dailySpec.diffId];
+        this.el.dailySpecLine.innerHTML = `${dm.icon} <strong>${dm.name}</strong> · ${dd.badge} · 시드 <code>#${dailySpec.seed % 100000}</code>`;
+      }
+      if (this.el.dailyChips) {
+        const towerChips = dailySpec.loadout
+          .map((id) => TOWERS[id] ? `<span class="daily-chip">${TOWERS[id].emoji} ${TOWERS[id].name}</span>` : '')
+          .join('');
+        const modChips = dailySpec.modOrder
+          .slice(0, 3)
+          .map((mId) => WAVE_MODS && WAVE_MODS[mId] ? `<span class="daily-chip mod">${WAVE_MODS[mId].emoji}${WAVE_MODS[mId].name}</span>` : '')
+          .join('');
+        this.el.dailyChips.innerHTML = `${towerChips}${modChips}`;
+      }
+      if (this.el.btnDailyStart) {
+        const done = (this.daily.attemptsToday || 0) >= 1;
+        this.el.btnDailyStart.disabled = done;
+        this.el.btnDailyStart.textContent = done
+          ? `✅ 오늘 도전 완료 (W${this.daily.bestWave || 0} · ★${this.daily.bestStars || 0})`
+          : '⚡ 일일 도전 (1일 1회)';
+      }
 
       // 1. 관광지 맵 카드
       this.el.lobbyMapList.innerHTML = '';
@@ -881,6 +1052,31 @@
       this.renderLobby();
     }
 
+    startDailyChallenge() {
+      const spec = this.syncDailyChallenge();
+      if ((this.daily.attemptsToday || 0) >= 1) {
+        this.sound.error();
+        this.showLobbyToast('📅 일일 도전은 하루 1회만 참여할 수 있어요! 내일 다시 도전해 주세요.');
+        return { ok: false, reason: 'daily_limit' };
+      }
+
+      this._savedNormalLoadout = [...this.loadout];
+      this.isDailyRun = true;
+      this.daily.attemptsToday = (this.daily.attemptsToday || 0) + 1;
+      this.saveProfile();
+
+      this.selectedMapId = spec.mapId;
+      this.selectedDifficultyId = spec.diffId;
+      this.loadout = [...spec.loadout];
+
+      this.deployToBattle();
+      this.setSeed(spec.seed);
+      this.waveModScheduleOverride = spec.modSchedule;
+      this.updateWavePreview();
+      this.showToast(`📅 ${spec.date} 일일 도전 시작! (시드 고정)`);
+      return { ok: true, spec };
+    }
+
     deployToBattle() {
       if (this.loadout.length === 0) return;
       this.sound.ensureContext();
@@ -902,6 +1098,16 @@
     }
 
     enterLobby() {
+      if (this.isDailyRun) {
+        if (this._savedNormalLoadout) {
+          this.loadout = [...this._savedNormalLoadout];
+          this._savedNormalLoadout = null;
+        }
+        this.isDailyRun = false;
+        this.waveModScheduleOverride = null;
+        this.setSeed(null);
+      }
+
       this.inLobby = true;
       this.started = false;
       this.paused = false;
@@ -1055,6 +1261,9 @@
     bindEvents() {
       this.el.btnDeploy.addEventListener('click', () => this.deployToBattle());
       this.el.btnLobbyBook.addEventListener('click', () => this.toggleBook(true));
+      if (this.el.btnDailyStart) {
+        this.el.btnDailyStart.addEventListener('click', () => this.startDailyChallenge());
+      }
 
       document.querySelectorAll('.lobby-subtab').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -2335,7 +2544,30 @@
         ? diff.rewardCoins
         : Math.max(15, Math.round((this.wave / maxW) * diff.rewardCoins * 0.65));
 
-      this.lobbyCoins += rewardCoins;
+      let dailyBonus = 0;
+      if (this.isDailyRun && this.daily) {
+        const todayKey = this.getActiveDailyDateKey();
+        this.daily.bestWave = Math.max(this.daily.bestWave || 0, this.wave);
+        this.daily.bestStars = Math.max(this.daily.bestStars || 0, earnedStars);
+        if (isVictory && !this.daily.rewardedClear) {
+          dailyBonus += 150;
+          this.daily.rewardedClear = true;
+          const yesterdayKey = getDateKeyOffset(-1, `${todayKey}T12:00:00`);
+          if (this.daily.lastClearDate === yesterdayKey) {
+            this.daily.streak = (this.daily.streak || 0) + 1;
+          } else if (this.daily.lastClearDate !== todayKey) {
+            this.daily.streak = 1;
+          }
+          this.daily.lastClearDate = todayKey;
+        }
+        if (isVictory && earnedStars >= 3 && !this.daily.rewardedThreeStar) {
+          dailyBonus += 300;
+          this.daily.rewardedThreeStar = true;
+        }
+      }
+
+      const totalRewardCoins = rewardCoins + dailyBonus;
+      this.lobbyCoins += totalRewardCoins;
       if (isVictory) {
         this.clearedMaps.add(mapId);
         this.clearedModes.add(`${mapId}:${diffId}`);
@@ -2344,6 +2576,9 @@
       this.saveProfile();
 
       this.el.resultOverlay.classList.remove('hidden');
+      if (this.el.btnRetry) {
+        this.el.btnRetry.classList.toggle('hidden', Boolean(this.isDailyRun));
+      }
       if (this.el.resultStars) {
         this.el.resultStars.innerHTML = this.formatStarsHtml(earnedStars);
       }
@@ -2356,11 +2591,12 @@
         ];
         const bestStars = this.records[mapId][diffId].stars || 0;
         const bestWave = this.records[mapId][diffId].bestWave || 0;
-        this.el.resultStarNote.textContent = `${starLabels[earnedStars]} · 최고 ★${bestStars} / W${bestWave}`;
+        const dailyTag = this.isDailyRun ? ` · 📅 일일 보너스 +${dailyBonus}💰` : '';
+        this.el.resultStarNote.textContent = `${starLabels[earnedStars]} · 최고 ★${bestStars} / W${bestWave}${dailyTag}`;
       }
       this.el.resWave.textContent = `${this.wave} / ${maxW}`;
       this.el.resKills.textContent = this.totalKills;
-      this.el.resReward.textContent = `+${rewardCoins} 💰`;
+      this.el.resReward.textContent = `+${totalRewardCoins} 💰`;
 
       if (isVictory) {
         this.sound.victory();
