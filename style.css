@@ -454,8 +454,166 @@ html, body {
 
 .lobby-subtabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+/* ==================== 진안 수호 연구소 (BTD6 스타일 특성 트리) ==================== */
+.lobby-loadout-grid.research-tree-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-height: none;
+  overflow-y: visible;
+}
+
+.research-branch-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #f8fbf2;
+  border: 2px solid #dfe9d0;
+  border-radius: 16px;
+  padding: 10px;
+  min-width: 0;
+}
+
+.research-branch-head {
+  border: 1.5px solid #d5e2c4;
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin-bottom: 2px;
+}
+
+.research-branch-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 16px;
+}
+
+.research-branch-prog {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.8);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.research-branch-desc {
+  font-size: 11px;
+  color: var(--text-soft);
+  margin-top: 2px;
+}
+
+.research-connector {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 900;
+  color: #c2cdb4;
+  line-height: 1;
+}
+
+.research-connector.active {
+  color: #4ea84b;
+}
+
+.research-node-card {
+  background: #ffffff;
+  border: 2px solid #dce6cc;
+  border-radius: 13px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: all 0.13s ease;
+}
+
+.research-node-card.unlocked {
+  background: #eaf9df;
+  border-color: #55b252;
+  box-shadow: 0 0 0 2px rgba(85, 178, 82, 0.16);
+}
+
+.research-node-card.available {
+  border-color: #e8be5a;
+  background: #fffdf4;
+}
+
+.research-node-card.locked {
+  background: #f4f2eb;
+  border-color: #dfdad0;
+  opacity: 0.78;
+}
+
+.research-node-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.research-node-emoji {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #f2f7e9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  flex-shrink: 0;
+}
+
+.research-node-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.research-node-tier {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #7c8c69;
+  letter-spacing: 0.4px;
+}
+
+.research-node-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.research-node-cost {
+  font-size: 11px;
+  font-weight: 800;
+  color: #8f5708;
+  background: #fff4cc;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.research-node-card.unlocked .research-node-cost {
+  background: #55b252;
+  color: #fff;
+}
+
+.research-node-desc {
+  font-size: 11.5px;
+  color: var(--text-soft);
+  line-height: 1.38;
+}
+
+.research-done-tag {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2f7a29;
+  background: #dcf5d1;
+  border-radius: 8px;
+  padding: 4px 8px;
+  text-align: center;
 }
 
 /* 현재 덱 태그 구성 */
@@ -1897,6 +2055,9 @@ html, body {
   }
   .lobby-loadout-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lobby-loadout-grid.research-tree-grid {
+    grid-template-columns: 1fr;
   }
   .book-content {
     grid-template-columns: 1fr;

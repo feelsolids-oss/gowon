@@ -790,6 +790,7 @@
 
     drawTowerAuras(ctx, state) {
       for (const t of state.towers) {
+        const st = t.getStats();
         if (t.type === 'support') {
           const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.2 + t.col);
           ctx.save();
@@ -800,6 +801,23 @@
           ctx.arc(t.x, t.y, t.getRange(), 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
+          ctx.restore();
+        } else if (t.type === 'spa' || st.decamoAura || st.shredAura) {
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.0 + t.row);
+          ctx.save();
+          ctx.fillStyle = st.shredAura
+            ? `rgba(240, 128, 64, ${0.06 + pulse * 0.03})`
+            : `rgba(72, 198, 235, ${0.05 + pulse * 0.03})`;
+          ctx.strokeStyle = st.decamoAura
+            ? `rgba(56, 189, 248, ${0.32 + pulse * 0.18})`
+            : `rgba(232, 118, 56, ${0.28 + pulse * 0.14})`;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.getRange(), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
           ctx.restore();
         }
       }
@@ -1599,9 +1617,14 @@
       // 특수 속성 배지 목록 계산
       const badges = [];
       if (e.hidden) badges.push({ text: '👻은신', bg: '#455a8a', fg: '#e3f4ff' });
+      else if (e.decamoed) badges.push({ text: '👁️해제', bg: '#1e88b5', fg: '#ffffff' });
       if (e.lead) badges.push({ text: '⚙️납', bg: '#3e4652', fg: '#ffe082' });
       if (e.flying) badges.push({ text: '🪽비행', bg: '#2f82b8', fg: '#ffffff' });
-      if (e.defense > 0) badges.push({ text: `🛡️${Math.round(e.defense * 100)}%`, bg: '#496387', fg: '#e8f1ff' });
+      if (e.armorShredded > 0) {
+        badges.push({ text: `💔${Math.round(e.defense * 100)}%`, bg: '#b85a1c', fg: '#fff3d1' });
+      } else if (e.defense > 0) {
+        badges.push({ text: `🛡️${Math.round(e.defense * 100)}%`, bg: '#496387', fg: '#e8f1ff' });
+      }
       if (e.def && e.def.isBreaker) badges.push({ text: '💥분열', bg: '#b85d19', fg: '#fff4d6' });
 
       const showBar = e.hp < e.maxHp || e.isBoss || badges.length > 0;
@@ -1982,6 +2005,8 @@
       if (!t.isNonCombat() && t.hasHiddenDetect()) traits.push('👁️은신');
       if (!t.isNonCombat() && t.hasLeadPierce()) traits.push('⚙️납관통');
       if (!t.isNonCombat() && t.hasArmorPierce()) traits.push('🛡️방관');
+      if (stats.decamoAura) traits.push('👁️은신해제');
+      if (stats.shredAura || stats.shredOnHit) traits.push(`💔방어-${Math.round((stats.shredAura || stats.shredOnHit) * 100)}%`);
       if (stats.splash) traits.push(`💥광역${stats.splash}`);
       if (stats.slowFactor) traits.push('❄️둔화');
       if (stats.burnDps) traits.push(`🔥화상${stats.burnDps}/s`);

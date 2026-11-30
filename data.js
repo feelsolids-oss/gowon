@@ -1319,19 +1319,19 @@
       emoji: '🌲',
       bgColor: '#d8f3df',
       accentColor: '#2b7a4b',
-      role: '은신·대공 감시 오라 · 정찰 딜러',
-      shortDesc: 'Lv.2 은신공유 · Lv.3 대공 · Lv.4 사거리+8% · Lv.5 은신코인',
+      role: '은신 영구 해제(Decamo) · 대공 감시',
+      shortDesc: 'Lv.2 은신공유 · Lv.3 주변 은신 영구 해제(Decamo)+대공 · Lv.4 사거리+8%',
       cost: 100,
       unlockCost: 600,
       maxCount: 4,
-      special: '성수산의 맑은 시야로 은신과 비행 적을 동시에 감시하며, 주변 아군에게 사거리·은신 감지 오라를 제공합니다.',
+      special: '성수산의 맑은 시야로 Lv.3부터 사거리 내 적의 은신(Hidden) 속성을 영구 제거(Decamo)해 일반 타워도 공격할 수 있게 합니다.',
       levels: applyUpgradeCosts(100, [
         { damage: 19, range: 160, fireRate: 1.1, projSpeed: 480, hiddenDetect: true },
         { damage: 30, range: 174, fireRate: 1.24, projSpeed: 500, hiddenDetect: true, aura: { shareHiddenDetect: true }, unlockNote: '👁️ 인접 아군 은신 감지 공유' },
-        { damage: 43, range: 188, fireRate: 1.38, projSpeed: 520, hiddenDetect: true, flyingDetect: true, aura: { shareHiddenDetect: true }, unlockNote: '🪽 대공 감지 해금' },
-        { damage: 56, range: 202, fireRate: 1.53, projSpeed: 540, hiddenDetect: true, flyingDetect: true, aura: { shareHiddenDetect: true, rangeBuff: 0.08 }, unlockNote: '📡 아군 오라 사거리 +8%' },
-        { damage: 72, range: 216, fireRate: 1.69, projSpeed: 560, hiddenDetect: true, flyingDetect: true, aura: { shareHiddenDetect: true, rangeBuff: 0.08 }, hiddenKillBonusCoin: 1, unlockNote: '🪙 은신 처치 시 코인 +1' },
-        { damage: 90, range: 230, fireRate: 1.85, projSpeed: 580, hiddenDetect: true, flyingDetect: true, aura: { shareHiddenDetect: true, rangeBuff: 0.10, airDmgBuff: 0.10 }, hiddenKillBonusCoin: 1, unlockNote: '🌟 오라 사거리 +10% + 대공 피해 +10%' },
+        { damage: 43, range: 188, fireRate: 1.38, projSpeed: 520, hiddenDetect: true, flyingDetect: true, decamoAura: true, aura: { shareHiddenDetect: true }, unlockNote: '🪽 대공 감지 + 👁️ 주변 은신 영구 해제(Decamo)' },
+        { damage: 56, range: 202, fireRate: 1.53, projSpeed: 540, hiddenDetect: true, flyingDetect: true, decamoAura: true, aura: { shareHiddenDetect: true, rangeBuff: 0.08 }, unlockNote: '📡 아군 오라 사거리 +8%' },
+        { damage: 72, range: 216, fireRate: 1.69, projSpeed: 560, hiddenDetect: true, flyingDetect: true, decamoAura: true, aura: { shareHiddenDetect: true, rangeBuff: 0.08 }, hiddenKillBonusCoin: 1, unlockNote: '🪙 은신 처치 시 코인 +1' },
+        { damage: 90, range: 230, fireRate: 1.85, projSpeed: 580, hiddenDetect: true, flyingDetect: true, decamoAura: true, aura: { shareHiddenDetect: true, rangeBuff: 0.10, airDmgBuff: 0.10 }, hiddenKillBonusCoin: 1, unlockNote: '🌟 오라 사거리 +10% + 대공 피해 +10%' },
       ]),
     },
     cherryroad: {
@@ -1367,19 +1367,19 @@
       emoji: '💐',
       bgColor: '#fff0f5',
       accentColor: '#c94f8a',
-      role: '비행 둔화 · 표식 꽃가루 서포터',
-      shortDesc: 'Lv.2 비행둔화 · Lv.3 표식+10% · Lv.4 광역 · Lv.6 5초 펄스',
+      role: '비행 둔화 · 방어력 영구 파쇄 꽃가루',
+      shortDesc: 'Lv.2 비행둔화 · Lv.3 방어력 영구 -12% 파쇄 · Lv.5 -20% 광역파쇄',
       cost: 85,
       unlockCost: 480,
       maxCount: 5,
-      special: '진안 고원 화훼 꽃가루로 빠른 비행 적의 이동속도를 크게 늦추고 약점 표식을 남깁니다.',
+      special: '진안 고원 화훼 꽃가루로 비행 적을 늦추고, Lv.3부터 적중 대상의 방어력(Defense)을 영구 감소(-12~20%)시켜 아군 화력을 극대화합니다.',
       levels: applyUpgradeCosts(85, [
         { damage: 9, range: 165, fireRate: 0.9, projSpeed: 440, flyingDetect: true },
         { damage: 15, range: 179, fireRate: 1.02, projSpeed: 455, flyingDetect: true, slowFactor: 0.7, slowDuration: 2.5, airSlowOnly: true, unlockNote: '🪽 비행 적 둔화(0.7/2.5초)' },
-        { damage: 22, range: 193, fireRate: 1.14, projSpeed: 470, flyingDetect: true, slowFactor: 0.65, slowDuration: 2.8, markPct: 10, markDuration: 3.0, unlockNote: '🎯 꽃가루 표식 +10% 해금' },
-        { damage: 31, range: 207, fireRate: 1.26, projSpeed: 485, flyingDetect: true, slowFactor: 0.55, slowDuration: 3.0, markPct: 10, markDuration: 3.2, splash: 76, unlockNote: '🌸 광역 꽃가루 둔화 해금' },
-        { damage: 41, range: 221, fireRate: 1.38, projSpeed: 500, flyingDetect: true, slowFactor: 0.4, slowDuration: 3.5, markPct: 12, markDuration: 3.5, splash: 86, unlockNote: '❄️ 둔화 0.4 / 3.5초 강화' },
-        { damage: 52, range: 235, fireRate: 1.5, projSpeed: 520, flyingDetect: true, slowFactor: 0.4, slowDuration: 3.5, markPct: 15, markDuration: 3.8, splash: 96, aura: { airSlowPulseInterval: 5 }, unlockNote: '🌬️ 5초마다 주변 비행 일괄 둔화' },
+        { damage: 22, range: 193, fireRate: 1.14, projSpeed: 470, flyingDetect: true, slowFactor: 0.65, slowDuration: 2.8, markPct: 10, markDuration: 3.0, shredOnHit: 0.12, unlockNote: '💔 적 방어력 영구 -12% 파쇄 해금' },
+        { damage: 31, range: 207, fireRate: 1.26, projSpeed: 485, flyingDetect: true, slowFactor: 0.55, slowDuration: 3.0, markPct: 10, markDuration: 3.2, splash: 76, shredOnHit: 0.15, unlockNote: '🌸 광역 꽃가루 둔화 + 방어 영구 -15%' },
+        { damage: 41, range: 221, fireRate: 1.38, projSpeed: 500, flyingDetect: true, slowFactor: 0.4, slowDuration: 3.5, markPct: 12, markDuration: 3.5, splash: 86, shredOnHit: 0.20, unlockNote: '💔 방어 영구 -20% 파쇄 + 둔화 0.4' },
+        { damage: 52, range: 235, fireRate: 1.5, projSpeed: 520, flyingDetect: true, slowFactor: 0.4, slowDuration: 3.5, markPct: 15, markDuration: 3.8, splash: 96, shredOnHit: 0.20, aura: { airSlowPulseInterval: 5 }, unlockNote: '🌬️ 5초마다 주변 비행 둔화 + 방어 -20%' },
       ]),
     },
     cheongsilbae: {
@@ -1467,19 +1467,19 @@
       emoji: '♨️',
       bgColor: '#ffe5d4',
       accentColor: '#d95826',
-      role: '광역 둔화 + 아군 공속/사거리 오라 (비전투)',
-      shortDesc: '비전투 · 적 둔화 + 아군 공속+8~20% · Lv.6 사거리+15%',
+      role: '은신 영구 해제 · 방어 파쇄 · 아군 공속 오라 (비전투)',
+      shortDesc: '비전투 · Lv.3 주변 은신 영구 해제 + 방어력 영구 -15~25% 파쇄 · 공속+8~20%',
       cost: 130,
       unlockCost: 850,
       maxCount: 3,
-      special: '따뜻한 홍삼 온천 증기로 적을 둔화시키면서 주변 아군의 공속과 사거리를 함께 높여주는 복합 오라 타워입니다.',
+      special: '따뜻한 홍삼 온천 증기로 아군 공속을 높이고, Lv.3부터 범위 내 적의 은신(Hidden)을 영구 해제(Decamo)하며 방어력(Defense)을 영구 감소(-15~25%)시킵니다.',
       levels: applyUpgradeCosts(130, [
         { damage: 0, range: 140, fireRate: 0, fireRateBuff: 0.08, discountBuff: 0, rangeBuff: 0, aura: { enemySlow: 0.75 } },
         { damage: 0, range: 155, fireRate: 0, fireRateBuff: 0.10, discountBuff: 0, rangeBuff: 0, aura: { enemySlow: 0.70 }, unlockNote: '♨️ 둔화 0.70 + 공속 +10%' },
-        { damage: 0, range: 170, fireRate: 0, fireRateBuff: 0.12, discountBuff: 0, rangeBuff: 0, aura: { enemySlow: 0.65, slowImmuneHalf: true }, unlockNote: '❄️ 둔화 면역 적에도 50% 적용' },
-        { damage: 0, range: 185, fireRate: 0, fireRateBuff: 0.14, discountBuff: 0, rangeBuff: 0, aura: { enemySlow: 0.60, slowImmuneHalf: true }, unlockNote: '⚡ 아군 공속 +14% 강화' },
-        { damage: 0, range: 200, fireRate: 0, fireRateBuff: 0.17, discountBuff: 0, rangeBuff: 0, aura: { enemySlow: 0.50, slowImmuneHalf: true }, unlockNote: '♨️ 둔화 0.50 + 공속 +17%' },
-        { damage: 0, range: 220, fireRate: 0, fireRateBuff: 0.20, discountBuff: 0, rangeBuff: 0.15, aura: { enemySlow: 0.45, slowImmuneHalf: true }, unlockNote: '📡 둔화 0.45 + 공속 20% + 사거리 15%' },
+        { damage: 0, range: 170, fireRate: 0, fireRateBuff: 0.12, discountBuff: 0, rangeBuff: 0, decamoAura: true, shredAura: 0.15, aura: { enemySlow: 0.65, slowImmuneHalf: true }, unlockNote: '👁️ 은신 영구 해제(Decamo) + 💔 방어 영구 -15%' },
+        { damage: 0, range: 185, fireRate: 0, fireRateBuff: 0.14, discountBuff: 0, rangeBuff: 0, decamoAura: true, shredAura: 0.15, aura: { enemySlow: 0.60, slowImmuneHalf: true }, unlockNote: '⚡ 아군 공속 +14% 강화' },
+        { damage: 0, range: 200, fireRate: 0, fireRateBuff: 0.17, discountBuff: 0, rangeBuff: 0, decamoAura: true, shredAura: 0.25, aura: { enemySlow: 0.50, slowImmuneHalf: true }, unlockNote: '💔 방어 영구 -25% 파쇄 + 공속 +17%' },
+        { damage: 0, range: 220, fireRate: 0, fireRateBuff: 0.20, discountBuff: 0, rangeBuff: 0.15, decamoAura: true, shredAura: 0.25, aura: { enemySlow: 0.45, slowImmuneHalf: true }, unlockNote: '📡 공속 +20% + 사거리 +15% + 은신해제/방어-25%' },
       ]),
     },
     doltab: {
@@ -2222,6 +2222,118 @@
     { id: 'master_daily_streak_3', cat: '숙련', emoji: '🔥', name: '꾸준한 수호대', desc: '일일 도전 3일 연속 클리어', reward: 350 },
   ];
 
+  // BTD6 스타일 '진안 수호 연구소' 영구 패시브 특성 트리 (3개 분야 × 3단계 = 9노드)
+  const RESEARCH_BRANCHES = [
+    { id: 'economy', name: '경제·운영', emoji: '💰', color: '#c47d0e', desc: '초기 자금·환급·배치 효율 강화' },
+    { id: 'offense', name: '화력·특수', emoji: '⚔️', color: '#c93b4b', desc: '전체 공속·지속피해·관통 화력 강화' },
+    { id: 'defense', name: '방어·지원', emoji: '🛡️', color: '#2b7a4b', desc: '기지 체력·서포트 범위·스킬 쿨감' },
+  ];
+
+  const RESEARCH_NODES = [
+    // [경제·운영]
+    {
+      id: 'eco_start_cash',
+      branch: 'economy',
+      tier: 1,
+      requires: null,
+      emoji: '🪙',
+      name: '출격 군자금 증액',
+      desc: '초기 출격 자금 +50🪙 증가',
+      cost: 200,
+      effect: { startCashAdd: 50 },
+    },
+    {
+      id: 'eco_sell_refund',
+      branch: 'economy',
+      tier: 2,
+      requires: 'eco_start_cash',
+      emoji: '📦',
+      name: '진안 상단 회수술',
+      desc: '타워 보내기(판매) 환급 비율 +10% 증가 (70% → 80%)',
+      cost: 350,
+      effect: { sellRateAdd: 0.10 },
+    },
+    {
+      id: 'eco_first_discount',
+      branch: 'economy',
+      tier: 3,
+      requires: 'eco_sell_refund',
+      emoji: '🏷️',
+      name: '선발대 배치 지원',
+      desc: '매 판 첫 번째 배치 타워 비용 25% 할인',
+      cost: 500,
+      effect: { firstPlaceDiscount: 0.25 },
+    },
+    // [화력·특수]
+    {
+      id: 'off_fire_rate',
+      branch: 'offense',
+      tier: 1,
+      requires: null,
+      emoji: '⚡',
+      name: '고원 쾌속 장전',
+      desc: '모든 타워 공격 속도 +5% 증가',
+      cost: 250,
+      effect: { allFireRateMult: 0.05 },
+    },
+    {
+      id: 'off_dot_dmg',
+      branch: 'offense',
+      tier: 2,
+      requires: 'off_fire_rate',
+      emoji: '🔥',
+      name: '매운맛 지속피해 증폭',
+      desc: '화상·중독 등 지속 피해(DoT) 데미지 +20% 증가',
+      cost: 400,
+      effect: { dotDamageMult: 0.20 },
+    },
+    {
+      id: 'off_pierce_dmg',
+      branch: 'offense',
+      tier: 3,
+      requires: 'off_dot_dmg',
+      emoji: '🏹',
+      name: '관통 탄두 연마',
+      desc: '대장갑/관통 태그 타워 공격력 +10% 증가',
+      cost: 550,
+      effect: { pierceDamageMult: 0.10 },
+    },
+    // [방어·지원]
+    {
+      id: 'def_max_lives',
+      branch: 'defense',
+      tier: 1,
+      requires: null,
+      emoji: '❤️',
+      name: '마이산 성벽 보강',
+      desc: '기지 최대 체력 +5 증가',
+      cost: 200,
+      effect: { maxLivesAdd: 5 },
+    },
+    {
+      id: 'def_support_range',
+      branch: 'defense',
+      tier: 2,
+      requires: 'def_max_lives',
+      emoji: '📡',
+      name: '풍물 울림 증폭',
+      desc: '서포트 타워 버프 범위 +15% 증가',
+      cost: 350,
+      effect: { supportRangeMult: 0.15 },
+    },
+    {
+      id: 'def_skill_cd',
+      branch: 'defense',
+      tier: 3,
+      requires: 'def_support_range',
+      emoji: '⏱️',
+      name: '온천·돌탑 기운 순환',
+      desc: '액티브 스킬(홍삼스파·돌탑수호) 재사용 대기시간 15% 감소',
+      cost: 500,
+      effect: { skillCooldownReduce: 0.15 },
+    },
+  ];
+
   function getMapPaths(mapDef) {
     if (mapDef && Array.isArray(mapDef.paths) && mapDef.paths.length > 0) {
       return mapDef.paths;
@@ -2338,6 +2450,8 @@
   window.JinanTD.ENEMIES = ENEMIES;
   window.JinanTD.ENCYCLOPEDIA = ENCYCLOPEDIA;
   window.JinanTD.ACHIEVEMENTS = ACHIEVEMENTS;
+  window.JinanTD.RESEARCH_BRANCHES = RESEARCH_BRANCHES;
+  window.JinanTD.RESEARCH_NODES = RESEARCH_NODES;
   window.JinanTD.getWaveDef = getWaveDef;
   window.JinanTD.getWaveClearBonus = getWaveClearBonus;
   window.JinanTD.getSkipBonus = getSkipBonus;

@@ -1410,6 +1410,182 @@
           `cleared=${crossSim.cleared}, W${crossSim.wave}/${crossSim.maxWaves}, lives=${crossSim.lives}/${crossSim.maxLives}, ${crossSim.wallMs}ms`
         );
       }
+
+      if (stage === 'btd6') {
+        const nodes = window.JinanTD.RESEARCH_NODES || [];
+        const branches = window.JinanTD.RESEARCH_BRANCHES || [];
+        assert('R1 연구소 3분야 × 3단계 = 9노드 정의', branches.length === 3 && nodes.length === 9, `branches=${branches.length}, nodes=${nodes.length}`);
+
+        // R2: 선행 연구 잠금 + 순차 해금 + 브루코인 차감 + 재로드 유지
+        localStorage.removeItem('jinan_td_profile_v3');
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.loadProfile();
+        game.lobbyCoins = 5000;
+
+        const prereqFail = game.unlockResearch('eco_sell_refund');
+        assert('R2-a 선행 연구 미완료 시 해금 차단', !prereqFail.ok && prereqFail.reason === 'requires_prereq', `reason=${prereqFail.reason}`);
+
+        for (const n of nodes) {
+          game.unlockResearch(n.id);
+        }
+        game.loadProfile();
+        assert('R2-b 9개 연구 전부 해금 & v3 localStorage 저장/재로드 유지', game.research.size === 9, `unlocked=${game.research.size}/9`);
+
+        // R3: 9개 연구 효과 인게임 실반영 검증
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers.add('pig');
+        game.unlockedTowers.add('support');
+        game.unlockedTowers.add('chili');
+        game.loadout = ['apple', 'pig', 'support', 'chili', 'seongsu'];
+        game.deployToBattle();
+
+        const startCoinsOk = game.coins === MAPS.maisan.startCoins + DIFFICULTIES.easy.coinBonus + 50;
+        const maxLivesOk = game.maxLives === MAPS.maisan.startLives + 5 && game.lives === 25;
+
+        const tiles = buildScoredTiles(game, true);
+        // 첫 배치 25% 할인 (apple 40 -> 30), 두 번째 배치는 정가 40
+        const firstPlace = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+        const secondPlace = game.debugPlaceAt(tiles[1].col, tiles[1].row, 'apple');
+        const firstDiscOk = firstPlace.ok && firstPlace.costPaid === 30 && secondPlace.ok && secondPlace.costPaid === 40;
+
+        // 판매 환급 +10% (70% -> 80%): totalSpent=40 -> 32
+        const sellVal = secondPlace.tower.getSellValue(game.getResearchBonuses().sellRateAdd);
+        const sellOk = sellVal === 32;
+
+        // 전체 공속 +5% (apple Lv.1 1.45 * 1.05 = 1.5225)
+        const rateOk = Math.abs(firstPlace.tower.getEffectiveFireRate() - 1.45 * 1.05) < 0.001;
+
+        // 대장갑/관통 공격력 +10% (pig Lv.1 24 -> 26)
+        game.coins = 5000;
+        const pigPlace = game.debugPlaceAt(tiles[2].col, tiles[2].row, 'pig');
+        const pierceDmgOk = pigPlace.ok && pigPlace.tower.getEffectiveDamage() === Math.round(24 * 1.1);
+
+        // 서포트 버프 범위 +15% (support Lv.1 140 -> 161)
+        const supPlace = game.debugPlaceAt(tiles[3].col, tiles[3].row, 'support');
+        const supRangeOk = supPlace.ok && supPlace.tower.getRange() === Math.round(140 * 1.15);
+
+        // 액티브 스킬 쿨타임 -15% (26 -> 22.1, 34 -> 28.9) & 화상 DoT +20% 확인
+        game.towers.length = 0; // 타워 공격 제외 순수 스킬·DoT 측정
+        game.startNextWave(false);
+        for (let i = 0; i < 120; i++) {
+          game.update(1 / 60);
+          if (game.enemies.length > 0) break;
+        }
+        const testEnemy = game.enemies[0];
+        let dotOk = false;
+        if (testEnemy) {
+          testEnemy.hp = 500;
+          testEnemy.maxHp = 500;
+          testEnemy.defense = 0;
+          const hpBefore = testEnemy.hp;
+          testEnemy.burnDps = 10;
+          testEnemy.burnTimer = 2.0;
+          testEnemy.burnTickAcc = 0.49;
+          game.update(0.02);
+          dotOk = Math.round(hpBefore - testEnemy.hp) === 6;
+        }
+        game.triggerSpaSkill();
+        game.triggerPagodaSkill();
+        const skillCdOk = Math.abs(game.spaCooldown - 22.1) < 0.2 && Math.abs(game.pagodaCooldown - 28.9) < 0.2;
+
+        assert(
+          'R3 9개 연구 효과 인게임 실반영',
+          startCoinsOk && maxLivesOk && firstDiscOk && sellOk && rateOk && pierceDmgOk && supRangeOk && skillCdOk && dotOk,
+          `cash=${startCoinsOk}, lives=${maxLivesOk}, firstDisc=${firstDiscOk}(${firstPlace.costPaid}/${secondPlace.costPaid}), sell=${sellOk}(${sellVal}), rate=${rateOk}, pierceDmg=${pierceDmgOk}, supR=${supRangeOk}, skillCd=${skillCdOk}(${game.spaCooldown.toFixed(1)}/${game.pagodaCooldown.toFixed(1)}), dot=${dotOk}`
+        );
+
+        // R4: 은신 해제(Decamo) -> 일반 타워(Lv.1 apple)가 타겟팅 가능해짐 검증
+        game.deployToBattle();
+        game.coins = 5000;
+        const applePlain = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple').tower;
+        const seongsuT = game.debugPlaceAt(tiles[1].col, tiles[1].row, 'seongsu').tower;
+        game.debugUpgrade(seongsuT); // Lv.2
+        game.debugUpgrade(seongsuT); // Lv.3 (decamoAura: true)
+        seongsuT.x = -999;
+        seongsuT.y = -999;
+
+        game.wave = 9; // W10 mistSlime 등장
+        game.waveActive = false;
+        game.startNextWave(false);
+        for (let i = 0; i < 240; i++) {
+          game.update(1 / 60);
+          if (game.enemies.some((e) => e.type === 'mistSlime')) break;
+        }
+        const slime = game.enemies.find((e) => e.type === 'mistSlime');
+        let decamoOk = false;
+        let plainCanTargetAfter = false;
+        if (slime) {
+          game.enemies = [slime];
+          slime.x = applePlain.x + 25;
+          slime.y = applePlain.y;
+          const plainCanBefore = game.pickTarget(applePlain) === slime;
+          // seongsu Lv.3 Decamo 오라 펄스 발동
+          seongsuT.x = slime.x + 20;
+          seongsuT.y = slime.y;
+          game.utilityPulseAcc = 0.34;
+          game.update(0.02);
+          decamoOk = !plainCanBefore && !slime.hidden && slime.decamoed;
+          plainCanTargetAfter = game.pickTarget(applePlain) === slime;
+        }
+        assert('R4 은신 해제(Decamo) 후 일반 타워 타겟팅 가능', decamoOk && plainCanTargetAfter, `decamo=${decamoOk}, plainTargets=${plainCanTargetAfter}`);
+
+        // R5: 방어 파쇄(Armor Shred) 영구 감소 검증 (spa Lv.3 오라 & flower Lv.5 적중)
+        game.deployToBattle();
+        game.coins = 5000;
+        const spaT = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'spa').tower;
+        game.debugUpgrade(spaT); // Lv.2
+        game.debugUpgrade(spaT); // Lv.3 (shredAura: 0.15)
+        spaT.x = -999;
+        spaT.y = -999;
+        const flowerT = game.debugPlaceAt(tiles[1].col, tiles[1].row, 'flower').tower;
+        for (let u = 0; u < 4; u++) game.debugUpgrade(flowerT); // Lv.5 (shredOnHit: 0.20)
+        flowerT.x = -999;
+        flowerT.y = -999;
+
+        game.wave = 4; // W5 boar(defense: 0.30, 8*0.75 + 0.9 = ~7s 후 등장)
+        game.waveActive = false;
+        game.startNextWave(false);
+        for (let i = 0; i < 600; i++) {
+          game.update(1 / 60);
+          if (game.enemies.some((e) => e.type === 'boar')) break;
+        }
+        const boar = game.enemies.find((e) => e.type === 'boar');
+        let shredOk = false;
+        if (boar) {
+          game.enemies = [boar];
+          const defBefore = boar.defense;
+          spaT.x = boar.x + 20;
+          spaT.y = boar.y;
+          game.utilityPulseAcc = 0.34;
+          game.update(0.02);
+          const defAfterSpa = boar.defense;
+          // 범위 밖으로 이동해도 영구 유지 + flower Lv.5 (-20%) 적중 시 0.10까지 추가 파쇄
+          spaT.x = -999;
+          spaT.y = -999;
+          game.update(0.05);
+          const persistedOutOfRange = boar.defense === defAfterSpa;
+          const flowerShredVal = flowerT.getStats().shredOnHit || 0;
+          game.applyArmorShred(boar, flowerShredVal);
+          shredOk =
+            Math.abs(defBefore - 0.30) < 0.001 &&
+            Math.abs(defAfterSpa - 0.15) < 0.001 &&
+            persistedOutOfRange &&
+            Math.abs(flowerShredVal - 0.20) < 0.001 &&
+            Math.abs(boar.defense - 0.10) < 0.001;
+        }
+        assert('R5 방어 파쇄(Armor Shred) 영구 감소 & 범위 이탈 후 유지', shredOk, `boarDef=${boar?.defense}, shredded=${boar?.armorShredded}`);
+
+        // R6: 로비 수호 연구소 탭 UI 렌더링 (3분야 9노드)
+        game.enterLobby();
+        game.activeLobbyTab = 'research';
+        game.renderLobby();
+        const branchCols = document.querySelectorAll('#lobby-loadout-grid .research-branch-col').length;
+        const nodeCards = document.querySelectorAll('#lobby-loadout-grid .research-node-card').length;
+        game.activeLobbyTab = 'inventory';
+        assert('R6 로비 수호 연구소 탭 3분야 9노드 렌더링', branchCols === 3 && nodeCards === 9, `branches=${branchCols}, nodes=${nodeCards}`);
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {

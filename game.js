@@ -16,6 +16,8 @@
     ENEMIES,
     ENCYCLOPEDIA,
     ACHIEVEMENTS,
+    RESEARCH_BRANCHES,
+    RESEARCH_NODES,
     getWaveDef,
     getWaveClearBonus,
     getSkipBonus,
@@ -160,6 +162,10 @@
       this.sharedHiddenDetect = false;
       this.sharedFlyingDetect = false;
       this.waveFireRateMult = 1;
+      // 진안 수호 연구소 영구 패시브 보정
+      this.researchFireRateMult = 1;
+      this.researchDamageMult = 1;
+      this.researchSupportRangeMult = 1;
     }
 
     getDef() {
@@ -233,19 +239,24 @@
 
     getRange() {
       const base = this.getStats().range;
-      if (this.getDef().isSupport || this.getDef().isFarm) return base;
+      if (this.getDef().isFarm) return base;
+      if (this.getDef().isSupport) {
+        return Math.round(base * (this.researchSupportRangeMult || 1));
+      }
       const cliffBonus = this.onCliff ? CONST.CLIFF_RANGE_BONUS : 0;
       return Math.round(base * (1 + this.rangeBuff + cliffBonus));
     }
 
     getEffectiveDamage() {
-      return this.getStats().damage;
+      const base = this.getStats().damage;
+      if (!base) return 0;
+      return Math.max(1, Math.round(base * (this.researchDamageMult || 1)));
     }
 
     getEffectiveFireRate() {
       const base = this.getStats().fireRate;
       if (!base) return 0;
-      return base * (1 + this.fireRateBuff) * (this.waveFireRateMult || 1);
+      return base * (1 + this.fireRateBuff) * (this.waveFireRateMult || 1) * (this.researchFireRateMult || 1);
     }
 
     getBaseUpgradeCost() {
@@ -258,8 +269,8 @@
       return Math.max(1, Math.round(raw * (1 - this.discountBuff)));
     }
 
-    getSellValue() {
-      return Math.round(this.totalSpent * 0.7);
+    getSellValue(extraRate = 0) {
+      return Math.round(this.totalSpent * (0.7 + (extraRate || 0)));
     }
 
     getTargetMode() {
@@ -282,10 +293,13 @@
       this.radius = def.radius;
       this.isBoss = !!def.isBoss;
 
-      // TDS 4대 특수 속성
+      // TDS 4대 특수 속성 + 은신해제(Decamo)/방어파쇄(Armor Shred) 상태
       this.hidden = !!def.hidden;
+      this.decamoed = false;
       this.lead = !!def.lead;
-      this.defense = def.defense || 0;
+      this.baseDefense = def.defense || 0;
+      this.defense = this.baseDefense;
+      this.armorShredded = 0;
       this.flying = !!def.flying;
 
       this.wpIndex = startWpIndex;
@@ -417,6 +431,12 @@
       this.achievements = profile && profile.achievements && typeof profile.achievements === 'object'
         ? { ...profile.achievements }
         : {};
+
+      const validResearchIds = new Set((RESEARCH_NODES || []).map((n) => n.id));
+      const savedResearch = profile && Array.isArray(profile.research)
+        ? profile.research.filter((id) => validResearchIds.has(id))
+        : [];
+      this.research = new Set(savedResearch);
 
       const rawStats = profile && profile.stats && typeof profile.stats === 'object' ? profile.stats : {};
       this.stats = {
@@ -553,11 +573,79 @@
             clearedModes: [...this.clearedModes],
             records: this.records || {},
             achievements: this.achievements || {},
+            research: this.research ? [...this.research] : [],
             stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0, lv6Count: 0, evolutionsCount: 0 },
             daily: this.daily || null,
           })
         );
       } catch (e) {}
+    }
+
+    getResearchBonuses() {
+      const zero = {
+        startCashAdd: 0,
+        sellRateAdd: 0,
+        firstPlaceDiscount: 0,
+        allFireRateMult: 0,
+        dotDamageMult: 0,
+        pierceDamageMult: 0,
+        maxLivesAdd: 0,
+        supportRangeMult: 0,
+        skillCooldownReduce: 0,
+      };
+      if (this.simMode || !this.research || !Array.isArray(RESEARCH_NODES)) return zero;
+      for (const node of RESEARCH_NODES) {
+        if (!this.research.has(node.id) || !node.effect) continue;
+        for (const [k, v] of Object.entries(node.effect)) {
+          if (typeof zero[k] === 'number') zero[k] += v;
+        }
+      }
+      return zero;
+    }
+
+    syncResearchToTowers() {
+      const rb = this.getResearchBonuses();
+      for (const t of this.towers) {
+        const def = t.getDef();
+        t.researchFireRateMult = 1 + rb.allFireRateMult;
+        const isPierceTag = def.family === 'C' || t.hasLeadPierce() || t.hasArmorPierce();
+        t.researchDamageMult = isPierceTag ? 1 + rb.pierceDamageMult : 1;
+        t.researchSupportRangeMult = def.isSupport ? 1 + rb.supportRangeMult : 1;
+      }
+    }
+
+    getEffectiveTowerCost(type) {
+      const def = TOWERS[type];
+      if (!def) return 0;
+      const rb = this.getResearchBonuses();
+      if (!this.firstTowerPlaced && rb.firstPlaceDiscount > 0) {
+        return Math.max(1, Math.round(def.cost * (1 - rb.firstPlaceDiscount)));
+      }
+      return def.cost;
+    }
+
+    unlockResearch(nodeId) {
+      if (!Array.isArray(RESEARCH_NODES)) return { ok: false, reason: 'no_nodes' };
+      const node = RESEARCH_NODES.find((n) => n.id === nodeId);
+      if (!node) return { ok: false, reason: 'invalid_node' };
+      if (this.research.has(node.id)) return { ok: false, reason: 'already_unlocked' };
+      if (node.requires && !this.research.has(node.requires)) {
+        this.sound.error();
+        this.showLobbyToast('🔒 선행 연구를 먼저 완료해야 해금할 수 있어요!');
+        return { ok: false, reason: 'requires_prereq' };
+      }
+      if (this.lobbyCoins < node.cost) {
+        this.sound.error();
+        this.showLobbyToast(`💰 브루코인이 부족해요! (${node.cost} 필요)`);
+        return { ok: false, reason: 'no_coins' };
+      }
+      this.lobbyCoins -= node.cost;
+      this.research.add(node.id);
+      this.saveProfile();
+      this.sound.upgrade();
+      this.showLobbyToast(`🔬 연구 완료: [${node.name}] (${node.desc})`);
+      this.renderLobby();
+      return { ok: true, node };
     }
 
     cacheDOM() {
@@ -580,6 +668,7 @@
         lobbyDeckTags: document.getElementById('lobby-deck-tags'),
         lobbyFamilyFilters: document.getElementById('lobby-family-filters'),
         lobbyAchCount: document.getElementById('lobby-ach-count'),
+        lobbyResCount: document.getElementById('lobby-res-count'),
         lobbyToast: document.getElementById('lobby-toast'),
         lobbyLoadoutGrid: document.getElementById('lobby-loadout-grid'),
         summaryMap: document.getElementById('summary-map'),
@@ -695,10 +784,13 @@
       this.blockedTiles = computeBlockedTiles(this.mapDef);
       this.cliffTiles = computeCliffTiles(this.mapDef);
 
-      this.lives = this.mapDef.startLives;
-      this.maxLives = this.mapDef.startLives;
-      this.coins = this.mapDef.startCoins + (diff.coinBonus || 0);
+      const rb = this.getResearchBonuses();
+      this.maxLives = this.mapDef.startLives + rb.maxLivesAdd;
+      this.lives = this.maxLives;
+      this.coins = this.mapDef.startCoins + (diff.coinBonus || 0) + rb.startCashAdd;
       this.damageCashBank = 0;
+      this.firstTowerPlaced = false;
+      this.utilityPulseAcc = 0;
 
       this.wave = 0;
       this.totalKills = 0;
@@ -933,12 +1025,21 @@
       if (this.el.lobbyAchCount) {
         this.el.lobbyAchCount.textContent = `${doneAch}/${totalAch}`;
       }
+      const totalRes = Array.isArray(RESEARCH_NODES) ? RESEARCH_NODES.length : 0;
+      const doneRes = this.research ? this.research.size : 0;
+      if (this.el.lobbyResCount) {
+        this.el.lobbyResCount.textContent = `${doneRes}/${totalRes}`;
+      }
       if (this.el.lobbyFamilyFilters) {
-        this.el.lobbyFamilyFilters.classList.toggle('hidden', this.activeLobbyTab === 'achievements');
+        this.el.lobbyFamilyFilters.classList.toggle(
+          'hidden',
+          this.activeLobbyTab === 'achievements' || this.activeLobbyTab === 'research'
+        );
         this.el.lobbyFamilyFilters.querySelectorAll('.family-chip').forEach((chip) => {
           chip.classList.toggle('active', chip.dataset.family === this.activeFamily);
         });
       }
+      this.el.lobbyLoadoutGrid.classList.toggle('research-tree-grid', this.activeLobbyTab === 'research');
 
       const filteredOrder = this.activeFamily === 'all'
         ? TOWER_ORDER
@@ -1027,7 +1128,7 @@
           }
           this.el.lobbyLoadoutGrid.appendChild(card);
         }
-      } else {
+      } else if (this.activeLobbyTab === 'achievements') {
         // 🏅 업적 탭
         const list = Array.isArray(ACHIEVEMENTS) ? ACHIEVEMENTS : [];
         for (const ach of list) {
@@ -1046,6 +1147,71 @@
             </div>
           `;
           this.el.lobbyLoadoutGrid.appendChild(card);
+        }
+      } else if (this.activeLobbyTab === 'research') {
+        // 🔬 진안 수호 연구소 (3개 분야 × 3단계 영구 패시브 특성 트리)
+        const branches = Array.isArray(RESEARCH_BRANCHES) ? RESEARCH_BRANCHES : [];
+        const nodes = Array.isArray(RESEARCH_NODES) ? RESEARCH_NODES : [];
+        for (const br of branches) {
+          const col = document.createElement('div');
+          col.className = 'research-branch-col';
+          const brNodes = nodes.filter((n) => n.branch === br.id).sort((a, b) => a.tier - b.tier);
+          const brDone = brNodes.filter((n) => this.research.has(n.id)).length;
+
+          col.innerHTML = `
+            <div class="research-branch-head" style="border-color:${br.color}55;background:${br.color}12">
+              <div class="research-branch-title" style="color:${br.color}">${br.emoji} ${br.name} <span class="research-branch-prog">${brDone}/${brNodes.length}</span></div>
+              <div class="research-branch-desc">${br.desc}</div>
+            </div>
+          `;
+
+          brNodes.forEach((node, idx) => {
+            if (idx > 0) {
+              const conn = document.createElement('div');
+              conn.className = `research-connector${this.research.has(brNodes[idx - 1].id) ? ' active' : ''}`;
+              conn.textContent = '↓';
+              col.appendChild(conn);
+            }
+
+            const unlocked = this.research.has(node.id);
+            const prereqMet = !node.requires || this.research.has(node.requires);
+            const canBuy = !unlocked && prereqMet && this.lobbyCoins >= node.cost;
+            const card = document.createElement('div');
+            card.className = `research-node-card${unlocked ? ' unlocked' : prereqMet ? ' available' : ' locked'}`;
+            card.dataset.researchId = node.id;
+
+            let actionHtml = '';
+            if (unlocked) {
+              actionHtml = '<div class="research-done-tag">✅ 영구 적용 중</div>';
+            } else if (!prereqMet) {
+              actionHtml = `<button class="loadout-buy-btn" disabled>🔒 ${node.tier - 1}단계 연구 필요</button>`;
+            } else {
+              actionHtml = `<button class="loadout-buy-btn" ${canBuy ? '' : 'disabled'}>${
+                canBuy ? `🔬 💰${node.cost} 연구 해금` : `💰 ${node.cost - this.lobbyCoins} 브루코인 부족`
+              }</button>`;
+            }
+
+            card.innerHTML = `
+              <div class="research-node-top">
+                <span class="research-node-emoji">${node.emoji}</span>
+                <div class="research-node-titles">
+                  <div class="research-node-tier">TIER ${node.tier}</div>
+                  <div class="research-node-name">${node.name}</div>
+                </div>
+                <span class="research-node-cost">${unlocked ? '완료' : `💰${node.cost}`}</span>
+              </div>
+              <div class="research-node-desc">${node.desc}</div>
+              ${actionHtml}
+            `;
+
+            const btn = card.querySelector('.loadout-buy-btn');
+            if (btn && !btn.disabled) {
+              btn.addEventListener('click', () => this.unlockResearch(node.id));
+            }
+            col.appendChild(card);
+          });
+
+          this.el.lobbyLoadoutGrid.appendChild(col);
         }
       }
 
@@ -1333,6 +1499,8 @@
         const btn = document.createElement('button');
         btn.className = 'shop-item';
         btn.dataset.tower = id;
+        const effCost = this.getEffectiveTowerCost(id);
+        const isFirstDisc = effCost < def.cost;
         btn.innerHTML = `
           <div class="shop-avatar" style="background:${def.bgColor}">
             <span class="shop-hotkey">${i + 1}</span>
@@ -1343,7 +1511,7 @@
               <span class="shop-name">${def.name}</span>
               <span class="shop-badges">
                 <span class="shop-count">0/${def.maxCount}</span>
-                <span class="shop-cost">🪙 ${def.cost}</span>
+                <span class="shop-cost">${isFirstDisc ? `🏷️🪙${effCost}` : `🪙 ${effCost}`}</span>
               </span>
             </div>
             <div class="shop-desc">${def.shortDesc}</div>
@@ -1657,9 +1825,10 @@
           this.showToast(`${def.emoji} ${def.name}은(는) 최대 ${def.maxCount}기까지만 설치할 수 있어요!`);
           return;
         }
-        if (this.coins < def.cost) {
+        const effCost = this.getEffectiveTowerCost(type);
+        if (this.coins < effCost) {
           this.sound.error();
-          this.showToast(`🪙 전투 캐시가 부족해요! (${def.cost} 필요)`);
+          this.showToast(`🪙 전투 캐시가 부족해요! (${effCost} 필요)`);
           return;
         }
         this.placingType = type;
@@ -1691,15 +1860,20 @@
       if (!this.canPlaceAt(col, row, type)) {
         return { ok: false, reason: 'blocked_tile' };
       }
-      if (this.coins < def.cost) {
-        return { ok: false, reason: 'no_coins', cost: def.cost };
+      const actualCost = this.getEffectiveTowerCost(type);
+      if (this.coins < actualCost) {
+        return { ok: false, reason: 'no_coins', cost: actualCost };
       }
 
+      const wasFirstDiscount = !this.firstTowerPlaced && actualCost < def.cost;
       const isCliff = this.cliffTiles.has(`${col},${row}`);
-      this.coins -= def.cost;
+      this.coins -= actualCost;
+      this.firstTowerPlaced = true;
       const tower = new Tower(col, row, type, isCliff);
+      tower.totalSpent = actualCost;
       this.towers.push(tower);
       if (this.runPlacedTypes) this.runPlacedTypes.add(type);
+      this.syncResearchToTowers();
       this.recalculateAuras();
       this.syncWaveModTowerEffects();
 
@@ -1709,13 +1883,17 @@
         this.addFloatingText(
           tower.x,
           tower.y - 20,
-          isCliff ? `⛰️ 고지대 배치! (대공)` : `${def.emoji} 배치!`,
-          isCliff ? '#ffe985' : '#fff6cc',
+          wasFirstDiscount
+            ? `🏷️ 선발대 -25%!`
+            : isCliff
+              ? `⛰️ 고지대 배치! (대공)`
+              : `${def.emoji} 배치!`,
+          isCliff || wasFirstDiscount ? '#ffe985' : '#fff6cc',
           false
         );
       }
 
-      return { ok: true, tower, isCliff };
+      return { ok: true, tower, isCliff, costPaid: actualCost };
     }
 
     debugPlaceAt(col, row, type) {
@@ -1732,6 +1910,7 @@
       this.coins -= cost;
       tower.totalSpent += cost;
       tower.level += 1;
+      this.syncResearchToTowers();
       this.recalculateAuras();
       if (!this.simMode && tower.level >= def.levels.length - 1) {
         this.stats.lv6Count = (this.stats.lv6Count || 0) + 1;
@@ -1742,7 +1921,7 @@
 
     debugSell(tower) {
       if (!tower || !this.towers.includes(tower)) return { ok: false, reason: 'invalid_tower' };
-      const val = tower.getSellValue();
+      const val = tower.getSellValue(this.getResearchBonuses().sellRateAdd);
       this.coins += val;
       this.towers = this.towers.filter((item) => item !== tower);
       if (this.selectedTower === tower) this.selectedTower = null;
@@ -1833,7 +2012,7 @@
           srcStats.shareHiddenDetect ||
           srcStats.shareFlyingDetect;
         if (!isAuraProvider) continue;
-        const srcRange = srcStats.range;
+        const srcRange = src.getRange();
         let count = 0;
 
         for (const t of this.towers) {
@@ -1869,6 +2048,7 @@
       this.coins -= evo.cost;
       t.totalSpent += evo.cost;
       t.branch = evo.id;
+      this.syncResearchToTowers();
       this.recalculateAuras();
       this.syncWaveModTowerEffects();
 
@@ -1911,6 +2091,7 @@
       this.coins -= cost;
       t.totalSpent += cost;
       t.level += 1;
+      this.syncResearchToTowers();
       this.recalculateAuras();
       this.sound.upgrade();
       this.spawnBurst(t.x, t.y, '#ffe066', 16);
@@ -1946,7 +2127,7 @@
     sellSelectedTower() {
       const t = this.selectedTower;
       if (!t) return;
-      const val = t.getSellValue();
+      const val = t.getSellValue(this.getResearchBonuses().sellRateAdd);
       this.coins += val;
       this.towers = this.towers.filter((item) => item !== t);
       this.selectedTower = null;
@@ -2174,7 +2355,8 @@
         return;
       }
 
-      this.spaCooldown = CONST.SPA_COOLDOWN;
+      const rb = this.getResearchBonuses();
+      this.spaCooldown = Math.round(CONST.SPA_COOLDOWN * (1 - rb.skillCooldownReduce) * 10) / 10;
       this.spaFlash = 1.0;
       this.sound.skillSpa();
 
@@ -2195,7 +2377,8 @@
         return;
       }
 
-      this.pagodaCooldown = CONST.PAGODA_COOLDOWN;
+      const rb = this.getResearchBonuses();
+      this.pagodaCooldown = Math.round(CONST.PAGODA_COOLDOWN * (1 - rb.skillCooldownReduce) * 10) / 10;
       this.pagodaFlash = 1.0;
       this.sound.skillPagoda();
 
@@ -2220,6 +2403,25 @@
       if (this.enemies.length > 0) msg += ' & 전체 둔화!';
       this.showToast(msg);
       this.updateHUD();
+    }
+
+    applyDecamo(enemy, sourceTower = null) {
+      if (!enemy || enemy.dead || !enemy.hidden) return false;
+      enemy.hidden = false;
+      enemy.decamoed = true;
+      this.spawnBurst(enemy.x, enemy.y, '#70e1ff', 8);
+      this.addFloatingText(enemy.x, enemy.y - enemy.radius - 8, '👁️은신해제!', '#8ce8ff', false);
+      return true;
+    }
+
+    applyArmorShred(enemy, amount) {
+      if (!enemy || enemy.dead || enemy.baseDefense <= 0 || !amount || amount <= 0) return false;
+      if (amount <= enemy.armorShredded) return false;
+      enemy.armorShredded = amount;
+      enemy.defense = Math.max(0, Math.round((enemy.baseDefense - enemy.armorShredded) * 100) / 100);
+      this.spawnBurst(enemy.x, enemy.y, '#ffbe55', 7);
+      this.addFloatingText(enemy.x, enemy.y - enemy.radius - 8, `💔방어-${Math.round(amount * 100)}%`, '#ffd166', false);
+      return true;
     }
 
     damageEnemy(enemy, amount, killerTower, opts = {}) {
@@ -2467,11 +2669,16 @@
         const curCount = this.getTowerCountByType(id);
         const typeFull = curCount >= def.maxCount;
         const limitReached = globalFull || typeFull;
+        const effCost = this.getEffectiveTowerCost(id);
 
         if (countEl) countEl.textContent = `${curCount}/${def.maxCount}`;
+        const costEl = btn.querySelector('.shop-cost');
+        if (costEl) {
+          costEl.textContent = effCost < def.cost ? `🏷️🪙${effCost}` : `🪙 ${effCost}`;
+        }
         btn.classList.toggle('selected', this.placingType === id);
         btn.classList.toggle('at-limit', limitReached);
-        btn.classList.toggle('cant-afford', !limitReached && this.coins < def.cost);
+        btn.classList.toggle('cant-afford', !limitReached && this.coins < effCost);
       }
     }
 
@@ -2514,6 +2721,9 @@
       }
       if (!t.isNonCombat() && t.hasLeadPierce()) chips.push({ text: '⚙️ 납 관통', cls: 'unlock' });
       if (!t.isNonCombat() && t.hasArmorPierce()) chips.push({ text: '🛡️ 방어관통', cls: '' });
+      if (stats.decamoAura) chips.push({ text: '👁️ 은신 영구해제(Decamo)', cls: 'unlock' });
+      if (stats.shredAura) chips.push({ text: `💔 방어파쇄 -${Math.round(stats.shredAura * 100)}%`, cls: 'unlock' });
+      if (stats.shredOnHit) chips.push({ text: `💔 적중 방어-${Math.round(stats.shredOnHit * 100)}%`, cls: 'unlock' });
       if (stats.burnDps) chips.push({ text: `🔥 화상 ${stats.burnDps}/s`, cls: 'unlock' });
       if (stats.burstCount && stats.burstCount > 1) chips.push({ text: `⚡ ${stats.burstCount}연사`, cls: 'unlock' });
       if (t.fireRateBuff > 0 && !t.isNonCombat()) chips.push({ text: `🥁 공속 +${Math.round(t.fireRateBuff * 100)}%`, cls: 'buff' });
@@ -2553,7 +2763,7 @@
             ? `${Math.round((1 - (stats.aura && stats.aura.enemySlow ? stats.aura.enemySlow : 1)) * 100)}%`
             : `-${Math.round((stats.discountBuff || 0) * 100)}%`;
           this.el.inspStat3Label.textContent = '오라 반경';
-          this.el.inspRate.textContent = `${stats.range}`;
+          this.el.inspRate.textContent = `${t.getRange()}`;
           this.el.inspStat4Label.textContent = '적용 아군';
           this.el.inspKills.textContent = `${t.affectedCount}기`;
           this.el.targetModeRow.classList.add('hidden');
@@ -2653,7 +2863,7 @@
       }
 
       this.el.btnTargetMode.textContent = t.getTargetMode().label;
-      this.el.inspSellVal.textContent = t.getSellValue();
+      this.el.inspSellVal.textContent = t.getSellValue(this.getResearchBonuses().sellRateAdd);
 
       if (upCost > 0) {
         this.el.btnUpgrade.disabled = this.coins < upCost;
@@ -2923,6 +3133,7 @@
         stunDuration: stats.stunDuration || 0,
         leadPierce: Boolean(stats.leadPierce),
         armorPierce: Boolean(stats.armorPierce),
+        shredOnHit: stats.shredOnHit || 0,
         burnDps: stats.burnDps || 0,
         burnDuration: stats.burnDuration || 0,
       });
@@ -3078,6 +3289,7 @@
         if (Math.ceil(this.intermissionTimer) !== prevInter) hudDirty = true;
       }
 
+      const rbDot = this.getResearchBonuses().dotDamageMult;
       for (const e of [...this.enemies]) {
         if (e.dead) continue;
         if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - simDt);
@@ -3088,7 +3300,8 @@
           e.burnTickAcc += simDt;
           if (e.burnTickAcc >= 0.5) {
             e.burnTickAcc -= 0.5;
-            this.damageEnemy(e, e.burnDps * 0.5, e.burnSource, { isDoT: true, armorPierce: true, leadPierce: true });
+            const dotTickDmg = e.burnDps * 0.5 * (1 + rbDot);
+            this.damageEnemy(e, dotTickDmg, e.burnSource, { isDoT: true, armorPierce: true, leadPierce: true });
             this.spawnBurst(e.x, e.y, '#ff7b3b', 2);
             if (e.dead) continue;
           }
@@ -3175,6 +3388,25 @@
             this.addFloatingText(victim.x, victim.y - 24, '🌋 지진 기절!', '#ffd166', false);
             this.showToast(`🌋 지진 발생! ${victim.getDef().name} 2초간 기절!`);
             if (this.selectedTower === victim) this.updateInspector();
+          }
+        }
+      }
+
+      // 서포트/특수 타워의 주기적 은신 영구 해제(Decamo) & 방어 파쇄(Armor Shred) 오라 펄스
+      this.utilityPulseAcc = (this.utilityPulseAcc || 0) + simDt;
+      if (this.utilityPulseAcc >= 0.35) {
+        this.utilityPulseAcc = 0;
+        for (const t of this.towers) {
+          if (t.stunTimer > 0) continue;
+          const st = t.getStats();
+          if (!st.decamoAura && !st.shredAura) continue;
+          const auraR = t.getRange();
+          for (const e of this.enemies) {
+            if (e.dead) continue;
+            if (Math.hypot(e.x - t.x, e.y - t.y) <= auraR + e.radius * 0.5) {
+              if (st.decamoAura && e.hidden) this.applyDecamo(e, t);
+              if (st.shredAura && e.baseDefense > 0) this.applyArmorShred(e, st.shredAura);
+            }
           }
         }
       }
@@ -3331,6 +3563,7 @@
             if (p.stunChance && this.rand() < p.stunChance) {
               e.stunTimer = Math.max(e.stunTimer, p.stunDuration || 0.4);
             }
+            if (p.shredOnHit > 0) this.applyArmorShred(e, p.shredOnHit);
             this.applyBurnIfAny(e, p);
             this.damageEnemy(e, p.damage, p.tower, { ...hitOpts, isSpecial: p.isCrit && e === p.target });
           }
@@ -3342,6 +3575,7 @@
         if (p.stunChance && this.rand() < p.stunChance) {
           p.target.stunTimer = Math.max(p.target.stunTimer, p.stunDuration || 0.4);
         }
+        if (p.shredOnHit > 0) this.applyArmorShred(p.target, p.shredOnHit);
         this.applyBurnIfAny(p.target, p);
         this.damageEnemy(p.target, p.damage, p.tower, { ...hitOpts, isSpecial: p.isCrit });
       }
