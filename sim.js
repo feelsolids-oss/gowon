@@ -1275,6 +1275,65 @@
           `stars=${recEasy?.stars}, coins ${preCoins}→${postCoins}, achs=${Object.keys(game.achievements).length}`
         );
       }
+
+      if (stage === 'avatar') {
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers.add('apple');
+        game.loadout = ['apple'];
+        game.deployToBattle();
+        game.coins = 1000;
+        const tiles = buildScoredTiles(game, true);
+        const placed = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+        const t = placed.tower;
+
+        // 1) 타워에서 먼 곳으로 캐릭터 이동 -> 근접 해제 확인
+        game.player.x = Math.max(40, t.x > 450 ? 80 : 820);
+        game.player.y = 80;
+        game.selectedTower = null;
+        game.selectedByProximity = false;
+        game.updatePlayer(0.05);
+        assert('AV1 멀리 있을 때 근접 미감지', game.proximityTower === null, `prox=${game.proximityTower}`);
+
+        // 2) 키보드(WASD) 입력으로 이동 확인
+        const startX = game.player.x;
+        game.keysHeld.add('d');
+        for (let i = 0; i < 20; i++) game.updatePlayer(1 / 60);
+        game.keysHeld.delete('d');
+        assert('AV2 WASD 키 이동 정상', game.player.x > startX + 30, `x: ${Math.round(startX)}→${Math.round(game.player.x)}`);
+
+        // 3) 타워 근처로 접근 -> proximityTower 자동 감지 + 우측 인스펙터 자동 오픈 + 캔버스 카드 렌더 정상
+        game.player.targetX = t.x - 30;
+        game.player.targetY = t.y;
+        for (let i = 0; i < 360; i++) {
+          game.updatePlayer(1 / 60);
+          if (game.proximityTower === t) break;
+        }
+        const inspOpen = !document.getElementById('inspector-box').classList.contains('hidden');
+        const inspTitle = document.getElementById('insp-name').textContent;
+        let renderOk = true;
+        try {
+          game.renderer.render(game);
+        } catch (e) {
+          renderOk = false;
+        }
+        assert(
+          'AV3 유닛 근처 접근 시 상세 카드 & 인스펙터 자동 표시',
+          game.proximityTower === t && game.selectedTower === t && inspOpen && inspTitle === '진안 고랭지 사과' && renderOk,
+          `prox=${game.proximityTower?.type}, inspOpen=${inspOpen}, name=${inspTitle}, render=${renderOk}`
+        );
+
+        // 4) 멀어지면 근접 인스펙터 자동 해제
+        game.player.x = Math.max(40, t.x > 450 ? 60 : 840);
+        game.player.y = 540;
+        game.player.targetX = null;
+        game.player.targetY = null;
+        game.updatePlayer(0.05);
+        const inspClosed = document.getElementById('inspector-box').classList.contains('hidden');
+        assert('AV4 멀어지면 근접 상세 자동 해제', game.proximityTower === null && inspClosed, `prox=${game.proximityTower}, inspClosed=${inspClosed}`);
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {

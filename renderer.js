@@ -80,6 +80,12 @@
           draw: () => this.drawEnemy(ctx, e, state.time),
         });
       }
+      if (state.player && !state.inLobby) {
+        drawables.push({
+          y: state.player.y + 14,
+          draw: () => this.drawPlayer(ctx, state.player, state),
+        });
+      }
       drawables.sort((a, b) => a.y - b.y);
       for (const item of drawables) item.draw();
 
@@ -88,6 +94,7 @@
       this.drawCherryPetals(ctx, state);
       this.drawSkillOverlays(ctx, state);
       this.drawFloatingTexts(ctx, state);
+      this.drawProximityCard(ctx, state);
     }
 
     drawGrassBackground(ctx, state) {
@@ -1722,6 +1729,263 @@
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, ft.x, ft.y);
       }
+      ctx.restore();
+    }
+
+    // 자유 활보 수호대장(내 캐릭터) 렌더링
+    drawPlayer(ctx, p, state) {
+      const time = state.time;
+      const prox = state.proximityTower;
+
+      // 근접한 타워와 부드러운 연결 점선 & 하이라이트 링
+      if (prox) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(245, 179, 26, 0.78)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y + 6);
+        ctx.lineTo(prox.x, prox.y + 8);
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(255, 200, 56, 0.88)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(prox.x, prox.y + 14, 26 + Math.sin(time * 5) * 1.5, 12, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 클릭 이동 목적지 마커
+      if (p.targetX !== null && p.targetY !== null) {
+        ctx.save();
+        const pulse = 0.5 + 0.5 * Math.sin(time * 8);
+        ctx.strokeStyle = `rgba(79, 179, 76, ${0.45 + pulse * 0.35})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.targetX, p.targetY, 7 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const bob = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.8 : Math.sin(time * 3.2) * 1.1;
+      const legSwing = p.moving ? Math.sin(p.walkPhase) * 4.2 : 0;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+
+      // 발밑 그림자 & 은은한 탐색 링
+      ctx.fillStyle = 'rgba(42, 56, 28, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 14, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = prox ? 'rgba(245, 179, 26, 0.55)' : 'rgba(95, 184, 91, 0.34)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 18, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(0, -bob);
+      if (p.facingLeft) ctx.scale(-1, 1);
+
+      // 걷는 다리
+      ctx.strokeStyle = '#3f352b';
+      ctx.lineWidth = 3.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-4, 6);
+      ctx.lineTo(-4 - legSwing, 13);
+      ctx.moveTo(4, 6);
+      ctx.lineTo(4 + legSwing, 13);
+      ctx.stroke();
+
+      // 진안 수호대 망토 + 초록 튜닉
+      ctx.fillStyle = '#3d8f44';
+      ctx.strokeStyle = '#245929';
+      ctx.lineWidth = 1.8;
+      roundRectPath(ctx, -9.5, -4, 19, 13, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // 황금 머플러
+      ctx.fillStyle = '#ffd24c';
+      roundRectPath(ctx, -9, -5.5, 18, 4.2, 2);
+      ctx.fill();
+
+      // 동그란 머리
+      ctx.fillStyle = '#ffe2c2';
+      ctx.strokeStyle = '#8c5d38';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, -13, 10.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 수호대장 탐험 모자
+      ctx.fillStyle = '#4ea84b';
+      ctx.strokeStyle = '#256123';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, -16, 10.2, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 모자 챙
+      ctx.fillStyle = '#3c8c39';
+      roundRectPath(ctx, -12, -17, 24, 3.6, 2);
+      ctx.fill();
+      // 황금 산봉우리 배지
+      ctx.fillStyle = '#ffd541';
+      ctx.beginPath();
+      ctx.moveTo(-3.5, -18.5);
+      ctx.lineTo(0, -23);
+      ctx.lineTo(3.5, -18.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // 얼굴 (오른쪽/왼쪽 방향 따라 살짝 오프셋)
+      this.drawCuteFace(ctx, 1.5, -12, 3.6);
+
+      ctx.restore();
+
+      // 발밑 이름표 ("🚩 나")
+      ctx.fillStyle = 'rgba(46, 84, 38, 0.88)';
+      roundRectPath(ctx, -17, 17, 34, 13, 6);
+      ctx.fill();
+      ctx.fillStyle = '#fff9db';
+      ctx.font = '800 9px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🚩 나', 0, 26.5);
+
+      ctx.restore();
+    }
+
+    // 내 캐릭터가 유닛 근처에 갔을 때 캔버스 위에 뜨는 상세 정보 카드
+    drawProximityCard(ctx, state) {
+      const t = state.proximityTower;
+      if (!t || state.inLobby) return;
+
+      const { WIDTH, HEIGHT } = window.JinanTD.CONST;
+      const { TOWER_FAMILIES } = window.JinanTD;
+      const def = t.getDef();
+      const stats = t.getStats();
+      const evo = typeof t.getEvolution === 'function' ? t.getEvolution() : null;
+      const maxIdx = def.levels.length - 1;
+      const maxDisp = def.levels.length;
+      const lvLabel = evo ? '✨진화 MAX' : t.level >= maxIdx ? `Lv.${maxDisp} MAX` : `Lv.${t.level + 1}/${maxDisp}`;
+      const titleText = `${def.emoji} ${evo ? evo.name : def.name}`;
+
+      // 핵심 스탯 문자열
+      let statLine = '';
+      if (def.isFarm) {
+        statLine = `웨이브 수입 +${stats.income || 0}🪙 · 누적 ${t.totalIncome || 0}🪙`;
+      } else if (def.isSupport) {
+        if (t.type === 'support' || t.type === 'spa') {
+          const fr = Math.round((stats.fireRateBuff || 0) * 100);
+          const dc = Math.round((stats.discountBuff || 0) * 100);
+          statLine = `공속 +${fr}%${dc > 0 ? ` · 할인 -${dc}%` : ''} · 반경 ${stats.range}`;
+        } else {
+          statLine = `${stats.summon ? '주기 소환' : '특수 오라'} · 반경 ${stats.range} (비전투)`;
+        }
+      } else {
+        const rate = t.getEffectiveFireRate();
+        statLine = `⚔️ ${t.getEffectiveDamage()} · 🎯 ${t.getRange()} · ⚡ ${rate.toFixed(2)}/s · 처치 ${t.kills}`;
+      }
+
+      // 특성 배지 모음
+      const traits = [];
+      if (def.family && TOWER_FAMILIES && TOWER_FAMILIES[def.family]) {
+        traits.push(`${def.family} ${TOWER_FAMILIES[def.family]}`);
+      }
+      if (!t.isNonCombat() && t.hasFlyingDetect()) traits.push('🪽대공');
+      if (!t.isNonCombat() && t.hasHiddenDetect()) traits.push('👁️은신');
+      if (!t.isNonCombat() && t.hasLeadPierce()) traits.push('⚙️납관통');
+      if (!t.isNonCombat() && t.hasArmorPierce()) traits.push('🛡️방관');
+      if (stats.splash) traits.push(`💥광역${stats.splash}`);
+      if (stats.slowFactor) traits.push('❄️둔화');
+      if (stats.burnDps) traits.push(`🔥화상${stats.burnDps}/s`);
+      if (stats.burstCount > 1) traits.push(`⚡${stats.burstCount}연사`);
+      const traitLine = traits.slice(0, 5).join(' · ');
+
+      const rawDesc = evo ? `✨ ${evo.desc}` : def.shortDesc || def.role;
+      const descLine = rawDesc.length > 34 ? `${rawDesc.slice(0, 33)}…` : rawDesc;
+
+      const cardW = 248;
+      const cardH = 88;
+      let cx = t.x - cardW / 2;
+      let cy = t.y - cardH - 34;
+      let pointerDown = true;
+
+      if (cy < 10) {
+        cy = t.y + 34;
+        pointerDown = false;
+      }
+      cx = Math.max(10, Math.min((WIDTH || 900) - cardW - 10, cx));
+      cy = Math.max(10, Math.min((HEIGHT || 600) - cardH - 10, cy));
+
+      ctx.save();
+      // 말풍선 그림자 & 카드 배경
+      ctx.fillStyle = 'rgba(42, 54, 28, 0.22)';
+      roundRectPath(ctx, cx + 2, cy + 4, cardW, cardH, 13);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 253, 245, 0.97)';
+      ctx.strokeStyle = evo ? '#e8a317' : '#65b357';
+      ctx.lineWidth = 2.2;
+      roundRectPath(ctx, cx, cy, cardW, cardH, 13);
+      ctx.fill();
+      ctx.stroke();
+
+      // 말풍선 꼬리
+      const tipX = Math.max(cx + 18, Math.min(cx + cardW - 18, t.x));
+      ctx.fillStyle = 'rgba(255, 253, 245, 0.97)';
+      ctx.beginPath();
+      if (pointerDown) {
+        ctx.moveTo(tipX - 7, cy + cardH - 1);
+        ctx.lineTo(tipX, cy + cardH + 8);
+        ctx.lineTo(tipX + 7, cy + cardH - 1);
+      } else {
+        ctx.moveTo(tipX - 7, cy + 1);
+        ctx.lineTo(tipX, cy - 8);
+        ctx.lineTo(tipX + 7, cy + 1);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // 1행: 이름 + 레벨 배지
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#33291e';
+      ctx.font = '800 13px "Noto Sans KR", sans-serif';
+      ctx.fillText(titleText, cx + 11, cy + 20);
+
+      ctx.font = '800 10px "Noto Sans KR", sans-serif';
+      const lvW = ctx.measureText(lvLabel).width + 12;
+      ctx.fillStyle = evo || t.level >= maxIdx ? '#f5b31a' : '#57b053';
+      roundRectPath(ctx, cx + cardW - lvW - 10, cy + 8, lvW, 16, 8);
+      ctx.fill();
+      ctx.fillStyle = evo || t.level >= maxIdx ? '#4a2b00' : '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText(lvLabel, cx + cardW - lvW / 2 - 10, cy + 19.5);
+
+      // 2행: 스탯 요약
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#2d5c28';
+      ctx.font = '800 11px "Noto Sans KR", sans-serif';
+      ctx.fillText(statLine, cx + 11, cy + 39);
+
+      // 3행: 특성 태그
+      ctx.fillStyle = '#3b649c';
+      ctx.font = '700 10.5px "Noto Sans KR", sans-serif';
+      ctx.fillText(traitLine || def.role, cx + 11, cy + 56);
+
+      // 4행: 핵심 설명 + 조작 힌트
+      ctx.fillStyle = '#6f6456';
+      ctx.font = '600 10.5px "Noto Sans KR", sans-serif';
+      ctx.fillText(descLine, cx + 11, cy + 74);
+
       ctx.restore();
     }
   }

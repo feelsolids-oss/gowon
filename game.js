@@ -345,6 +345,7 @@
 
       this.time = 0;
       this.lastFrameTime = performance.now();
+      this.keysHeld = new Set();
 
       this.resetState(this.selectedMapId);
       this.cacheDOM();
@@ -721,7 +722,22 @@
 
       this.placingType = null;
       this.selectedTower = null;
+      this.selectedByProximity = false;
+      this.proximityTower = null;
       this.hoverTile = null;
+
+      // 자유 활보 수호대장(내 캐릭터)
+      this.player = {
+        x: Math.round(CONST.WIDTH * 0.5),
+        y: Math.round(CONST.HEIGHT * 0.52),
+        speed: 195,
+        facingLeft: false,
+        moving: false,
+        walkPhase: 0,
+        targetX: null,
+        targetY: null,
+      };
+      if (this.keysHeld) this.keysHeld.clear();
 
       this.spaCooldown = 0;
       this.pagodaCooldown = 0;
@@ -1237,6 +1253,9 @@
       this.paused = false;
       this.placingType = null;
       this.selectedTower = null;
+      this.selectedByProximity = false;
+      this.proximityTower = null;
+      if (this.keysHeld) this.keysHeld.clear();
 
       this.el.pauseOverlay.classList.add('hidden');
       this.el.resultOverlay.classList.add('hidden');
@@ -1533,18 +1552,40 @@
         this.updateInspector();
       });
 
+      window.addEventListener('blur', () => {
+        if (this.keysHeld) this.keysHeld.clear();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (this.keysHeld) this.keysHeld.delete(k);
+      });
+
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && this.bookOpen) {
           this.toggleBook(false);
           return;
         }
         if (this.inLobby || !this.started || this.bookOpen || this.gameOver) return;
+
+        const moveKey = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(moveKey)) {
+          if (moveKey.startsWith('Arrow')) e.preventDefault();
+          this.keysHeld.add(moveKey);
+          if (this.player) {
+            this.player.targetX = null;
+            this.player.targetY = null;
+          }
+          return;
+        }
+
         if (e.key >= '1' && e.key <= '5') {
           const idx = Number(e.key) - 1;
           if (this.loadout[idx]) this.togglePlaceMode(this.loadout[idx]);
         } else if (e.key === 'Escape') {
           this.placingType = null;
           this.selectedTower = null;
+          this.selectedByProximity = false;
           this.updateShopHighlight();
           this.updateInspector();
         } else if (e.key === ' ') {
@@ -1742,13 +1783,25 @@
           this.placingType = null;
         }
         this.selectedTower = res.tower;
+        this.selectedByProximity = false;
         this.updateHUD();
         this.updateShopHighlight();
         this.updateInspector();
         return;
       }
 
-      this.selectedTower = existing || null;
+      if (existing) {
+        this.selectedTower = existing;
+        this.selectedByProximity = false;
+      } else {
+        // 빈 땅 클릭 시 내 캐릭터가 해당 위치로 자유롭게 이동
+        if (this.player) {
+          this.player.targetX = Math.max(24, Math.min(CONST.WIDTH - 24, col * CONST.TILE + CONST.TILE / 2));
+          this.player.targetY = Math.max(28, Math.min(CONST.HEIGHT - 24, row * CONST.TILE + CONST.TILE / 2));
+        }
+        this.selectedTower = null;
+        this.selectedByProximity = false;
+      }
       this.updateInspector();
     }
 
@@ -1888,6 +1941,8 @@
       this.coins += val;
       this.towers = this.towers.filter((item) => item !== t);
       this.selectedTower = null;
+      this.selectedByProximity = false;
+      if (this.proximityTower === t) this.proximityTower = null;
       this.recalculateAuras();
       this.sound.sell();
       this.spawnBurst(t.x, t.y, '#ffe599', 10);
@@ -2864,13 +2919,96 @@
       this.sound.shoot(tower.type);
     }
 
+    updatePlayer(dt) {
+      if (this.simMode || !this.player || this.inLobby || !this.started || this.bookOpen || this.gameOver) return;
+      const p = this.player;
+      let vx = 0;
+      let vy = 0;
+
+      if (this.keysHeld.has('a') || this.keysHeld.has('ArrowLeft')) vx -= 1;
+      if (this.keysHeld.has('d') || this.keysHeld.has('ArrowRight')) vx += 1;
+      if (this.keysHeld.has('w') || this.keysHeld.has('ArrowUp')) vy -= 1;
+      if (this.keysHeld.has('s') || this.keysHeld.has('ArrowDown')) vy += 1;
+
+      if (vx !== 0 || vy !== 0) {
+        const len = Math.hypot(vx, vy);
+        p.x += (vx / len) * p.speed * dt;
+        p.y += (vy / len) * p.speed * dt;
+        if (vx !== 0) p.facingLeft = vx < 0;
+        p.moving = true;
+        p.walkPhase += dt * 11;
+      } else if (p.targetX !== null && p.targetY !== null) {
+        const dx = p.targetX - p.x;
+        const dy = p.targetY - p.y;
+        const dist = Math.hypot(dx, dy);
+        const step = p.speed * dt;
+        if (dist <= step + 2) {
+          p.x = p.targetX;
+          p.y = p.targetY;
+          p.targetX = null;
+          p.targetY = null;
+          p.moving = false;
+        } else {
+          p.x += (dx / dist) * step;
+          p.y += (dy / dist) * step;
+          if (Math.abs(dx) > 1) p.facingLeft = dx < 0;
+          p.moving = true;
+          p.walkPhase += dt * 11;
+        }
+      } else {
+        p.moving = false;
+      }
+
+      // 맵 영역 내부로 클램프
+      p.x = Math.max(22, Math.min(CONST.WIDTH - 22, p.x));
+      p.y = Math.max(26, Math.min(CONST.HEIGHT - 22, p.y));
+
+      // 주변 타워 근접 감지 (진입 76px / 이탈 92px 히스테리시스)
+      let nearest = null;
+      let nearestDist = Infinity;
+      for (const t of this.towers) {
+        const d = Math.hypot(t.x - p.x, t.y - p.y);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearest = t;
+        }
+      }
+
+      const prevProx = this.proximityTower;
+      const enterR = 76;
+      const exitR = 92;
+
+      if (nearest && nearestDist <= enterR) {
+        this.proximityTower = nearest;
+      } else if (prevProx && this.towers.includes(prevProx) && Math.hypot(prevProx.x - p.x, prevProx.y - p.y) <= exitR) {
+        this.proximityTower = prevProx;
+      } else {
+        this.proximityTower = null;
+      }
+
+      // 배치 모드가 아닐 때 근처 유닛 상세내용을 우측 인스펙터에도 자동 연동
+      if (!this.placingType) {
+        if (this.proximityTower && this.proximityTower !== prevProx) {
+          this.selectedTower = this.proximityTower;
+          this.selectedByProximity = true;
+          this.updateInspector();
+        } else if (!this.proximityTower && prevProx && this.selectedByProximity) {
+          this.selectedTower = null;
+          this.selectedByProximity = false;
+          this.updateInspector();
+        }
+      }
+    }
+
     update(dt) {
       this.time += dt;
       if (this.spaFlash > 0) this.spaFlash = Math.max(0, this.spaFlash - dt * 1.4);
       if (this.pagodaFlash > 0) this.pagodaFlash = Math.max(0, this.pagodaFlash - dt * 1.6);
       if (this.houseShake > 0) this.houseShake = Math.max(0, this.houseShake - dt * 2.5);
 
-      if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
+      if (this.inLobby || !this.started || this.bookOpen || this.gameOver) return;
+      this.updatePlayer(dt);
+      if (this.paused) return;
 
       const simDt = dt * this.speedMult;
       if (this.wave > 0) this.runTimeSec += simDt;
