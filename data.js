@@ -1,0 +1,630 @@
+(function () {
+  window.JinanTD = window.JinanTD || {};
+
+  const TILE = 60;
+  const COLS = 15;
+  const ROWS = 10;
+
+  // 전북특별자치도 진안군 대표 관광지 3종 맵
+  const MAPS = {
+    maisan: {
+      id: 'maisan',
+      name: '마이산 탑사 벚꽃길',
+      subtitle: '암마이봉·수마이봉과 80여 기 돌탑의 신비',
+      badge: '쉬움 · 추천',
+      badgeClass: 'easy',
+      icon: '⛰️',
+      goalName: '마이산 천지탑',
+      goalType: 'pagodaHouse',
+      theme: {
+        grassA: '#c4e79c',
+        grassB: '#b9e090',
+        pathOuter: '#9ecb76',
+        pathBorder: '#e2c496',
+        pathInner: '#f7e3be',
+        petals: true,
+      },
+      startCoins: 160,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 2],
+        [3, 2],
+        [3, 7],
+        [7, 7],
+        [7, 2],
+        [11, 2],
+        [11, 7],
+        [14, 7],
+      ],
+      pondTiles: [],
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['cherry', 'pagoda', 'peak'],
+      decor: [
+        { type: 'peak', col: 6, row: 0 },
+        { type: 'peak', col: 7, row: 0 },
+        { type: 'peak', col: 8, row: 0 },
+        { type: 'cherry', col: 1, row: 0 },
+        { type: 'cherry', col: 4, row: 0 },
+        { type: 'cherry', col: 13, row: 1 },
+        { type: 'cherry', col: 0, row: 8 },
+        { type: 'cherry', col: 10, row: 9 },
+        { type: 'pagoda', col: 5, row: 4 },
+        { type: 'pagoda', col: 9, row: 5 },
+        { type: 'flower', col: 2, row: 4, color: '#ff9eb8' },
+        { type: 'flower', col: 5, row: 9, color: '#ffd166' },
+        { type: 'flower', col: 13, row: 4, color: '#ff9eb8' },
+        { type: 'flower', col: 0, row: 4, color: '#fff3a8' },
+        { type: 'flower', col: 13, row: 9, color: '#ffb3c6' },
+      ],
+    },
+    yongdam: {
+      id: 'yongdam',
+      name: '용담호 & 메타세쿼이아길',
+      subtitle: '푸른 용담호반과 사계절 낭만 가로수길',
+      badge: '보통 · 전략',
+      badgeClass: 'normal',
+      icon: '🌊',
+      goalName: '진안홍삼스파',
+      goalType: 'spaHouse',
+      theme: {
+        grassA: '#b8e39a',
+        grassB: '#aedb8e',
+        pathOuter: '#93c375',
+        pathBorder: '#d9be95',
+        pathInner: '#f3dec0',
+        petals: false,
+      },
+      startCoins: 175,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 1],
+        [11, 1],
+        [11, 7],
+        [4, 7],
+        [4, 3],
+        [1, 3],
+        [1, 8],
+        [14, 8],
+      ],
+      pondTiles: [
+        [6, 4], [7, 4], [8, 4],
+        [6, 5], [7, 5], [8, 5],
+      ],
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['meta'],
+      decor: [
+        { type: 'meta', col: 1, row: 0 },
+        { type: 'meta', col: 4, row: 0 },
+        { type: 'meta', col: 8, row: 0 },
+        { type: 'meta', col: 13, row: 0 },
+        { type: 'meta', col: 14, row: 2 },
+        { type: 'meta', col: 0, row: 5 },
+        { type: 'meta', col: 13, row: 5 },
+        { type: 'bush', col: 2, row: 9 },
+        { type: 'bush', col: 9, row: 9 },
+        { type: 'flower', col: 5, row: 2, color: '#ffa372' },
+        { type: 'flower', col: 9, row: 2, color: '#ffd166' },
+        { type: 'flower', col: 3, row: 5, color: '#9be2ff' },
+        { type: 'flower', col: 13, row: 6, color: '#c4a6ff' },
+        { type: 'flower', col: 6, row: 9, color: '#ff9b71' },
+      ],
+    },
+    unilam: {
+      id: 'unilam',
+      name: '운일암반일암 & 구봉산',
+      subtitle: '주자천 계곡과 짜릿한 구름다리 협곡',
+      badge: '도전 · 고원',
+      badgeClass: 'hard',
+      icon: '🌉',
+      goalName: '진안고원 장터',
+      goalType: 'marketHouse',
+      theme: {
+        grassA: '#b2dd9c',
+        grassB: '#a7d490',
+        pathOuter: '#8db87b',
+        pathBorder: '#cbb494',
+        pathInner: '#ebd8bc',
+        petals: false,
+      },
+      startCoins: 190,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 2],
+        [12, 2],
+        [12, 5],
+        [2, 5],
+        [2, 8],
+        [14, 8],
+      ],
+      pondTiles: [],
+      streamCol: 7,
+      bridgeRows: [2, 5, 8],
+      blockedDecorTypes: ['rock', 'pine'],
+      decor: [
+        { type: 'rock', col: 5, row: 0 },
+        { type: 'rock', col: 9, row: 0 },
+        { type: 'rock', col: 13, row: 1 },
+        { type: 'rock', col: 0, row: 6 },
+        { type: 'pine', col: 1, row: 0 },
+        { type: 'pine', col: 11, row: 0 },
+        { type: 'pine', col: 14, row: 4 },
+        { type: 'pine', col: 0, row: 9 },
+        { type: 'pine', col: 12, row: 9 },
+        { type: 'flower', col: 4, row: 3, color: '#ffd166' },
+        { type: 'flower', col: 10, row: 3, color: '#ff8da1' },
+        { type: 'flower', col: 5, row: 6, color: '#9be2ff' },
+        { type: 'flower', col: 9, row: 6, color: '#ff9b71' },
+      ],
+    },
+  };
+
+  // TDS 스타일 0~5레벨 구조화 타워 7종 (공격 5 + 농장 1 + 서포트 1)
+  const TOWERS = {
+    apple: {
+      id: 'apple',
+      hotkey: '1',
+      category: 'dps',
+      name: '진안 고랭지 사과',
+      emoji: '🍎',
+      bgColor: '#ffe0e2',
+      accentColor: '#e04852',
+      role: '만능 연사 · 은신/연사 해금',
+      shortDesc: 'Lv.2 은신감지 · Lv.3 범위 · Lv.5 3연사',
+      cost: 40,
+      maxCount: 8,
+      special: '초반을 든든히 지키며 레벨업 시 은신 감지, 과즙 스플래시, 3연발 연사 모드를 해금합니다.',
+      // Lv.0(기본) ~ Lv.5(MAX)
+      levels: [
+        { damage: 11, range: 135, fireRate: 1.45, projSpeed: 470, upgradeCost: 45 },
+        { damage: 16, range: 145, fireRate: 1.65, projSpeed: 490, upgradeCost: 85 },
+        { damage: 22, range: 158, fireRate: 1.85, projSpeed: 520, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 160 },
+        { damage: 30, range: 170, fireRate: 2.05, projSpeed: 540, hiddenDetect: true, splash: 42, unlockNote: '💥 과즙 스플래시 해금', upgradeCost: 310 },
+        { damage: 36, range: 182, fireRate: 2.15, projSpeed: 560, hiddenDetect: true, splash: 48, burstCount: 2, unlockNote: '⚡ 2연사 모드 전환', upgradeCost: 580 },
+        { damage: 46, range: 198, fireRate: 2.35, projSpeed: 600, hiddenDetect: true, splash: 56, burstCount: 3, unlockNote: '⚡ 황금 3연사 모드 해금', upgradeCost: 0 },
+      ],
+    },
+    watermelon: {
+      id: 'watermelon',
+      hotkey: '2',
+      category: 'crowd',
+      name: '진안 고원 수박',
+      emoji: '🍉',
+      bgColor: '#d9f6e2',
+      accentColor: '#3cb371',
+      role: '광역 둔화 서포터',
+      shortDesc: '과즙 폭발로 범위 둔화 · Lv.5 은신감지',
+      cost: 65,
+      maxCount: 6,
+      special: '시원한 진안 고원 수박! 레벨업 시 광역 둔화 범위와 빙결 감속률이 크게 늘어납니다.',
+      levels: [
+        { damage: 10, range: 130, fireRate: 1.0, projSpeed: 380, slowFactor: 0.62, slowDuration: 2.0, splash: 44, upgradeCost: 60 },
+        { damage: 15, range: 142, fireRate: 1.1, projSpeed: 400, slowFactor: 0.54, slowDuration: 2.3, splash: 52, upgradeCost: 115 },
+        { damage: 22, range: 155, fireRate: 1.2, projSpeed: 420, slowFactor: 0.48, slowDuration: 2.6, splash: 62, upgradeCost: 210 },
+        { damage: 32, range: 168, fireRate: 1.32, projSpeed: 440, slowFactor: 0.42, slowDuration: 3.0, splash: 76, unlockNote: '❄️ 극한 과즙 스플래시 확대', upgradeCost: 390 },
+        { damage: 46, range: 182, fireRate: 1.45, projSpeed: 460, slowFactor: 0.36, slowDuration: 3.4, splash: 86, upgradeCost: 680 },
+        { damage: 64, range: 198, fireRate: 1.6, projSpeed: 490, slowFactor: 0.30, slowDuration: 3.8, splash: 98, hiddenDetect: true, unlockNote: '👁️ 은신 감지 + 초대형 수박 폭풍', upgradeCost: 0 },
+      ],
+    },
+    pig: {
+      id: 'pig',
+      hotkey: '3',
+      category: 'dps',
+      name: "흑돼지 '깜도야'",
+      emoji: '🐷',
+      bgColor: '#f4e6de',
+      accentColor: '#6d5149',
+      role: '근중거리 충격파 · 기절',
+      shortDesc: 'Lv.2 스플래시 · Lv.4 기절 · Lv.5 2연타',
+      cost: 80,
+      maxCount: 6,
+      special: '진안 명품 흑돼지 깜도야! Lv.2부터 광역 충격파, Lv.4 충격 기절, Lv.5 2연타를 해금합니다.',
+      levels: [
+        { damage: 24, range: 120, fireRate: 0.85, projSpeed: 370, upgradeCost: 75 },
+        { damage: 36, range: 128, fireRate: 0.95, projSpeed: 390, upgradeCost: 145 },
+        { damage: 50, range: 138, fireRate: 1.05, projSpeed: 410, splash: 68, unlockNote: '💥 고원 충격파 스플래시 해금', upgradeCost: 260 },
+        { damage: 68, range: 148, fireRate: 1.15, projSpeed: 430, splash: 82, upgradeCost: 470 },
+        { damage: 92, range: 158, fireRate: 1.25, projSpeed: 450, splash: 94, stunChance: 0.35, stunDuration: 0.45, unlockNote: '💫 충격 기절(35%) 해금', upgradeCost: 820 },
+        { damage: 118, range: 172, fireRate: 1.35, projSpeed: 480, splash: 106, stunChance: 0.45, stunDuration: 0.55, burstCount: 2, hiddenDetect: true, unlockNote: '⚡ 2연속 강타 + 👁️ 은신 감지', upgradeCost: 0 },
+      ],
+    },
+    chili: {
+      id: 'chili',
+      hotkey: '4',
+      category: 'dps',
+      name: '진안 청정 고추',
+      emoji: '🌶️',
+      bgColor: '#ffe4cf',
+      accentColor: '#e65100',
+      role: '초장거리 은신 저격수',
+      shortDesc: 'Lv.2 은신감지 · Lv.4 폭발탄 · 치명타',
+      cost: 95,
+      maxCount: 6,
+      special: '청정 진안고원 홍고추! 먼 거리에서 은신 적을 저격하고 고레벨에는 화끈한 폭발 치명타를 날립니다.',
+      levels: [
+        { damage: 32, range: 195, fireRate: 0.72, projSpeed: 650, critChance: 0.22, critMult: 1.8, upgradeCost: 85 },
+        { damage: 48, range: 215, fireRate: 0.80, projSpeed: 680, critChance: 0.28, critMult: 1.9, upgradeCost: 165 },
+        { damage: 68, range: 235, fireRate: 0.90, projSpeed: 710, critChance: 0.34, critMult: 2.0, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 300 },
+        { damage: 96, range: 255, fireRate: 1.00, projSpeed: 740, critChance: 0.40, critMult: 2.1, hiddenDetect: true, upgradeCost: 520 },
+        { damage: 132, range: 275, fireRate: 1.12, projSpeed: 780, critChance: 0.48, critMult: 2.2, hiddenDetect: true, splash: 58, unlockNote: '💥 매운 화염 스플래시 해금', upgradeCost: 900 },
+        { damage: 185, range: 300, fireRate: 1.25, projSpeed: 840, critChance: 0.58, critMult: 2.4, hiddenDetect: true, splash: 74, unlockNote: '🔥 극화력 치명타 저격(58%)', upgradeCost: 0 },
+      ],
+    },
+    redginseng: {
+      id: 'redginseng',
+      hotkey: '5',
+      category: 'dps',
+      name: '진안 홍삼 도사',
+      emoji: '🫚',
+      bgColor: '#ffe8cc',
+      accentColor: '#c94a24',
+      role: '최상급 사포닌 광역 딜러',
+      shortDesc: 'Lv.3 은신감지 · Lv.5 2연발 사포닌 파동',
+      cost: 140,
+      maxCount: 4,
+      special: '진안의 자부심 홍삼! 강력한 사포닌 광역 파동으로 보스와 대규모 웨이브를 제압하는 에이스 딜러입니다.',
+      levels: [
+        { damage: 34, range: 150, fireRate: 0.78, projSpeed: 420, splash: 56, upgradeCost: 120 },
+        { damage: 52, range: 162, fireRate: 0.88, projSpeed: 440, splash: 64, upgradeCost: 230 },
+        { damage: 76, range: 175, fireRate: 0.98, projSpeed: 460, splash: 74, upgradeCost: 420 },
+        { damage: 108, range: 190, fireRate: 1.10, projSpeed: 490, splash: 84, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 720 },
+        { damage: 150, range: 205, fireRate: 1.22, projSpeed: 520, splash: 94, hiddenDetect: true, upgradeCost: 1200 },
+        { damage: 195, range: 225, fireRate: 1.35, projSpeed: 560, splash: 108, hiddenDetect: true, burstCount: 2, unlockNote: '⚡ 황금 2연발 사포닌 파동', upgradeCost: 0 },
+      ],
+    },
+    farm: {
+      id: 'farm',
+      hotkey: '6',
+      category: 'farm',
+      isFarm: true,
+      name: '진안 표고·인삼 농장',
+      emoji: '🌾',
+      bgColor: '#f3ebd0',
+      accentColor: '#8d6e24',
+      role: '경제 타워 (Farm · 비전투)',
+      shortDesc: '공격 안 함 · 매 웨이브 60→1000 고정 수입!',
+      cost: 120,
+      maxCount: 6,
+      special: '공격하지 않는 순수 경제 농장! 업그레이드할수록 웨이브 종료 시 막대한 고정 수입을 생산합니다.',
+      levels: [
+        { damage: 0, range: 65, fireRate: 0, income: 60, upgradeCost: 130 },
+        { damage: 0, range: 65, fireRate: 0, income: 100, unlockNote: '🌱 100🪙 고정 수입', upgradeCost: 260 },
+        { damage: 0, range: 65, fireRate: 0, income: 250, unlockNote: '🌿 250🪙 표고 원목 확장', upgradeCost: 500 },
+        { damage: 0, range: 65, fireRate: 0, income: 500, unlockNote: '🍄 500🪙 백화고·인삼 복합농장', upgradeCost: 850 },
+        { damage: 0, range: 65, fireRate: 0, income: 750, unlockNote: '✨ 750🪙 고원 명품 재배지', upgradeCost: 1300 },
+        { damage: 0, range: 65, fireRate: 0, income: 1000, unlockNote: '🏆 1000🪙 6년근 황금 대농장', upgradeCost: 0 },
+      ],
+    },
+    support: {
+      id: 'support',
+      hotkey: '7',
+      category: 'support',
+      isSupport: true,
+      name: '진안 풍물단 부스',
+      emoji: '🥁',
+      bgColor: '#f0e2ff',
+      accentColor: '#8246c9',
+      role: '서포트 버프 (Commander/DJ)',
+      shortDesc: '주변 공속 UP + 업글 할인 (중복 불가)',
+      cost: 150,
+      maxCount: 3,
+      special: '사거리 내 아군의 공격 속도를 높이고 업그레이드 비용을 할인합니다. 동일 버프는 최고 수치 1개만 적용됩니다.',
+      levels: [
+        { damage: 0, range: 140, fireRate: 0, fireRateBuff: 0.15, discountBuff: 0.05, rangeBuff: 0, upgradeCost: 140 },
+        { damage: 0, range: 155, fireRate: 0, fireRateBuff: 0.22, discountBuff: 0.08, rangeBuff: 0, upgradeCost: 260 },
+        { damage: 0, range: 172, fireRate: 0, fireRateBuff: 0.30, discountBuff: 0.12, rangeBuff: 0, upgradeCost: 440 },
+        { damage: 0, range: 190, fireRate: 0, fireRateBuff: 0.38, discountBuff: 0.15, rangeBuff: 0.12, unlockNote: '📡 아군 사거리 +12% 버프 해금', upgradeCost: 700 },
+        { damage: 0, range: 210, fireRate: 0, fireRateBuff: 0.46, discountBuff: 0.20, rangeBuff: 0.16, upgradeCost: 1100 },
+        { damage: 0, range: 235, fireRate: 0, fireRateBuff: 0.55, discountBuff: 0.25, rangeBuff: 0.20, shareHiddenDetect: true, unlockNote: '👁️ 아군 전원 은신 감지 공유 + 25% 할인', upgradeCost: 0 },
+      ],
+    },
+  };
+
+  const TOWER_ORDER = ['apple', 'watermelon', 'pig', 'chili', 'redginseng', 'farm', 'support'];
+
+  // 진안고원 침입자 6종 + 분열 미니 슬라임 (용담 물안개 계열 = 은신 특성!)
+  const ENEMIES = {
+    caterpillar: {
+      id: 'caterpillar',
+      name: '사과밭 애벌레',
+      emoji: '🐛',
+      hp: 46,
+      speed: 56,
+      reward: 8,
+      damage: 1,
+      radius: 15,
+      color: '#7ed957',
+    },
+    hopper: {
+      id: 'hopper',
+      name: '고원 메뚜기',
+      emoji: '🦗',
+      hp: 36,
+      speed: 98,
+      reward: 10,
+      damage: 1,
+      radius: 14,
+      color: '#a3d95b',
+    },
+    boar: {
+      id: 'boar',
+      name: '욕심쟁이 멧돼지',
+      emoji: '🐗',
+      hp: 135,
+      speed: 44,
+      reward: 15,
+      damage: 2,
+      radius: 17,
+      color: '#8c614c',
+    },
+    magpie: {
+      id: 'magpie',
+      name: '곶감 도둑 까치',
+      emoji: '🐦',
+      hp: 90,
+      speed: 90,
+      reward: 15,
+      damage: 2,
+      radius: 15,
+      color: '#4e678f',
+    },
+    mistSlime: {
+      id: 'mistSlime',
+      name: '은신 물안개 슬라임',
+      emoji: '👻',
+      hp: 120,
+      speed: 54,
+      reward: 14,
+      damage: 2,
+      radius: 18,
+      color: '#78d2f5',
+      hidden: true,
+      splitInto: 'miniMist',
+      splitCount: 2,
+    },
+    miniMist: {
+      id: 'miniMist',
+      name: '은신 꼬마 물방울',
+      emoji: '💧',
+      hp: 38,
+      speed: 82,
+      reward: 5,
+      damage: 1,
+      radius: 11,
+      color: '#a6e5ff',
+      hidden: true,
+    },
+    boss: {
+      id: 'boss',
+      name: '거대 태풍 구름대왕',
+      emoji: '🌪️',
+      hp: 820,
+      speed: 35,
+      reward: 90,
+      damage: 5,
+      radius: 26,
+      color: '#6b5b95',
+      isBoss: true,
+    },
+  };
+
+  // 진안군 자원 도감 데이터 (특산물 & 관광지)
+  const ENCYCLOPEDIA = {
+    specialties: [
+      {
+        emoji: '🫚',
+        name: '진안 홍삼 (인삼)',
+        tag: '대한민국 홍삼 메카',
+        desc: '해발 300~400m 진안고원의 큰 일교차 속에서 자라 조직이 단단하고 사포닌 함량이 풍부한 진안 대표 특산물입니다.',
+        gameRole: '게임 내: 사포닌 광역 포격 · Lv.5 2연발 파동',
+      },
+      {
+        emoji: '🐷',
+        name: "진안 흑돼지 '깜도야'",
+        tag: '진안 대표 축산 브랜드',
+        desc: '청정 고원의 맑은 물과 공기로 길러 육질이 쫄깃하고 고소한 진안군의 대표 향토 먹거리 브랜드입니다.',
+        gameRole: '게임 내: Lv.2 충격파 스플래시 · Lv.4 기절 · Lv.5 2연타',
+      },
+      {
+        emoji: '🍎',
+        name: '진안 고랭지 사과',
+        tag: '고당도·아삭한 식감',
+        desc: '풍부한 일조량과 서늘한 밤 기온 덕분에 과육이 단단하고 당도가 뛰어난 진안 명품 과일입니다.',
+        gameRole: '게임 내: Lv.2 은신 감지 · Lv.3 범위 · Lv.5 3연사 모드',
+      },
+      {
+        emoji: '🌾',
+        name: '진안 표고·인삼 농장',
+        tag: '100% 원목 표고 & 6년근 인삼',
+        desc: '참나무 원목 재배 백화고와 진안고원 인삼밭은 지역 농가를 지탱하는 대표 경제 자원입니다.',
+        gameRole: '게임 내: 농장형(Farm) 타워 · 매 웨이브 60→1000 고정 수입',
+      },
+      {
+        emoji: '🍉',
+        name: '진안 고원 수박',
+        tag: '여름 대표 고랭지 과일',
+        desc: '일교차가 큰 고원에서 재배되어 아삭하고 당도가 높아 여름철 큰 사랑을 받는 진안 특산 수박입니다.',
+        gameRole: '게임 내: 시원한 과즙 폭발 광역 둔화 · Lv.5 은신 감지',
+      },
+      {
+        emoji: '🌶️',
+        name: '진안 청정 고추 & 풍물단',
+        tag: '청정 농특산물 · 진안홍삼축제',
+        desc: '맑은 바람에 말린 진안 고추와 신명나는 진안 풍물놀이·홍삼축제 문화는 진안의 활력을 상징합니다.',
+        gameRole: '게임 내: 고추(초장거리 은신 저격) · 풍물단(공속/할인 버프)',
+      },
+    ],
+    landmarks: [
+      {
+        mapId: 'maisan',
+        emoji: '⛰️',
+        name: '마이산 탑사',
+        tag: '국가지정 명승 · 말귀 모양 암봉',
+        desc: '암마이봉과 수마이봉 사이, 이갑룡 처사가 30여 년간 쌓은 80여 기의 돌탑이 태풍에도 무너지지 않는 신비로운 진안의 상징입니다.',
+      },
+      {
+        mapId: 'yongdam',
+        emoji: '🌊',
+        name: '용담호 & 부귀 메타세쿼이아길',
+        tag: '드라이브 · 인생샷 명소',
+        desc: '탁 트인 용담호 호반 드라이브 코스와 사계절 다른 매력을 뽐내는 부귀 메타세쿼이아 가로수길이 어우러진 힐링 코스입니다.',
+      },
+      {
+        mapId: 'yongdam',
+        emoji: '♨️',
+        name: '진안홍삼스파',
+        tag: '국내 최초 홍삼·한방 테라피',
+        desc: '진안 홍삼과 음양오행 테라피를 결합한 웰니스 스파로, 마이산을 바라보는 옥상 노천탕(웜풀)이 유명합니다.',
+      },
+      {
+        mapId: 'unilam',
+        emoji: '🌉',
+        name: '운일암반일암 & 구름다리',
+        tag: '주자천 청정 계곡 · 220m 구름다리',
+        desc: '깊은 계곡이라 햇빛이 반나절만 비춘다는 전설이 깃든 명소로, 계곡 절경을 한눈에 담는 220m 구름다리가 장관입니다.',
+      },
+      {
+        mapId: 'unilam',
+        emoji: '🏔️',
+        name: '구봉산 구름다리',
+        tag: '아홉 봉우리 명산 · 출렁다리',
+        desc: '아홉 개의 뾰족한 기암괴석 봉우리가 능선을 이루며, 아찔한 구름다리에서 진안고원의 파노라마 절경을 감상할 수 있습니다.',
+      },
+    ],
+  };
+
+  // 15개 기본 웨이브 (5단계 성장과 농장 경제에 맞춰 6웨이브부터 은신 적 등장!)
+  const WAVES = [
+    { groups: [{ type: 'caterpillar', count: 7, interval: 0.95 }] },
+    { groups: [{ type: 'caterpillar', count: 10, interval: 0.85 }, { type: 'hopper', count: 4, interval: 0.72, delay: 1.0 }] },
+    { groups: [{ type: 'caterpillar', count: 8, interval: 0.75 }, { type: 'boar', count: 4, interval: 1.15, delay: 1.0 }] },
+    { groups: [{ type: 'hopper', count: 10, interval: 0.55 }, { type: 'caterpillar', count: 8, interval: 0.65, delay: 0.8 }] },
+    {
+      groups: [
+        { type: 'boar', count: 4, interval: 1.1 },
+        { type: 'boss', count: 1, interval: 1.0, delay: 1.2, hpScale: 0.9 },
+        { type: 'caterpillar', count: 6, interval: 0.7, delay: 1.2 },
+      ],
+    },
+    { groups: [{ type: 'mistSlime', count: 5, interval: 1.15 }, { type: 'hopper', count: 9, interval: 0.52, delay: 1.1 }] },
+    { groups: [{ type: 'magpie', count: 9, interval: 0.68 }, { type: 'boar', count: 6, interval: 1.0, delay: 1.0 }] },
+    { groups: [{ type: 'mistSlime', count: 8, interval: 0.95 }, { type: 'magpie', count: 9, interval: 0.65, delay: 0.9 }] },
+    { groups: [{ type: 'boar', count: 11, interval: 0.78 }, { type: 'hopper', count: 14, interval: 0.42, delay: 0.8 }] },
+    {
+      groups: [
+        { type: 'mistSlime', count: 6, interval: 0.9 },
+        { type: 'boss', count: 1, interval: 1.0, delay: 1.0, hpScale: 1.8 },
+        { type: 'magpie', count: 10, interval: 0.58, delay: 1.2 },
+      ],
+    },
+    { groups: [{ type: 'magpie', count: 14, interval: 0.5 }, { type: 'mistSlime', count: 9, interval: 0.78, delay: 0.8 }] },
+    { groups: [{ type: 'boar', count: 15, interval: 0.66 }, { type: 'magpie', count: 13, interval: 0.48, delay: 0.8 }] },
+    { groups: [{ type: 'mistSlime', count: 12, interval: 0.7 }, { type: 'hopper', count: 18, interval: 0.35, delay: 0.8 }] },
+    { groups: [{ type: 'boar', count: 14, interval: 0.62 }, { type: 'magpie', count: 16, interval: 0.44, delay: 0.7 }, { type: 'mistSlime', count: 9, interval: 0.68, delay: 0.7 }] },
+    {
+      groups: [
+        { type: 'boar', count: 10, interval: 0.62 },
+        { type: 'boss', count: 2, interval: 3.2, delay: 1.0, hpScale: 2.9 },
+        { type: 'mistSlime', count: 10, interval: 0.65, delay: 1.0 },
+        { type: 'magpie', count: 15, interval: 0.44, delay: 0.8 },
+      ],
+    },
+  ];
+
+  function getWaveDef(waveNum) {
+    if (waveNum <= WAVES.length) return WAVES[waveNum - 1];
+    const extra = waveNum - WAVES.length;
+    const scale = 1.2 + extra * 0.32;
+    const groups = [
+      { type: 'boar', count: 8 + Math.min(18, extra * 2), interval: 0.55, hpScale: scale },
+      { type: 'mistSlime', count: 7 + Math.min(16, extra * 2), interval: 0.62, delay: 0.7, hpScale: scale },
+      { type: 'magpie', count: 10 + Math.min(22, extra * 2), interval: 0.4, delay: 0.7, hpScale: scale },
+    ];
+    if (waveNum % 3 === 0) {
+      groups.push({
+        type: 'boss',
+        count: 1 + Math.floor(extra / 4),
+        interval: 2.8,
+        delay: 1.0,
+        hpScale: 3.0 + extra * 0.75,
+      });
+    }
+    return { groups };
+  }
+
+  function computeBlockedTiles(mapDef) {
+    const blocked = new Set();
+    const wps = mapDef.waypoints;
+    for (let i = 0; i < wps.length - 1; i++) {
+      const [c1, r1] = wps[i];
+      const [c2, r2] = wps[i + 1];
+      const minC = Math.max(0, Math.floor(Math.min(c1, c2)));
+      const maxC = Math.min(COLS - 1, Math.ceil(Math.max(c1, c2)));
+      const minR = Math.max(0, Math.floor(Math.min(r1, r2)));
+      const maxR = Math.min(ROWS - 1, Math.ceil(Math.max(r1, r2)));
+      for (let c = minC; c <= maxC; c++) {
+        for (let r = minR; r <= maxR; r++) {
+          blocked.add(`${c},${r}`);
+        }
+      }
+    }
+    for (const [pc, pr] of mapDef.pondTiles) {
+      blocked.add(`${pc},${pr}`);
+    }
+    if (mapDef.streamCol !== null && mapDef.streamCol !== undefined) {
+      for (let r = 0; r < ROWS; r++) {
+        blocked.add(`${mapDef.streamCol},${r}`);
+      }
+    }
+    const blockTypes = new Set(mapDef.blockedDecorTypes || []);
+    for (const d of mapDef.decor) {
+      if (blockTypes.has(d.type)) {
+        blocked.add(`${d.col},${d.row}`);
+      }
+    }
+    return blocked;
+  }
+
+  function getPathPixelPoints(mapDef) {
+    return mapDef.waypoints.map(([c, r]) => ({
+      x: c * TILE + TILE / 2,
+      y: r * TILE + TILE / 2,
+    }));
+  }
+
+  function getWaveClearBonus(waveNum) {
+    return 25 + waveNum * 8;
+  }
+
+  function getSkipBonus(waveNum) {
+    return 15 + waveNum * 5;
+  }
+
+  window.JinanTD.CONST = {
+    TILE,
+    COLS,
+    ROWS,
+    WIDTH: COLS * TILE,
+    HEIGHT: ROWS * TILE,
+    MAX_BASE_WAVES: WAVES.length,
+    MAX_TOWER_LEVEL: 5,
+    MAX_TOTAL_TOWERS: 25,
+    DAMAGE_CASH_RATE: 0.22,
+    SKIP_UNLOCK_SECONDS: 8,
+    INTERMISSION_SECONDS: 6,
+    SPA_COOLDOWN: 26,
+    PAGODA_COOLDOWN: 34,
+  };
+  window.JinanTD.MAPS = MAPS;
+  window.JinanTD.MAP_ORDER = ['maisan', 'yongdam', 'unilam'];
+  window.JinanTD.TOWERS = TOWERS;
+  window.JinanTD.TOWER_ORDER = TOWER_ORDER;
+  window.JinanTD.ENEMIES = ENEMIES;
+  window.JinanTD.ENCYCLOPEDIA = ENCYCLOPEDIA;
+  window.JinanTD.getWaveDef = getWaveDef;
+  window.JinanTD.getWaveClearBonus = getWaveClearBonus;
+  window.JinanTD.getSkipBonus = getSkipBonus;
+  window.JinanTD.computeBlockedTiles = computeBlockedTiles;
+  window.JinanTD.getPathPixelPoints = getPathPixelPoints;
+})();
