@@ -196,20 +196,11 @@
       <!-- 메인 전투 영역 (캔버스 + 하단 5슬롯 배치 바 / 우측 타워 인스펙터) -->
       <main class="battle-layout">
         <div class="battle-main">
-          <!-- 캔버스 스테이지 -->
-          <section class="canvas-stage">
-            <canvas id="game-canvas" width="900" height="600"></canvas>
-
+          <!-- 맵 상단 정보 바 (맵 이름 · 보스 체력바 · 알림 토스트 — 맵을 가리지 않음) -->
+          <div class="stage-info-strip stage-top-strip">
             <button id="map-corner-badge" class="map-corner-badge" title="대기실로 이동">
               ⛰️ 마이산 탑사 벚꽃길 · Easy
             </button>
-
-            <div id="wave-preview" class="wave-preview hidden">
-              <span class="preview-title">다음 침입자:</span>
-              <div id="wave-preview-list" class="preview-list"></div>
-            </div>
-
-            <div class="avatar-hint-pill" aria-hidden="true">🚶 WASD·방향키 / 빈땅 클릭 이동 · 유닛 근처 상세</div>
 
             <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
               <div class="boss-bar-header">
@@ -222,6 +213,11 @@
             </div>
 
             <div id="toast" class="toast hidden"></div>
+          </div>
+
+          <!-- 캔버스 스테이지 (배지·안내 문구 없이 맵 100% 노출) -->
+          <section class="canvas-stage">
+            <canvas id="game-canvas" width="900" height="600"></canvas>
 
             <!-- 일시정지 오버레이 -->
             <div id="pause-overlay" class="canvas-overlay hidden">
@@ -267,6 +263,15 @@
               </div>
             </div>
           </section>
+
+          <!-- 맵 하단 정보 바 (다음 침입자 프리뷰 · 방향키 이동 안내 — 맵을 가리지 않음) -->
+          <div class="stage-info-strip stage-bottom-strip">
+            <div id="wave-preview" class="wave-preview hidden">
+              <span class="preview-title">다음 침입자:</span>
+              <div id="wave-preview-list" class="preview-list"></div>
+            </div>
+            <div class="avatar-hint-pill" aria-hidden="true">🚶 WASD·방향키 / 빈땅 클릭 이동 · 유닛 근처 상세</div>
+          </div>
 
           <!-- 인게임 하단 5슬롯 배치 바 (TDS 스타일!) -->
           <section class="bottom-dock">
