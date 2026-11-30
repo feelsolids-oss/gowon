@@ -952,6 +952,91 @@
         const mapStarsCount = document.querySelectorAll('#lobby-map-list .map-stars-tag').length;
         assert('A4 로비 맵 카드 최고 별점 표시', mapStarsCount >= 2, `map-stars-tag=${mapStarsCount}`);
       }
+
+      if (stage === 'B' || stage === 'all') {
+        // B-1: 각 난이도(25/35/40W) 내 모디파이어 최소 3종 등장 + 없는 웨이브 존재
+        for (const [dId, maxW] of [['easy', 25], ['molten', 35], ['fallen', 40]]) {
+          const seen = new Set();
+          let emptyCount = 0;
+          for (let w = 1; w <= maxW; w++) {
+            const wd = getWaveDef(w, dId);
+            if (!Array.isArray(wd.mods) || wd.mods.length === 0) emptyCount += 1;
+            else wd.mods.forEach((m) => seen.add(m));
+          }
+          assert(
+            `B1 ${dId} 모디파이어 분포`,
+            seen.size >= 3 && emptyCount > 0,
+            `등장종류=${seen.size}종(${[...seen].join(',')}), 일반웨이브=${emptyCount}개`
+          );
+        }
+
+        // B-2: 프리뷰/HUD 표시 + 가뭄/풍년 수입 + 지진 8초 기절 + 모디파이어 없는 웨이브 정상
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers.add('farm');
+        game.unlockedTowers.add('apple');
+        game.loadout = ['apple', 'farm'];
+        game.deployToBattle();
+        game.coins = 5000;
+        const tiles = buildScoredTiles(game, true);
+        const farmRes = game.debugPlaceAt(tiles[tiles.length - 1].col, tiles[tiles.length - 1].row, 'farm');
+        const appleRes = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+
+        // 일반 웨이브 (W1: mods=[])
+        game.updateWavePreview();
+        const w1ModChips = document.querySelectorAll('#wave-preview-list .wave-mod-chip').length;
+        game.startNextWave(false);
+        const w1HudHidden = document.getElementById('hud-wave-mods').classList.contains('hidden');
+        assert('B2 일반 웨이브(W1) 모디파이어 없음', w1ModChips === 0 && w1HudHidden, `previewMods=${w1ModChips}, hudHidden=${w1HudHidden}`);
+
+        // 풍년 (W7: harvest -> 보상 +25%)
+        game.wave = 6;
+        game.waveActive = false;
+        game.updateWavePreview();
+        const w7PreviewText = document.getElementById('wave-preview-list').textContent;
+        game.startNextWave(false);
+        const w7HudText = document.getElementById('hud-wave-mods').textContent;
+        game.grantWaveBonus(7, { skipped: false });
+        const harvestLog = game.lastWaveBonusLog;
+        const expectedW7Base = window.JinanTD.getWaveClearBonus(7);
+        assert(
+          'B3 풍년(W7) 프리뷰/HUD & 보상+25%',
+          w7PreviewText.includes('풍년') && w7HudText.includes('풍년') && harvestLog.clearBonus === Math.round(expectedW7Base * 1.25),
+          `base=${expectedW7Base}, harvest=${harvestLog.clearBonus}`
+        );
+
+        // 가뭄 (W19: drought -> 농장 수입 -30%: 60 -> 42)
+        game.wave = 18;
+        game.waveActive = false;
+        game.paidBonusWaves.delete(19);
+        game.startNextWave(false);
+        game.grantWaveBonus(19, { skipped: false });
+        const droughtLog = game.lastWaveBonusLog;
+        assert(
+          'B4 가뭄(W19) 농장 수입 -30%',
+          droughtLog.farmIncomeTotal === Math.round(60 * 0.7),
+          `base=60, drought=${droughtLog.farmIncomeTotal}`
+        );
+
+        // 폭풍 (W22: storm -> 공속 -12%)
+        game.wave = 21;
+        game.waveActive = false;
+        game.startNextWave(false);
+        const stormMult = appleRes.tower.waveFireRateMult;
+        assert('B5 폭풍(W22) 공속 -12%', Math.abs(stormMult - 0.88) < 0.001, `waveFireRateMult=${stormMult}`);
+
+        // 지진 (W24: quake -> 8초 후 무작위 타워 2초 기절)
+        game.wave = 23;
+        game.waveActive = false;
+        game.startNextWave(false);
+        for (let i = 0; i < 60 * 8 + 10; i++) {
+          game.update(1 / 60);
+        }
+        const anyStunned = game.towers.some((t) => t.stunTimer > 0.5);
+        assert('B6 지진(W24) 8초 후 타워 기절', anyStunned, `stuns=${game.towers.map((t) => t.stunTimer.toFixed(2)).join(',')}`);
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {

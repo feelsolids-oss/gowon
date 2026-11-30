@@ -3,6 +3,7 @@
     CONST,
     TOWER_FAMILIES,
     TAGS,
+    WAVE_MODS,
     MAPS,
     MAP_ORDER,
     DIFFICULTIES,
@@ -90,6 +91,7 @@
       this.discountBuff = 0;
       this.rangeBuff = 0;
       this.sharedHiddenDetect = false;
+      this.waveFireRateMult = 1;
     }
 
     getDef() {
@@ -139,7 +141,7 @@
     getEffectiveFireRate() {
       const base = this.getStats().fireRate;
       if (!base) return 0;
-      return base * (1 + this.fireRateBuff);
+      return base * (1 + this.fireRateBuff) * (this.waveFireRateMult || 1);
     }
 
     getBaseUpgradeCost() {
@@ -406,6 +408,7 @@
         timerPill: document.querySelector('.timer-pill'),
         towerCount: document.getElementById('hud-tower-count'),
         limitPill: document.querySelector('.limit-pill'),
+        hudWaveMods: document.getElementById('hud-wave-mods'),
         shopTotalLimit: document.getElementById('shop-total-limit'),
         mapCornerBadge: document.getElementById('map-corner-badge'),
 
@@ -511,6 +514,10 @@
       this.waveActive = false;
       this.activeSpawners = [];
       this.paidBonusWaves = new Set();
+      this.activeWaveMods = new Set();
+      this.waveModScheduleOverride = null;
+      this.quakeTimer = 8;
+      this.lastWaveBonusLog = null;
 
       this.waveDuration = 0;
       this.waveElapsed = 0;
@@ -1260,6 +1267,7 @@
       const tower = new Tower(col, row, type, isCliff);
       this.towers.push(tower);
       this.recalculateAuras();
+      this.syncWaveModTowerEffects();
 
       if (!silent) {
         this.sound.place();
@@ -1449,33 +1457,54 @@
       this.el.btnPause.classList.toggle('active', this.paused);
     }
 
+    syncWaveModTowerEffects() {
+      const stormActive = this.activeWaveMods && this.activeWaveMods.has('storm');
+      for (const t of this.towers) {
+        t.waveFireRateMult = stormActive ? 0.88 : 1;
+      }
+    }
+
     grantWaveBonus(waveNum, { skipped = false, skipBonus = 0 } = {}) {
       if (waveNum <= 0 || this.paidBonusWaves.has(waveNum)) return;
       this.paidBonusWaves.add(waveNum);
 
-      const clearBonus = getWaveClearBonus(waveNum);
-      this.coins += clearBonus + skipBonus;
+      const hasHarvest = this.activeWaveMods && this.activeWaveMods.has('harvest');
+      const hasDrought = this.activeWaveMods && this.activeWaveMods.has('drought');
+      const clearBonusRaw = getWaveClearBonus(waveNum);
+      const clearBonus = hasHarvest ? Math.round(clearBonusRaw * 1.25) : clearBonusRaw;
+      const effSkipBonus = hasHarvest ? Math.round(skipBonus * 1.25) : skipBonus;
+      this.coins += clearBonus + effSkipBonus;
 
       let farmIncomeTotal = 0;
       for (const t of this.towers) {
         if (t.getDef().isFarm) {
-          const inc = t.getStats().income || 0;
+          const baseInc = t.getStats().income || 0;
+          const inc = hasDrought ? Math.round(baseInc * 0.70) : baseInc;
           if (inc > 0) {
             farmIncomeTotal += inc;
             t.totalIncome += inc;
             this.coins += inc;
             this.spawnBurst(t.x, t.y - 10, '#ffe066', 12);
-            this.addFloatingText(t.x, t.y - 24, `+${inc} 🪙`, '#ffe978', true);
+            this.addFloatingText(t.x, t.y - 24, `+${inc} 🪙${hasDrought ? ' (가뭄)' : ''}`, '#ffe978', true);
           }
         }
       }
 
+      this.lastWaveBonusLog = {
+        waveNum,
+        clearBonus,
+        skipBonus: effSkipBonus,
+        farmIncomeTotal,
+        mods: this.activeWaveMods ? [...this.activeWaveMods] : [],
+      };
+
       this.sound.coin();
+      const modTag = hasDrought ? ' [☀️가뭄-30%]' : hasHarvest ? ' [🌾풍년+25%]' : '';
       const farmPart = farmIncomeTotal > 0 ? ` · 농장 +${farmIncomeTotal}🪙` : '';
       if (skipped) {
-        this.showToast(`⏭️ 웨이브 ${waveNum} 스킵! 클리어 +${clearBonus}🪙 + 스킵 +${skipBonus}🪙${farmPart}`);
+        this.showToast(`⏭️ 웨이브 ${waveNum} 스킵! 클리어 +${clearBonus}🪙 + 스킵 +${effSkipBonus}🪙${farmPart}${modTag}`);
       } else {
-        this.showToast(`✨ 웨이브 ${waveNum} 클리어 보너스 +${clearBonus}🪙${farmPart}`);
+        this.showToast(`✨ 웨이브 ${waveNum} 클리어 보너스 +${clearBonus}🪙${farmPart}${modTag}`);
       }
       if (this.selectedTower && this.selectedTower.getDef().isFarm) {
         this.updateInspector();
@@ -1499,25 +1528,44 @@
       this.intermissionTimer = 0;
 
       const diff = this.getDifficulty();
-      const waveDef = getWaveDef(this.wave, this.selectedDifficultyId);
+      const waveDef = getWaveDef(this.wave, this.selectedDifficultyId, this.waveModScheduleOverride);
+      const mods = Array.isArray(waveDef.mods) ? waveDef.mods : [];
+      this.activeWaveMods = new Set(mods);
+      this.quakeTimer = 8;
+      this.syncWaveModTowerEffects();
+
+      const spawnGroups = [...waveDef.groups];
+      if (this.activeWaveMods.has('fog')) {
+        spawnGroups.push({ type: 'mistSlime', count: 1, interval: 0.9, delay: 0.5 });
+      }
+      if (this.activeWaveMods.has('storm')) {
+        spawnGroups.push({ type: 'magpie', count: 2, interval: 0.65, delay: 0.5 });
+      }
+
+      const harvestHpMult = this.activeWaveMods.has('harvest') ? 1.10 : 1.0;
+      const northwindActive = this.activeWaveMods.has('northwind');
+
       const queue = [];
       let cursor = 0.2;
       const baseHpScale = (1 + (this.wave - 1) * 0.11) * diff.hpMult;
 
-      for (const g of waveDef.groups) {
+      for (const g of spawnGroups) {
         cursor += g.delay || 0;
         const isFinalBoss = g.type === diff.finalBossId;
-        const scale = isFinalBoss
+        const rawScale = isFinalBoss
           ? (g.hpScale || 1.0)
           : g.hpScale
             ? g.hpScale * diff.hpMult
             : baseHpScale;
+        const scale = rawScale * harvestHpMult;
+        const isFlying = Boolean(ENEMIES[g.type] && ENEMIES[g.type].flying);
+        const speedScale = diff.speedMult * (northwindActive && isFlying ? 1.15 : 1.0);
         for (let i = 0; i < g.count; i++) {
           queue.push({
             time: cursor,
             type: g.type,
             hpScale: scale,
-            speedScale: diff.speedMult,
+            speedScale,
           });
           cursor += g.interval;
         }
@@ -1552,6 +1600,9 @@
         this.showToast(`⚙️ 웨이브 ${this.wave} — 납(Lead) 중장갑 첫 등장!`);
       } else if (this.wave === u.breaker) {
         this.showToast(`💥 웨이브 ${this.wave} — 분열(Breaker) 바위 첫 등장!`);
+      } else if (mods.length > 0) {
+        const modNames = mods.map((m) => (WAVE_MODS && WAVE_MODS[m] ? `${WAVE_MODS[m].emoji}${WAVE_MODS[m].name}` : m)).join(' + ');
+        this.showToast(`⚡ 웨이브 ${this.wave} [${modNames}] 발동!`);
       } else if (!isFromSkip) {
         this.showToast(`🌊 웨이브 ${this.wave} 시작!`);
       }
@@ -1668,15 +1719,19 @@
       }
 
       let effectiveAmount = amount;
+      if (this.activeWaveMods && this.activeWaveMods.has('fog') && killerTower && !killerTower.hasHiddenDetect() && !isDoT) {
+        effectiveAmount = Math.max(1, Math.round(effectiveAmount * 0.70));
+      }
       if (enemy.defense > 0 && !armorPierce && !isDoT) {
-        effectiveAmount = Math.max(1, Math.round(amount * (1 - enemy.defense)));
+        effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 - enemy.defense)));
       }
 
       const actualDmg = Math.max(0, Math.min(enemy.hp, effectiveAmount));
       enemy.hp -= actualDmg;
       enemy.hitFlash = isDoT ? 0.05 : 0.1;
 
-      this.damageCashBank += actualDmg * CONST.DAMAGE_CASH_RATE;
+      const harvestCashMult = this.activeWaveMods && this.activeWaveMods.has('harvest') ? 1.25 : 1.0;
+      this.damageCashBank += actualDmg * CONST.DAMAGE_CASH_RATE * harvestCashMult;
       const earned = Math.floor(this.damageCashBank);
       if (earned >= 1) {
         this.damageCashBank -= earned;
@@ -1784,6 +1839,23 @@
       this.el.limitPill.classList.toggle('at-limit', atGlobalLimit);
       this.el.shopTotalLimit.textContent = `배치 ${totalTowers} / ${CONST.MAX_TOTAL_TOWERS}`;
       this.el.shopTotalLimit.classList.toggle('at-limit', atGlobalLimit);
+
+      if (this.el.hudWaveMods && WAVE_MODS) {
+        const modArr = this.activeWaveMods ? [...this.activeWaveMods] : [];
+        if (modArr.length > 0 && this.waveActive) {
+          this.el.hudWaveMods.classList.remove('hidden');
+          this.el.hudWaveMods.innerHTML = modArr
+            .map((mId) => {
+              const m = WAVE_MODS[mId];
+              if (!m) return '';
+              return `<span class="wave-mod-badge" style="background:${m.color}" title="${m.desc}">${m.emoji} ${m.name}</span>`;
+            })
+            .join('');
+        } else {
+          this.el.hudWaveMods.classList.add('hidden');
+          this.el.hudWaveMods.innerHTML = '';
+        }
+      }
 
       let urgent = false;
       if (this.wave === 0) {
@@ -2035,13 +2107,26 @@
         return;
       }
 
-      const nextWaveDef = getWaveDef(this.wave + 1, this.selectedDifficultyId);
+      const nextWaveDef = getWaveDef(this.wave + 1, this.selectedDifficultyId, this.waveModScheduleOverride);
       const counts = {};
       for (const g of nextWaveDef.groups) {
         counts[g.type] = (counts[g.type] || 0) + g.count;
       }
 
       this.el.wavePreviewList.innerHTML = '';
+      if (Array.isArray(nextWaveDef.mods) && nextWaveDef.mods.length > 0 && WAVE_MODS) {
+        for (const mId of nextWaveDef.mods) {
+          const m = WAVE_MODS[mId];
+          if (!m) continue;
+          const mChip = document.createElement('span');
+          mChip.className = 'preview-chip wave-mod-chip';
+          mChip.style.background = m.color;
+          mChip.style.color = '#fff';
+          mChip.title = m.desc;
+          mChip.textContent = `${m.emoji} ${m.name}`;
+          this.el.wavePreviewList.appendChild(mChip);
+        }
+      }
       for (const [type, count] of Object.entries(counts)) {
         const def = ENEMIES[type];
         const tags = [];
@@ -2385,6 +2470,24 @@
         }
       }
 
+      if (this.waveActive && this.activeWaveMods && this.activeWaveMods.has('quake') && this.towers.length > 0) {
+        this.quakeTimer -= simDt;
+        if (this.quakeTimer <= 0) {
+          this.quakeTimer = 8;
+          const idx = Math.floor(this.rand() * this.towers.length);
+          const victim = this.towers[idx];
+          if (victim) {
+            victim.stunTimer = Math.max(victim.stunTimer, 2.0);
+            victim.burstRemaining = 0;
+            if (victim.getDef().isSupport) this.recalculateAuras();
+            this.spawnBurst(victim.x, victim.y, '#ff9a52', 12);
+            this.addFloatingText(victim.x, victim.y - 24, '🌋 지진 기절!', '#ffd166', false);
+            this.showToast(`🌋 지진 발생! ${victim.getDef().name} 2초간 기절!`);
+            if (this.selectedTower === victim) this.updateInspector();
+          }
+        }
+      }
+
       let supportRecovered = false;
       for (const t of this.towers) {
         if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - simDt * 6);
@@ -2556,6 +2659,8 @@
     onWaveCleared() {
       this.waveActive = false;
       this.grantWaveBonus(this.wave, { skipped: false });
+      this.activeWaveMods.clear();
+      this.syncWaveModTowerEffects();
 
       if (!this.hasNextWave()) {
         this.updateHUD();

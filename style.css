@@ -1939,6 +1939,29 @@ html, body {
   }
 }
 
+.hud-wave-mods {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.wave-mod-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.wave-mod-chip {
+  font-weight: 800 !important;
+}
+
 .result-stars {
   display: inline-flex;
   align-items: center;

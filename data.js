@@ -1387,16 +1387,111 @@
     },
   };
 
-  // 난이도별 25 / 35 / 40 웨이브 분리 생성기 (등장 타이밍·체력 곡선·최종 보스 완전 분리!)
-  function getWaveDef(waveNum, difficultyId = 'easy') {
+  // 웨이브 모디파이어 6종
+  const WAVE_MODS = {
+    fog: {
+      id: 'fog',
+      name: '안개',
+      emoji: '🌫️',
+      desc: '은신 적 +1 · 은신감지 없는 타워 피해 -30%',
+      color: '#5c7299',
+    },
+    storm: {
+      id: 'storm',
+      name: '폭풍',
+      emoji: '⛈️',
+      desc: '아군 공속 -12% · 비행 적 +2',
+      color: '#455a8a',
+    },
+    drought: {
+      id: 'drought',
+      name: '가뭄',
+      emoji: '☀️',
+      desc: '농장 수입 -30%',
+      color: '#c77718',
+    },
+    harvest: {
+      id: 'harvest',
+      name: '풍년',
+      emoji: '🌾',
+      desc: '웨이브/처치 보상 +25% · 적 체력 +10%',
+      color: '#3b8c3b',
+    },
+    northwind: {
+      id: 'northwind',
+      name: '북풍',
+      emoji: '🌬️',
+      desc: '비행 적 이동속도 +15%',
+      color: '#2b7db8',
+    },
+    quake: {
+      id: 'quake',
+      name: '지진',
+      emoji: '🌋',
+      desc: '8초마다 무작위 타워 2초 기절',
+      color: '#a8422b',
+    },
+  };
+
+  const WAVE_MOD_ORDER = ['fog', 'storm', 'drought', 'harvest', 'northwind', 'quake'];
+
+  const DEFAULT_MOD_SCHEDULES = {
+    easy: {
+      7: ['harvest'],
+      11: ['fog'],
+      16: ['northwind'],
+      19: ['drought'],
+      22: ['storm'],
+      24: ['quake'],
+    },
+    molten: {
+      6: ['harvest'],
+      10: ['fog'],
+      14: ['northwind'],
+      18: ['drought'],
+      22: ['storm'],
+      27: ['quake'],
+      31: ['fog', 'northwind'],
+      34: ['quake'],
+    },
+    fallen: {
+      5: ['harvest'],
+      9: ['fog'],
+      12: ['northwind'],
+      16: ['drought'],
+      20: ['storm'],
+      24: ['quake'],
+      29: ['fog', 'storm'],
+      33: ['drought', 'quake'],
+      38: ['storm', 'northwind'],
+    },
+  };
+
+  function getWaveMods(waveNum, difficultyId = 'easy', modScheduleOverride = null) {
+    if (modScheduleOverride && modScheduleOverride[waveNum]) {
+      return [...modScheduleOverride[waveNum]];
+    }
+    const sched = DEFAULT_MOD_SCHEDULES[difficultyId] || DEFAULT_MOD_SCHEDULES.easy;
+    if (sched[waveNum]) return [...sched[waveNum]];
+    const diff = DIFFICULTIES[difficultyId] || DIFFICULTIES.easy;
+    if (waveNum > diff.maxWaves && waveNum % 2 === 0) {
+      return [WAVE_MOD_ORDER[(waveNum - diff.maxWaves) % WAVE_MOD_ORDER.length]];
+    }
+    return [];
+  }
+
+  // 난이도별 25 / 35 / 40 웨이브 분리 생성기 (등장 타이밍·체력 곡선·최종 보스·모디파이어)
+  function getWaveDef(waveNum, difficultyId = 'easy', modScheduleOverride = null) {
     const diff = DIFFICULTIES[difficultyId] || DIFFICULTIES.easy;
     const u = diff.unlockAt;
     const maxW = diff.maxWaves;
     const progress = waveNum / maxW;
+    const mods = getWaveMods(waveNum, difficultyId, modScheduleOverride);
 
     // 1. 최종 보스 웨이브 (Easy 25 / Molten 35 / Fallen 40)
     if (waveNum === maxW) {
       return {
+        mods,
         groups: [
           { type: 'ironBeetle', count: difficultyId === 'easy' ? 5 : difficultyId === 'molten' ? 9 : 12, interval: 0.7 },
           { type: 'breaker', count: difficultyId === 'easy' ? 4 : difficultyId === 'molten' ? 8 : 12, interval: 0.8, delay: 0.8 },
@@ -1420,15 +1515,15 @@
       if (waveNum % 3 === 0) {
         groups.push({ type: diff.finalBossId, count: 1 + Math.floor(extra / 5), interval: 3.5, delay: 1.0, hpScale: 1.1 + extra * 0.25 });
       }
-      return { groups };
+      return { mods, groups };
     }
 
     // 3. 초반 고정 입문 웨이브 (1~2)
     if (waveNum === 1) {
-      return { groups: [{ type: 'caterpillar', count: 6, interval: 0.95 }] };
+      return { mods, groups: [{ type: 'caterpillar', count: 6, interval: 0.95 }] };
     }
     if (waveNum === 2) {
-      return { groups: [{ type: 'caterpillar', count: 9, interval: 0.85 }, { type: 'hopper', count: 3, interval: 0.72, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'caterpillar', count: 9, interval: 0.85 }, { type: 'hopper', count: 3, interval: 0.72, delay: 0.9 }] };
     }
 
     // 4. 난이도별 특수 속성 첫 등장 시그니처 웨이브
@@ -1446,23 +1541,23 @@
       } else {
         groups.push({ type: 'hopper', count: 8, interval: 0.5, delay: 1.0 });
       }
-      return { groups };
+      return { mods, groups };
     }
 
     if (waveNum === u.defense) {
-      return { groups: [{ type: 'caterpillar', count: 8, interval: 0.75 }, { type: 'boar', count: 5, interval: 1.1, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'caterpillar', count: 8, interval: 0.75 }, { type: 'boar', count: 5, interval: 1.1, delay: 0.9 }] };
     }
     if (waveNum === u.hidden) {
-      return { groups: [{ type: 'mistSlime', count: 6, interval: 1.05 }, { type: 'hopper', count: 8, interval: 0.55, delay: 1.0 }] };
+      return { mods, groups: [{ type: 'mistSlime', count: 6, interval: 1.05 }, { type: 'hopper', count: 8, interval: 0.55, delay: 1.0 }] };
     }
     if (waveNum === u.flying) {
-      return { groups: [{ type: 'magpie', count: 8, interval: 0.7 }, { type: 'boar', count: 6, interval: 0.95, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'magpie', count: 8, interval: 0.7 }, { type: 'boar', count: 6, interval: 0.95, delay: 0.9 }] };
     }
     if (waveNum === u.lead) {
-      return { groups: [{ type: 'ironBeetle', count: 6, interval: 1.05 }, { type: 'caterpillar', count: 10, interval: 0.6, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'ironBeetle', count: 6, interval: 1.05 }, { type: 'caterpillar', count: 10, interval: 0.6, delay: 0.9 }] };
     }
     if (waveNum === u.breaker) {
-      return { groups: [{ type: 'breaker', count: 5, interval: 1.15 }, { type: 'hopper', count: 10, interval: 0.48, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'breaker', count: 5, interval: 1.15 }, { type: 'hopper', count: 10, interval: 0.48, delay: 0.9 }] };
     }
 
     // 5. 일반 진행 웨이브 (현재까지 해금된 속성 풀에서 조합)
@@ -1488,7 +1583,7 @@
       groups.push({ type: g3Type, count: Math.max(3, Math.round(baseCount * 0.45)), interval: intervalBase * 1.12, delay: 0.8 });
     }
 
-    return { groups };
+    return { mods, groups };
   }
 
   // 진안군 자원 도감 데이터
@@ -1771,6 +1866,8 @@
   };
   window.JinanTD.TOWER_FAMILIES = TOWER_FAMILIES;
   window.JinanTD.TAGS = TAGS;
+  window.JinanTD.WAVE_MODS = WAVE_MODS;
+  window.JinanTD.WAVE_MOD_ORDER = WAVE_MOD_ORDER;
   window.JinanTD.MAPS = MAPS;
   window.JinanTD.MAP_ORDER = ['maisan', 'yongdam', 'unilam'];
   window.JinanTD.DIFFICULTIES = DIFFICULTIES;
