@@ -102,18 +102,32 @@ html, body {
 }
 
 .lobby-body {
-  display: grid;
-  grid-template-columns: 1.08fr 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   flex: 1;
+}
+
+.lobby-setup-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
   align-items: start;
+}
+
+.lobby-setup-col {
+  min-width: 0;
+}
+
+.lobby-roster-panel {
+  min-width: 0;
 }
 
 .lobby-panel {
   background: var(--panel-bg);
   border: 2.5px solid var(--panel-border);
   border-radius: 22px;
-  padding: 18px 20px;
+  padding: 16px 18px;
   box-shadow: var(--shadow-soft);
 }
 
@@ -189,23 +203,60 @@ html, body {
 
 .lobby-loadout-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 9px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 460px;
+  overflow-y: auto;
+  padding: 2px 4px 4px 2px;
 }
 
 .loadout-card {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 9px;
   text-align: left;
   background: #fafcf5;
   border: 2px solid #dfe9d0;
   border-radius: 15px;
-  padding: 9px 11px;
+  padding: 10px 10px;
   cursor: pointer;
   font-family: inherit;
+  min-width: 0;
   transition: all 0.13s ease;
+}
+
+.loadout-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 3px;
+}
+
+.card-family-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #edf4e4;
+  color: #3f662d;
+  border: 1px solid #cde0ba;
+  white-space: nowrap;
+}
+
+.card-family-badge.fam-A { background: #fff0f2; color: #c4364a; border-color: #f7c4cb; }
+.card-family-badge.fam-B { background: #eaf7ff; color: #1f6fa8; border-color: #bddff7; }
+.card-family-badge.fam-C { background: #fff4e5; color: #b55414; border-color: #f5d0a4; }
+.card-family-badge.fam-D { background: #eef2ff; color: #3d52a8; border-color: #c8d2f7; }
+.card-family-badge.fam-E { background: #f5ecff; color: #7539b8; border-color: #dec4fc; }
+
+.card-tag-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
 }
 
 .loadout-card:hover {
@@ -403,6 +454,78 @@ html, body {
   display: flex;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+/* 현재 덱 태그 구성 */
+.deck-tags-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #f7faf0;
+  border: 1.5px solid #e1ebd2;
+  border-radius: 12px;
+  padding: 7px 11px;
+  margin-bottom: 11px;
+}
+
+.deck-tags-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #536b42;
+  white-space: nowrap;
+}
+
+.lobby-deck-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.deck-tag-chip {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #f0efe8;
+  color: #8c8475;
+  border: 1.5px solid #dfdcd0;
+}
+
+.deck-tag-chip.active {
+  font-weight: 800;
+}
+
+/* 계열 필터 칩 6개 */
+.lobby-family-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.family-chip {
+  border: 1.5px solid #d8e4c8;
+  background: #f8fbf3;
+  color: #576849;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.family-chip:hover {
+  border-color: #93cc78;
+  background: #eef9e4;
+}
+
+.family-chip.active {
+  background: #4fa84c;
+  border-color: #3d8e3a;
+  color: #ffffff;
 }
 
 .lobby-subtab {
@@ -1702,8 +1825,17 @@ html, body {
   background: #ffe3e6;
 }
 
-@media (max-width: 1080px) {
-  .game-layout, .lobby-body {
+@media (max-width: 1199px) {
+  .lobby-loadout-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1079px) {
+  .game-layout {
+    grid-template-columns: 1fr;
+  }
+  .lobby-setup-panel {
     grid-template-columns: 1fr;
   }
   .battle-layout {
@@ -1722,9 +1854,87 @@ html, body {
     grid-template-columns: 1fr;
   }
   .lobby-loadout-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .book-content {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  #app {
+    padding: 8px 8px 14px;
+  }
+  .lobby-header, .lobby-panel, .lobby-footer {
+    padding: 12px 11px;
+    border-radius: 16px;
+  }
+  .lobby-title {
+    font-size: 20px;
+  }
+  .lobby-slots-bar {
+    gap: 4px;
+  }
+  .deck-slot {
+    padding: 5px 2px;
+    min-height: 58px;
+    min-width: 0;
+  }
+  .deck-slot-emoji {
+    font-size: 18px;
+  }
+  .deck-slot-name {
+    font-size: 9.5px;
+  }
+  .lobby-subtab {
+    font-size: 11.5px;
+    padding: 6px 6px;
+  }
+  .family-chip {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  .lobby-loadout-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    max-height: 440px;
+  }
+  .loadout-card {
+    flex-direction: column;
+    gap: 6px;
+    padding: 24px 8px 8px;
+  }
+  .loadout-slot-badge {
+    top: 5px;
+    right: 6px;
+    font-size: 9.5px;
+    padding: 1px 6px;
+  }
+  .loadout-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 19px;
+    border-radius: 10px;
+  }
+  .loadout-info {
+    width: 100%;
+    padding-right: 0;
+  }
+  .loadout-name {
+    font-size: 12.5px;
+  }
+  .loadout-meta, .loadout-desc {
+    font-size: 10.5px;
+  }
+  .loadout-buy-btn {
+    width: 100%;
+    font-size: 10.5px;
+    padding: 4px 6px;
+  }
+  .deploy-btn {
+    min-width: 0;
+    width: 100%;
+    font-size: 18px !important;
+    padding: 12px 16px !important;
   }
 }

@@ -1,6 +1,8 @@
 (function () {
   const {
     CONST,
+    TOWER_FAMILIES,
+    TAGS,
     MAPS,
     MAP_ORDER,
     DIFFICULTIES,
@@ -21,7 +23,8 @@
     JinanRenderer,
   } = window.JinanTD;
 
-  const STORAGE_KEY_PROFILE = 'jinan_td_profile_v2';
+  const STORAGE_KEY_PROFILE = 'jinan_td_profile_v3';
+  const LEGACY_PROFILE_V2_KEY = 'jinan_td_profile_v2';
   const LEGACY_MAPS_KEY = 'jinan_td_cleared_maps_v1';
 
   // TDS 스타일 5단계 공격 우선순위
@@ -204,6 +207,7 @@
       this.selectedMapId = 'maisan';
       this.selectedDifficultyId = 'easy';
       this.activeLobbyTab = 'inventory';
+      this.activeFamily = 'all';
       this.activeBookTab = 'specialties';
 
       // 로비(대기실)에서 시작!
@@ -232,12 +236,18 @@
       requestAnimationFrame((t) => this.loop(t));
     }
 
-    // ==================== localStorage 프로필 자동 저장/불러오기 ====================
+    // ==================== localStorage 프로필 v3 자동 저장/마이그레이션 ====================
     loadProfile() {
       let profile = null;
       try {
-        const raw = localStorage.getItem(STORAGE_KEY_PROFILE);
-        if (raw) profile = JSON.parse(raw);
+        const rawV3 = localStorage.getItem(STORAGE_KEY_PROFILE);
+        if (rawV3) {
+          profile = JSON.parse(rawV3);
+        } else {
+          // v2 프로필이 있으면 v3로 승격 (v2 키는 삭제하지 않음)
+          const rawV2 = localStorage.getItem(LEGACY_PROFILE_V2_KEY);
+          if (rawV2) profile = JSON.parse(rawV2);
+        }
       } catch (e) {}
 
       let legacyMaps = [];
@@ -246,25 +256,47 @@
         if (rawLegacy) legacyMaps = JSON.parse(rawLegacy);
       } catch (e) {}
 
+      this.profileVersion = 3;
+
       this.lobbyCoins = profile && typeof profile.lobbyCoins === 'number'
         ? Math.max(0, profile.lobbyCoins)
         : CONST.STARTER_LOBBY_COINS;
 
-      const unlockedList = profile && Array.isArray(profile.unlockedTowers)
-        ? profile.unlockedTowers.filter((id) => Boolean(TOWERS[id]))
-        : [];
-      this.unlockedTowers = new Set([...DEFAULT_UNLOCKED, ...unlockedList]);
+      if (profile && Array.isArray(profile.unlockedTowers) && profile.unlockedTowers.length > 0) {
+        const validUnlocked = profile.unlockedTowers.filter((id) => Boolean(TOWERS[id]));
+        this.unlockedTowers = new Set(validUnlocked.length > 0 ? validUnlocked : DEFAULT_UNLOCKED);
+      } else {
+        this.unlockedTowers = new Set(DEFAULT_UNLOCKED);
+      }
 
-      const savedLoadout = profile && Array.isArray(profile.loadout)
-        ? profile.loadout.filter((id) => this.unlockedTowers.has(id)).slice(0, CONST.MAX_LOADOUT)
-        : [];
-      this.loadout = savedLoadout.length > 0 ? savedLoadout : [...DEFAULT_LOADOUT];
+      if (profile && Array.isArray(profile.loadout) && profile.loadout.length > 0) {
+        const savedLoadout = profile.loadout
+          .filter((id) => this.unlockedTowers.has(id))
+          .slice(0, CONST.MAX_LOADOUT);
+        this.loadout = savedLoadout.length > 0 ? savedLoadout : [...this.unlockedTowers].slice(0, CONST.MAX_LOADOUT);
+      } else {
+        this.loadout = [...DEFAULT_LOADOUT];
+      }
 
       const savedMaps = profile && Array.isArray(profile.clearedMaps) ? profile.clearedMaps : legacyMaps;
       this.clearedMaps = new Set(savedMaps);
 
       const savedModes = profile && Array.isArray(profile.clearedModes) ? profile.clearedModes : [];
       this.clearedModes = new Set(savedModes);
+
+      this.records = profile && profile.records && typeof profile.records === 'object'
+        ? { ...profile.records }
+        : {};
+      this.achievements = profile && profile.achievements && typeof profile.achievements === 'object'
+        ? { ...profile.achievements }
+        : {};
+
+      const rawStats = profile && profile.stats && typeof profile.stats === 'object' ? profile.stats : {};
+      this.stats = {
+        towerUses: rawStats.towerUses && typeof rawStats.towerUses === 'object' ? { ...rawStats.towerUses } : {},
+        killsByType: rawStats.killsByType && typeof rawStats.killsByType === 'object' ? { ...rawStats.killsByType } : {},
+        noLeakWins: typeof rawStats.noLeakWins === 'number' ? rawStats.noLeakWins : 0,
+      };
 
       this.saveProfile();
     }
@@ -274,11 +306,15 @@
         localStorage.setItem(
           STORAGE_KEY_PROFILE,
           JSON.stringify({
+            version: 3,
             lobbyCoins: this.lobbyCoins,
             unlockedTowers: [...this.unlockedTowers],
             loadout: this.loadout,
             clearedMaps: [...this.clearedMaps],
             clearedModes: [...this.clearedModes],
+            records: this.records || {},
+            achievements: this.achievements || {},
+            stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0 },
           })
         );
       } catch (e) {}
@@ -296,6 +332,8 @@
         lobbyDiffList: document.getElementById('lobby-diff-list'),
         lobbyLoadoutCount: document.getElementById('lobby-loadout-count'),
         lobbySlotsBar: document.getElementById('lobby-slots-bar'),
+        lobbyDeckTags: document.getElementById('lobby-deck-tags'),
+        lobbyFamilyFilters: document.getElementById('lobby-family-filters'),
         lobbyToast: document.getElementById('lobby-toast'),
         lobbyLoadoutGrid: document.getElementById('lobby-loadout-grid'),
         summaryMap: document.getElementById('summary-map'),
@@ -342,6 +380,8 @@
         resultOverlay: document.getElementById('result-overlay'),
         bookOverlay: document.getElementById('book-overlay'),
         bookContent: document.getElementById('book-content'),
+        bookTabSpecialties: document.getElementById('book-tab-specialties'),
+        bookTabLandmarks: document.getElementById('book-tab-landmarks'),
 
         btnResume: document.getElementById('btn-resume'),
         btnRestartPause: document.getElementById('btn-restart-pause'),
@@ -525,10 +565,69 @@
         this.el.lobbySlotsBar.appendChild(slotBtn);
       }
 
+      // 3-2. 현재 덱 태그 구성 (6개 태그 칩)
+      if (this.el.lobbyDeckTags && TAGS) {
+        const tagCounts = {};
+        const tagKeys = Object.keys(TAGS);
+        for (const tk of tagKeys) tagCounts[tk] = 0;
+        for (const id of this.loadout) {
+          const def = TOWERS[id];
+          if (def && Array.isArray(def.tags)) {
+            for (const t of def.tags) {
+              if (tagCounts[t] !== undefined) tagCounts[t] += 1;
+            }
+          }
+        }
+        this.el.lobbyDeckTags.innerHTML = '';
+        for (const tk of tagKeys) {
+          const meta = TAGS[tk];
+          const cnt = tagCounts[tk];
+          const chip = document.createElement('span');
+          chip.className = `deck-tag-chip${cnt > 0 ? ' active' : ''}`;
+          if (cnt > 0) {
+            chip.style.borderColor = meta.color;
+            chip.style.color = meta.color;
+            chip.style.background = `${meta.color}18`;
+          }
+          chip.textContent = `${meta.name} ${cnt}`;
+          this.el.lobbyDeckTags.appendChild(chip);
+        }
+      }
+
+      // 3-3. 계열 필터 칩 상태 갱신
+      if (this.el.lobbyFamilyFilters) {
+        this.el.lobbyFamilyFilters.querySelectorAll('.family-chip').forEach((chip) => {
+          chip.classList.toggle('active', chip.dataset.family === this.activeFamily);
+        });
+      }
+
+      const filteredOrder = this.activeFamily === 'all'
+        ? TOWER_ORDER
+        : TOWER_ORDER.filter((id) => TOWERS[id] && TOWERS[id].family === this.activeFamily);
+
+      const renderMetaBadges = (def) => {
+        const famLabel = def.family && TOWER_FAMILIES && TOWER_FAMILIES[def.family]
+          ? `${def.family} ${TOWER_FAMILIES[def.family]}`
+          : (def.family || '');
+        const famHtml = famLabel
+          ? `<span class="card-family-badge fam-${def.family}">${famLabel}</span>`
+          : '';
+        const tagsHtml = Array.isArray(def.tags)
+          ? def.tags
+              .map((tk) => {
+                const tm = TAGS && TAGS[tk];
+                const col = tm ? tm.color : '#5a7048';
+                return `<span class="card-tag-badge" style="color:${col};border-color:${col}55;background:${col}14">${tk}</span>`;
+              })
+              .join('')
+          : '';
+        return `<div class="loadout-badges-row">${famHtml}${tagsHtml}</div>`;
+      };
+
       // 4. 보유 타워(덱 편성) vs 타워 상점(영구 해금)
       this.el.lobbyLoadoutGrid.innerHTML = '';
       if (this.activeLobbyTab === 'inventory') {
-        for (const id of TOWER_ORDER) {
+        for (const id of filteredOrder) {
           const def = TOWERS[id];
           const unlocked = this.unlockedTowers.has(id);
           const slotIdx = this.loadout.indexOf(id);
@@ -541,6 +640,7 @@
             <div class="loadout-avatar" style="background:${def.bgColor}">${def.emoji}</div>
             <div class="loadout-info">
               <div class="loadout-name">${def.name}</div>
+              ${renderMetaBadges(def)}
               <div class="loadout-meta">배치 🪙${def.cost} · 최대 ${def.maxCount}기</div>
               <div class="loadout-desc">${!unlocked ? `🛒 타워 상점에서 💰${def.unlockCost}로 영구 해금` : def.shortDesc}</div>
             </div>
@@ -557,7 +657,7 @@
         }
       } else {
         // 🛒 타워 상점 탭
-        for (const id of TOWER_ORDER) {
+        for (const id of filteredOrder) {
           const def = TOWERS[id];
           const unlocked = this.unlockedTowers.has(id);
           const canBuy = !unlocked && this.lobbyCoins >= def.unlockCost;
@@ -570,13 +670,14 @@
             <div class="loadout-avatar" style="background:${def.bgColor}">${def.emoji}</div>
             <div class="loadout-info">
               <div class="loadout-name">${def.name}</div>
+              ${renderMetaBadges(def)}
               <div class="loadout-meta">${def.role}</div>
               <div class="loadout-desc">${def.shortDesc}</div>
               ${
                 unlocked
                   ? ''
                   : `<button class="loadout-buy-btn" ${canBuy ? '' : 'disabled'}>${
-                      canBuy ? `🔓 💰${def.unlockCost} 영구 해금` : `💰 ${def.unlockCost - this.lobbyCoins} 코인 더 필요`
+                      canBuy ? `🔓 💰${def.unlockCost} 영구 해금` : `💰 ${def.unlockCost - this.lobbyCoins} 코인 부족`
                     }</button>`
               }
             </div>
@@ -766,6 +867,12 @@
 
     renderEncyclopedia() {
       const tab = this.activeBookTab;
+      if (this.el.bookTabSpecialties) {
+        this.el.bookTabSpecialties.textContent = `🎁 진안 특산물 (${ENCYCLOPEDIA.specialties.length})`;
+      }
+      if (this.el.bookTabLandmarks) {
+        this.el.bookTabLandmarks.textContent = `🗺️ 진안 관광지 (${ENCYCLOPEDIA.landmarks.length})`;
+      }
       this.el.bookContent.innerHTML = '';
 
       if (tab === 'specialties') {
@@ -824,6 +931,15 @@
           this.renderLobby();
         });
       });
+
+      if (this.el.lobbyFamilyFilters) {
+        this.el.lobbyFamilyFilters.querySelectorAll('.family-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            this.activeFamily = chip.dataset.family || 'all';
+            this.renderLobby();
+          });
+        });
+      }
 
       this.el.mapCornerBadge.addEventListener('click', () => this.enterLobby());
       this.el.btnMenu.addEventListener('click', () => this.enterLobby());
@@ -1138,7 +1254,7 @@
 
     upgradeSelectedTower() {
       const t = this.selectedTower;
-      if (!t || t.level >= CONST.MAX_TOWER_LEVEL) return;
+      if (!t || t.level >= t.getDef().levels.length - 1) return;
       const cost = t.getUpgradeCost();
       if (!cost) return;
       if (this.coins < cost) {
@@ -1164,10 +1280,12 @@
       });
 
       const newStats = t.getStats();
-      const lvLabel = t.level >= CONST.MAX_TOWER_LEVEL ? 'MAX!' : `Lv.${t.level}!`;
+      const maxIdx = t.getDef().levels.length - 1;
+      const displayLv = t.level + 1;
+      const lvLabel = t.level >= maxIdx ? 'MAX!' : `Lv.${displayLv}!`;
       this.addFloatingText(t.x, t.y - 26, `⬆️ ${lvLabel}`, '#ffe875', true);
       if (newStats.unlockNote) {
-        this.showToast(`🔓 ${t.getDef().name} Lv.${t.level}: ${newStats.unlockNote}`);
+        this.showToast(`🔓 ${t.getDef().name} Lv.${displayLv}: ${newStats.unlockNote}`);
       }
 
       this.updateHUD();
@@ -1627,9 +1745,13 @@
       const upCost = t.getUpgradeCost();
       const baseCost = t.getBaseUpgradeCost();
 
+      const maxIdx = def.levels.length - 1;
+      const maxDisp = def.levels.length;
+      const displayLv = t.level + 1;
+
       this.el.inspEmoji.textContent = def.emoji;
       this.el.inspName.textContent = def.name;
-      this.el.inspLevel.textContent = t.level >= CONST.MAX_TOWER_LEVEL ? 'Lv.5 MAX' : `Lv.${t.level} / 5`;
+      this.el.inspLevel.textContent = t.level >= maxIdx ? `Lv.${maxDisp} MAX` : `Lv.${displayLv} / ${maxDisp}`;
       this.el.inspRole.textContent = def.role;
 
       const chips = [];
@@ -1672,18 +1794,37 @@
         this.el.targetModeRow.classList.add('hidden');
         this.el.inspSpecial.textContent = `매 웨이브 종료/스킵 시 고정 수입 +${stats.income}🪙 생산!`;
       } else if (def.isSupport) {
-        this.el.inspStat1Label.textContent = '공속 버프';
-        this.el.inspDmg.textContent = `+${Math.round((stats.fireRateBuff || 0) * 100)}%`;
-        this.el.inspStat2Label.textContent = '업글 할인';
-        this.el.inspRange.textContent = `-${Math.round((stats.discountBuff || 0) * 100)}%`;
-        this.el.inspStat3Label.textContent = '버프 사거리';
-        this.el.inspRate.textContent = `${stats.range}`;
-        this.el.inspStat4Label.textContent = '적용 아군';
-        this.el.inspKills.textContent = `${t.affectedCount}기`;
-        this.el.targetModeRow.classList.add('hidden');
-        const rangeTxt = stats.rangeBuff ? ` · 사거리 +${Math.round(stats.rangeBuff * 100)}%` : '';
-        const hidTxt = stats.shareHiddenDetect ? ' · 은신 감지 공유' : '';
-        this.el.inspSpecial.textContent = `동일 버프 중복 불가(최고치 1개 적용)${rangeTxt}${hidTxt}`;
+        if (t.type === 'support' || t.type === 'spa') {
+          this.el.inspStat1Label.textContent = '공속 버프';
+          this.el.inspDmg.textContent = `+${Math.round((stats.fireRateBuff || 0) * 100)}%`;
+          this.el.inspStat2Label.textContent = t.type === 'spa' ? '적 둔화' : '업글 할인';
+          this.el.inspRange.textContent = t.type === 'spa'
+            ? `${Math.round((1 - (stats.aura && stats.aura.enemySlow ? stats.aura.enemySlow : 1)) * 100)}%`
+            : `-${Math.round((stats.discountBuff || 0) * 100)}%`;
+          this.el.inspStat3Label.textContent = '오라 반경';
+          this.el.inspRate.textContent = `${stats.range}`;
+          this.el.inspStat4Label.textContent = '적용 아군';
+          this.el.inspKills.textContent = `${t.affectedCount}기`;
+          this.el.targetModeRow.classList.add('hidden');
+          if (t.type === 'support') {
+            const rangeTxt = stats.rangeBuff ? ` · 사거리 +${Math.round(stats.rangeBuff * 100)}%` : '';
+            const hidTxt = stats.shareHiddenDetect ? ' · 은신 감지 공유' : '';
+            this.el.inspSpecial.textContent = `동일 버프 중복 불가(최고치 1개 적용)${rangeTxt}${hidTxt}`;
+          } else {
+            this.el.inspSpecial.textContent = def.special;
+          }
+        } else {
+          this.el.inspStat1Label.textContent = '유형';
+          this.el.inspDmg.textContent = stats.summon ? '소환' : '특수 오라';
+          this.el.inspStat2Label.textContent = '효과 반경';
+          this.el.inspRange.textContent = `${stats.range}`;
+          this.el.inspStat3Label.textContent = '전투 여부';
+          this.el.inspRate.textContent = '비전투';
+          this.el.inspStat4Label.textContent = '설치 한도';
+          this.el.inspKills.textContent = `${this.getTowerCountByType(t.type)}/${def.maxCount}`;
+          this.el.targetModeRow.classList.add('hidden');
+          this.el.inspSpecial.textContent = def.special;
+        }
       } else {
         const rate = t.getEffectiveFireRate();
         const cdSec = rate > 0 ? (1 / rate).toFixed(2) : '-';
@@ -1704,7 +1845,7 @@
           const burn = stats.burnDps ? ` · 방어무시 화상 ${stats.burnDps}/s` : '';
           specialText = `치명타 ${Math.round(stats.critChance * 100)}% (${stats.critMult}배)${burn}`;
         } else if (t.type === 'pig') {
-          const sp = stats.splash ? `폭발 반경 ${stats.splash} (납/방어 관통)` : '단일 강타 (Lv.2 납 관통)';
+          const sp = stats.splash ? `폭발 반경 ${stats.splash} (납/방어 관통)` : '단일 강타 (Lv.3 납 관통)';
           const st = stats.stunChance ? ` · 기절 ${Math.round(stats.stunChance * 100)}%` : '';
           specialText = `${sp}${st}`;
         } else if (t.type === 'redginseng') {
@@ -1718,16 +1859,16 @@
         if (def.isFarm) {
           parts.push(`수입 ${stats.income}→${next.income}🪙`);
         } else if (def.isSupport) {
-          parts.push(`공속 +${Math.round(next.fireRateBuff * 100)}%`);
-          parts.push(`할인 -${Math.round(next.discountBuff * 100)}%`);
-          parts.push(`사거리 ${next.range}`);
+          if (typeof next.fireRateBuff === 'number') parts.push(`공속 +${Math.round(next.fireRateBuff * 100)}%`);
+          if (typeof next.discountBuff === 'number' && next.discountBuff > 0) parts.push(`할인 -${Math.round(next.discountBuff * 100)}%`);
+          parts.push(`반경 ${next.range}`);
         } else {
           parts.push(`공격 ${stats.damage}→${next.damage}`);
           parts.push(`사거리 ${stats.range}→${next.range}`);
           parts.push(`공속 ${stats.fireRate}→${next.fireRate}`);
         }
         const unlock = next.unlockNote ? ` · 🔓 ${next.unlockNote}` : '';
-        this.el.inspNext.textContent = `다음 Lv.${t.level + 1}: ${parts.join(' / ')}${unlock}`;
+        this.el.inspNext.textContent = `다음 Lv.${displayLv + 1}: ${parts.join(' / ')}${unlock}`;
         this.el.inspNext.classList.remove('hidden');
       } else {
         this.el.inspNext.classList.add('hidden');
@@ -1740,11 +1881,11 @@
         this.el.btnUpgrade.disabled = this.coins < upCost;
         this.el.btnUpgrade.classList.remove('maxed');
         const discountTag = upCost < baseCost ? ` (-${Math.round(t.discountBuff * 100)}%)` : '';
-        this.el.btnUpgrade.innerHTML = `⬆️ Lv.${t.level + 1} <span>🪙 ${upCost}${discountTag}</span>`;
+        this.el.btnUpgrade.innerHTML = `⬆️ Lv.${displayLv + 1} <span>🪙 ${upCost}${discountTag}</span>`;
       } else {
         this.el.btnUpgrade.disabled = true;
         this.el.btnUpgrade.classList.add('maxed');
-        this.el.btnUpgrade.innerHTML = '⭐ Lv.5 MAX 달성';
+        this.el.btnUpgrade.innerHTML = `⭐ Lv.${maxDisp} MAX 달성`;
       }
     }
 
@@ -1878,13 +2019,14 @@
       const dx = target.x - tower.x;
       const dy = target.y - tower.y;
       const dist = Math.max(1, Math.hypot(dx, dy));
+      const projSpeed = stats.projSpeed || 460;
 
       this.projectiles.push({
         x: tower.x + (dx / dist) * 14,
         y: tower.y + (dy / dist) * 14,
-        vx: (dx / dist) * stats.projSpeed,
-        vy: (dy / dist) * stats.projSpeed,
-        speed: stats.projSpeed,
+        vx: (dx / dist) * projSpeed,
+        vy: (dy / dist) * projSpeed,
+        speed: projSpeed,
         target,
         targetX: target.x,
         targetY: target.y,

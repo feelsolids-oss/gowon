@@ -796,10 +796,12 @@
         ctx.restore();
       }
 
-      // 0~5레벨 배지 표시
+      // Lv.1~Lv.6 배지 표시 (내부 인덱스 0~5 -> 표시 level + 1)
       if (t.level > 0) {
-        const isMax = t.level >= 5;
-        const label = isMax ? 'MAX' : `Lv.${t.level}`;
+        const def = t.getDef();
+        const maxIdx = def && def.levels ? def.levels.length - 1 : 5;
+        const isMax = t.level >= maxIdx;
+        const label = isMax ? 'MAX' : `Lv.${t.level + 1}`;
         ctx.save();
         ctx.fillStyle = isMax ? '#ffbf2e' : '#5fb85b';
         ctx.strokeStyle = isMax ? '#8f5900' : '#2d6b29';
@@ -1154,6 +1156,40 @@
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('♪', -12, noteY);
+      } else {
+        // 신규/범용 타워 안전장치 폴백: def.bgColor 원 + def.emoji + 레벨 핍(level+1개)
+        const def = window.JinanTD && window.JinanTD.TOWERS ? window.JinanTD.TOWERS[type] : null;
+        const bg = (def && def.bgColor) || '#eaf5dc';
+        const stroke = (def && def.accentColor) || '#4e7a3d';
+        const emoji = (def && def.emoji) || '🗼';
+
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 1, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '18px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(emoji, 0, 2);
+
+        // 레벨 핍 (level + 1개, 상단 호 형태)
+        const pips = Math.max(1, Math.min(6, level + 1));
+        const spread = Math.min(24, (pips - 1) * 5.2);
+        for (let i = 0; i < pips; i++) {
+          const px = pips === 1 ? 0 : -spread / 2 + (spread * i) / (pips - 1);
+          const py = -18.5;
+          ctx.fillStyle = level >= 5 ? '#ffd23f' : stroke;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
 
       ctx.restore();
@@ -1571,6 +1607,16 @@
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // 신규/범용 투사체 안전장치 폴백: def.accentColor 작은 원
+          const def = window.JinanTD && window.JinanTD.TOWERS ? window.JinanTD.TOWERS[p.towerType] : null;
+          ctx.fillStyle = (def && def.accentColor) || '#ff9f43';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.isCrit ? 6.4 : 5.2, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }

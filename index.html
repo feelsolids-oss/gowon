@@ -37,32 +37,48 @@
       </header>
 
       <div class="lobby-body">
-        <!-- 좌측: 관광지 & 3단계 난이도 모드 -->
-        <div class="lobby-panel">
-          <div class="lobby-section-head">
-            <h2>🗺️ 출격할 진안 관광지</h2>
-            <span class="lobby-pill-tag">3개 스테이지</span>
+        <!-- 상단: 관광지 & 3단계 난이도 모드 -->
+        <div class="lobby-panel lobby-setup-panel">
+          <div class="lobby-setup-col">
+            <div class="lobby-section-head">
+              <h2>🗺️ 출격할 진안 관광지</h2>
+              <span class="lobby-pill-tag">3개 스테이지</span>
+            </div>
+            <div id="lobby-map-list" class="lobby-map-grid"></div>
           </div>
-          <div id="lobby-map-list" class="lobby-map-grid"></div>
 
-          <div class="lobby-section-head" style="margin-top: 16px;">
-            <h2>⚔️ 난이도 모드 선택</h2>
-            <span class="lobby-pill-tag">Easy · Molten · Fallen</span>
+          <div class="lobby-setup-col">
+            <div class="lobby-section-head">
+              <h2>⚔️ 난이도 모드 선택</h2>
+              <span class="lobby-pill-tag">Easy · Molten · Fallen</span>
+            </div>
+            <div id="lobby-diff-list" class="lobby-diff-grid"></div>
           </div>
-          <div id="lobby-diff-list" class="lobby-diff-grid"></div>
         </div>
 
-        <!-- 우측: 5슬롯 출격 덱 + 상점 해금 -->
-        <div class="lobby-panel">
+        <!-- 하단: 5슬롯 출격 덱 + 30종 타워 상점/편성 -->
+        <div class="lobby-panel lobby-roster-panel">
           <div class="lobby-section-head">
             <h2>🎒 내 출격 덱 (5슬롯)</h2>
-            <span id="lobby-loadout-count" class="limit-tag">장착 3 / 5</span>
+            <span id="lobby-loadout-count" class="limit-tag">장착 5 / 5</span>
           </div>
           <div id="lobby-slots-bar" class="lobby-slots-bar"></div>
+          <div class="deck-tags-wrap">
+            <span class="deck-tags-label">🏷️ 현재 덱 태그 구성</span>
+            <div id="lobby-deck-tags" class="lobby-deck-tags"></div>
+          </div>
 
           <div class="lobby-subtabs">
             <button class="lobby-subtab active" data-ltab="inventory">🎒 보유 타워 (덱 편성)</button>
-            <button class="lobby-subtab" data-ltab="shop">🛒 타워 상점 (영구 해금)</button>
+            <button class="lobby-subtab" data-ltab="shop">🛒 타워 상점 (영구 해금 · 30종)</button>
+          </div>
+          <div id="lobby-family-filters" class="lobby-family-filters">
+            <button class="family-chip active" data-family="all">전체 (30)</button>
+            <button class="family-chip" data-family="A">A 연사·단일</button>
+            <button class="family-chip" data-family="B">B 광역·둔화</button>
+            <button class="family-chip" data-family="C">C 관통·대장갑</button>
+            <button class="family-chip" data-family="D">D 대공·은신</button>
+            <button class="family-chip" data-family="E">E 서포트·특수</button>
           </div>
           <div id="lobby-toast" class="lobby-toast hidden"></div>
           <div id="lobby-loadout-grid" class="lobby-loadout-grid"></div>
@@ -248,7 +264,7 @@
                 <div>
                   <div class="insp-name-row">
                     <strong id="insp-name">진안 고랭지 사과</strong>
-                    <span id="insp-level" class="level-badge">Lv.0 / 5</span>
+                    <span id="insp-level" class="level-badge">Lv.1 / 6</span>
                   </div>
                   <div id="insp-role" class="insp-role">만능 연사</div>
                 </div>
@@ -287,7 +303,7 @@
 
             <div class="insp-actions">
               <button id="btn-upgrade" class="action-btn upgrade-btn">
-                ⬆️ Lv.1 <span>🪙 45</span>
+                ⬆️ Lv.2 <span>🪙 45</span>
               </button>
               <button id="btn-sell" class="action-btn sell-btn">
                 💰 보내기 (+<span id="insp-sell-val">28</span>)
@@ -309,8 +325,8 @@
           <button id="btn-close-book" class="close-mini large-close">✕</button>
         </div>
         <div class="book-tabs">
-          <button class="book-tab active" data-tab="specialties">🎁 진안 특산물 (6)</button>
-          <button class="book-tab" data-tab="landmarks">🗺️ 진안 관광지 (5)</button>
+          <button id="book-tab-specialties" class="book-tab active" data-tab="specialties">🎁 진안 특산물 (18)</button>
+          <button id="book-tab-landmarks" class="book-tab" data-tab="landmarks">🗺️ 진안 관광지 (10)</button>
         </div>
         <div id="book-content" class="book-content"></div>
       </div>
