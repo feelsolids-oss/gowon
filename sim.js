@@ -796,6 +796,15 @@
           </div>
         `;
       }
+      if (extras.storageInfo) {
+        const st = extras.storageInfo;
+        extrasHtml += `
+          <div class="sim-extra-block">
+            <h4>💾 localStorage 상태 (읽기 전용 확인)</h4>
+            <p>v3 존재: <strong>${st.hasV3}</strong> (version=${st.v3Version}) · v2 보존: <strong>${st.hasV2}</strong> · v1 보존: <strong>${st.hasV1}</strong></p>
+          </div>
+        `;
+      }
     }
 
     el.innerHTML = `
@@ -884,11 +893,23 @@
 
             const dpsAudit = calcDpsAudit(1200);
             const smoke30 = runSmoke30({ durationSec: 30 });
+            let v3Parsed = null;
+            try {
+              const raw3 = localStorage.getItem('jinan_td_profile_v3');
+              if (raw3) v3Parsed = JSON.parse(raw3);
+            } catch (e) {}
+            const storageInfo = {
+              hasV3: Boolean(v3Parsed),
+              v3Version: v3Parsed ? v3Parsed.version : null,
+              hasV2: localStorage.getItem('jinan_td_profile_v2') !== null,
+              hasV1: localStorage.getItem('jinan_td_cleared_maps_v1') !== null,
+            };
             extras = {
               determinism: { seed, identical, r1, r2 },
               multiMap,
               dpsAudit,
               smoke30,
+              storageInfo,
             };
             window.JinanTD.lastSimExtras = extras;
           }
