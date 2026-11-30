@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>진안고원 수호대 — 전북 진안군 특산물·관광지 타워 디펜스</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 상단 HUD 바 -->
+    <header class="hud-bar">
+      <div class="hud-left">
+        <div class="brand-badge">
+          <span class="brand-icon">⛰️</span>
+          <span class="brand-title">진안고원 수호대</span>
+        </div>
+        <div class="stat-pill heart-pill" title="진안 명소 생명력">
+          <span class="pill-icon">❤️</span>
+          <span id="hud-lives">20</span>
+        </div>
+        <div class="stat-pill coin-pill" title="진안고원 코인">
+          <span class="pill-icon">🪙</span>
+          <span id="hud-coins">135</span>
+        </div>
+        <div class="stat-pill wave-pill" title="현재 웨이브">
+          <span class="pill-icon">🌊</span>
+          <span>웨이브 <strong id="hud-wave">0</strong><span id="hud-wave-max"> / 15</span></span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-skill-spa" class="action-btn skill-btn" title="진안홍삼스파 기운: 맵 전체 피해 + 기절 (Space)">
+          <span>♨️</span>
+          <span class="skill-label">홍삼스파</span>
+          <span id="skill-spa-cd" class="skill-cd">준비됨</span>
+        </button>
+
+        <button id="btn-skill-pagoda" class="action-btn pagoda-btn" title="마이산 돌탑 수호: 생명력 +2 회복 & 전체 둔화 (B)">
+          <span>🪨</span>
+          <span class="skill-label">돌탑수호</span>
+          <span id="skill-pagoda-cd" class="skill-cd">준비됨</span>
+        </button>
+
+        <button id="btn-wave" class="action-btn primary-btn" title="다음 웨이브 시작 (Enter)">
+          ▶ 웨이브 시작
+        </button>
+
+        <button id="btn-encyclopedia" class="icon-toggle-btn book-btn" title="진안군 특산물·관광지 도감">
+          📖 진안 도감
+        </button>
+        <button id="btn-auto" class="icon-toggle-btn" title="자동 다음 웨이브">
+          🔄 자동
+        </button>
+        <button id="btn-speed" class="icon-toggle-btn" title="게임 속도 전환 (1x / 2x)">
+          ⏩ 1x
+        </button>
+        <button id="btn-pause" class="icon-toggle-btn" title="일시정지 (P)">
+          ⏸️
+        </button>
+        <button id="btn-sound" class="icon-toggle-btn active" title="효과음 켜기/끄기">
+          🔊
+        </button>
+        <button id="btn-menu" class="icon-toggle-btn" title="관광지 선택 / 처음으로">
+          🏠
+        </button>
+      </div>
+    </header>
+
+    <!-- 메인 게임 영역 -->
+    <main class="game-layout">
+      <!-- 캔버스 스테이지 -->
+      <section class="canvas-stage">
+        <canvas id="game-canvas" width="900" height="600"></canvas>
+
+        <!-- 현재 관광지 배지 (클릭 시 맵 변경) -->
+        <button id="map-corner-badge" class="map-corner-badge" title="관광지 맵 변경">
+          ⛰️ 마이산 탑사 벚꽃길 ▾
+        </button>
+
+        <!-- 다음 웨이브 미리보기 -->
+        <div id="wave-preview" class="wave-preview hidden">
+          <span class="preview-title">다음 침입자:</span>
+          <div id="wave-preview-list" class="preview-list"></div>
+        </div>
+
+        <!-- 보스 체력바 -->
+        <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+          <div class="boss-bar-header">
+            <span id="boss-name">🌪️ 거대 태풍 구름대왕</span>
+            <span id="boss-hp-text">0 / 0</span>
+          </div>
+          <div class="boss-bar-track">
+            <div id="boss-bar-fill" class="boss-bar-fill"></div>
+          </div>
+        </div>
+
+        <!-- 토스트 알림 -->
+        <div id="toast" class="toast hidden"></div>
+
+        <!-- 일시정지 오버레이 -->
+        <div id="pause-overlay" class="canvas-overlay hidden">
+          <div class="modal-card compact">
+            <div class="modal-emoji">🍵</div>
+            <h2>홍삼차 한 잔의 여유</h2>
+            <p>진안 수호자들이 잠시 쉬고 있어요.</p>
+            <div class="modal-actions">
+              <button id="btn-resume" class="action-btn primary-btn large">계속하기</button>
+              <button id="btn-restart-pause" class="action-btn secondary-btn large">다시 시작</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 진안 관광지 선택 오버레이 (맵 변경 시에만 표시) -->
+        <div id="start-overlay" class="canvas-overlay hidden">
+          <div class="modal-card start-card">
+            <div class="book-header">
+              <div>
+                <h2 class="map-modal-title">🗺️ 진안 관광지 선택</h2>
+              </div>
+              <button id="btn-close-maps" class="close-mini large-close">✕</button>
+            </div>
+
+            <div id="map-selector" class="map-selector"></div>
+
+            <div class="start-actions">
+              <button id="btn-start-game" class="action-btn primary-btn xl">
+                ⛰️ 이 관광지로 시작
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 승리 / 패배 모달 -->
+        <div id="result-overlay" class="canvas-overlay hidden">
+          <div class="modal-card">
+            <div id="result-emoji" class="modal-emoji">🎉</div>
+            <h2 id="result-title">진안의 명소를 지켜냈어요!</h2>
+            <p id="result-desc">마이산 천지탑이 무사합니다!</p>
+            <div class="result-stats">
+              <div class="r-stat">
+                <span>도달 웨이브</span>
+                <strong id="res-wave">15</strong>
+              </div>
+              <div class="r-stat">
+                <span>막아낸 침입자</span>
+                <strong id="res-kills">0</strong>
+              </div>
+              <div class="r-stat">
+                <span>남은 생명력</span>
+                <strong id="res-lives">20</strong>
+              </div>
+            </div>
+            <div class="modal-actions">
+              <button id="btn-endless" class="action-btn skill-btn large hidden">♾️ 무한 모드 도전!</button>
+              <button id="btn-retry" class="action-btn primary-btn large">다시 도전하기</button>
+              <button id="btn-to-maps" class="action-btn secondary-btn large">다른 관광지 가기</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 진안군 자원 도감 모달 -->
+        <div id="book-overlay" class="canvas-overlay hidden">
+          <div class="modal-card book-card">
+            <div class="book-header">
+              <div>
+                <h2>📖 전북 진안군 자원 도감</h2>
+                <p class="book-sub">청정 진안고원의 명품 특산물과 대표 관광지를 만나보세요!</p>
+              </div>
+              <button id="btn-close-book" class="close-mini large-close">✕</button>
+            </div>
+            <div class="book-tabs">
+              <button class="book-tab active" data-tab="specialties">🎁 진안 특산물 (6)</button>
+              <button class="book-tab" data-tab="landmarks">🗺️ 진안 관광지 (5)</button>
+            </div>
+            <div id="book-content" class="book-content"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 우측 사이드 패널 -->
+      <aside class="side-panel">
+        <div class="panel-box shop-box">
+          <div class="panel-header">
+            <h3>🎁 진안 특산물 수호자</h3>
+          </div>
+          <div id="tower-shop" class="tower-shop"></div>
+        </div>
+
+        <div id="inspector-box" class="panel-box inspector-box hidden">
+          <div id="inspector-detail" class="inspector-detail">
+            <div class="insp-head">
+              <div class="insp-title-wrap">
+                <span id="insp-emoji" class="insp-emoji">🍎</span>
+                <div>
+                  <div class="insp-name-row">
+                    <strong id="insp-name">진안 고랭지 사과</strong>
+                    <span id="insp-level" class="level-badge">Lv.1</span>
+                  </div>
+                  <div id="insp-role" class="insp-role">빠른 연사 원거리</div>
+                </div>
+              </div>
+              <button id="btn-close-insp" class="close-mini" title="닫기">✕</button>
+            </div>
+
+            <div class="insp-stats">
+              <div class="stat-item">
+                <span>공격력</span>
+                <strong id="insp-dmg">13</strong>
+              </div>
+              <div class="stat-item">
+                <span>사거리</span>
+                <strong id="insp-range">140</strong>
+              </div>
+              <div class="stat-item">
+                <span>공격속도</span>
+                <strong id="insp-rate">1.55/s</strong>
+              </div>
+              <div class="stat-item">
+                <span>처치 수</span>
+                <strong id="insp-kills">0</strong>
+              </div>
+            </div>
+
+            <div id="insp-special" class="insp-special"></div>
+
+            <div class="target-mode-row">
+              <span>조준 방식</span>
+              <button id="btn-target-mode" class="mini-pill-btn">선두 우선</button>
+            </div>
+
+            <div class="insp-actions">
+              <button id="btn-upgrade" class="action-btn upgrade-btn">
+                ⬆️ 업그레이드 <span>🪙 45</span>
+              </button>
+              <button id="btn-sell" class="action-btn sell-btn">
+                💰 보내기 (+<span id="insp-sell-val">28</span>)
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script defer src="sound.js"></script>
+  <script defer src="data.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="game.js"></script>
+</body>
+</html>
