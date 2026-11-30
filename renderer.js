@@ -173,7 +173,7 @@
       ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
       ctx.font = '800 12px "Noto Sans KR", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('용담호', x + w / 2, y + h / 2 + 5);
+      ctx.fillText(state.mapDef.pondLabel || '용담호', x + w / 2, y + h / 2 + 5);
     }
 
     // 운일암반일암 주자천 계곡
@@ -260,41 +260,95 @@
     }
 
     drawPath(ctx, state) {
-      const pts = state.pathPoints;
-      if (pts.length < 2) return;
+      const allPaths = state.paths && state.paths.length > 0 ? state.paths : [state.pathPoints];
+      const validPaths = allPaths.filter((pts) => pts && pts.length >= 2);
+      if (validPaths.length === 0) return;
       const theme = state.mapDef.theme;
+
+      const traceAll = () => {
+        ctx.beginPath();
+        for (const pts of validPaths) {
+          pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        }
+      };
 
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
+      // 외곽→테두리→내부를 모든 경로에 일괄 적용해 교차로가 자연스럽게 합쳐지게 렌더링
       ctx.strokeStyle = theme.pathOuter;
       ctx.lineWidth = 52;
-      ctx.beginPath();
-      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      traceAll();
       ctx.stroke();
 
       ctx.strokeStyle = theme.pathBorder;
       ctx.lineWidth = 44;
+      traceAll();
       ctx.stroke();
 
       ctx.strokeStyle = theme.pathInner;
       ctx.lineWidth = 36;
+      traceAll();
       ctx.stroke();
+
+      // 중앙 교차로 광장 연출 (TDS Crossroads 오마주)
+      if (state.mapDef.isCrossroads && state.mapDef.crossroadsCenter) {
+        const { TILE } = window.JinanTD.CONST;
+        const [cc, cr] = state.mapDef.crossroadsCenter;
+        const cx = cc * TILE + TILE / 2;
+        const cy = cr * TILE + TILE / 2;
+
+        // 넓은 석재 교차로 원형 광장
+        ctx.fillStyle = '#d3cdc2';
+        ctx.strokeStyle = '#9e978b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 40, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 4방향 횡단보도 줄무늬
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        for (let i = -1; i <= 1; i++) {
+          ctx.fillRect(cx - 38, cy + i * 9 - 2.5, 11, 5); // 서
+          ctx.fillRect(cx + 27, cy + i * 9 - 2.5, 11, 5); // 동
+          ctx.fillRect(cx + i * 9 - 2.5, cy - 38, 5, 11); // 북
+          ctx.fillRect(cx + i * 9 - 2.5, cy + 27, 5, 11); // 남
+        }
+
+        // 중앙 교차로 엠블럼 링
+        ctx.fillStyle = '#efe8da';
+        ctx.strokeStyle = '#c49a45';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#7c5d1c';
+        ctx.font = '800 9.5px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('교차로', cx, cy + 3.5);
+      }
 
       ctx.strokeStyle = 'rgba(210, 174, 120, 0.45)';
       ctx.lineWidth = 4;
       ctx.setLineDash([4, 24]);
+      traceAll();
       ctx.stroke();
       ctx.setLineDash([]);
 
       if (state.wave === 0 || !state.waveActive) {
         const dashOffset = -(state.time * 28) % 48;
-        ctx.strokeStyle = 'rgba(230, 132, 46, 0.34)';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([8, 40]);
-        ctx.lineDashOffset = dashOffset;
-        ctx.stroke();
+        validPaths.forEach((pts, pIdx) => {
+          ctx.strokeStyle = pIdx === 1 ? 'rgba(62, 134, 224, 0.44)' : 'rgba(230, 132, 46, 0.38)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 40]);
+          ctx.lineDashOffset = dashOffset;
+          ctx.beginPath();
+          pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.stroke();
+        });
         ctx.setLineDash([]);
       }
       ctx.restore();
@@ -550,35 +604,50 @@
     }
 
     drawStartAndGoal(ctx, state) {
-      const pts = state.pathPoints;
-      if (pts.length < 2) return;
+      const allPaths = state.paths && state.paths.length > 0 ? state.paths : [state.pathPoints];
+      const validPaths = allPaths.filter((pts) => pts && pts.length >= 2);
+      if (validPaths.length === 0) return;
 
-      // 입구 표지판
-      const start = pts[0];
-      const sx = Math.max(18, start.x + 28);
-      const sy = start.y;
-      ctx.save();
-      ctx.fillStyle = '#a87248';
-      ctx.fillRect(sx - 3, sy - 26, 6, 18);
-      ctx.fillStyle = '#f8e5be';
-      ctx.strokeStyle = '#9c683e';
-      ctx.lineWidth = 2;
-      roundRectPath(ctx, sx - 16, sy - 38, 32, 18, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#d96b38';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('IN ▶', sx, sy - 25);
-      ctx.restore();
-
-      // 맵별 대표 목표 건물
-      const end = pts[pts.length - 1];
+      const isMulti = validPaths.length > 1;
+      const labels = ['A', 'B'];
       const shake = state.houseShake > 0 ? Math.sin(state.time * 55) * 4 * state.houseShake : 0;
-      const hx = end.x - 10 + shake;
-      const hy = end.y;
       const goalType = state.mapDef.goalType;
 
+      // 1. 각 경로 입구 표지판
+      validPaths.forEach((pts, idx) => {
+        const start = pts[0];
+        const next = pts[1];
+        const fromTop = start.y < 10 && next.y > start.y;
+        const sx = fromTop ? start.x : Math.max(20, start.x + 28);
+        const sy = fromTop ? 28 : start.y;
+        const signText = isMulti ? `${labels[idx] || idx + 1}${fromTop ? ' ▼' : ' ▶'}` : 'IN ▶';
+
+        ctx.save();
+        ctx.fillStyle = '#a87248';
+        ctx.fillRect(sx - 3, sy - 20, 6, 14);
+        ctx.fillStyle = isMulti && idx === 1 ? '#e2f0ff' : '#f8e5be';
+        ctx.strokeStyle = isMulti && idx === 1 ? '#366cb0' : '#9c683e';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, sx - 18, sy - 34, 36, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isMulti && idx === 1 ? '#23599c' : '#d96b38';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(signText, sx, sy - 21);
+        ctx.restore();
+      });
+
+      // 2. 각 경로 출구(기지) 건물
+      validPaths.forEach((pts, idx) => {
+        const end = pts[pts.length - 1];
+        const hx = end.x - 10 + shake;
+        const hy = end.y;
+        this.drawGoalHouse(ctx, hx, hy, goalType, state.time, isMulti ? `기지 ${labels[idx] || idx + 1}` : null);
+      });
+    }
+
+    drawGoalHouse(ctx, hx, hy, goalType, time, customLabel = null) {
       ctx.save();
       ctx.fillStyle = 'rgba(65, 92, 42, 0.26)';
       ctx.beginPath();
@@ -602,7 +671,6 @@
           ctx.fill();
           ctx.stroke();
         });
-        // 황금 상륜(꼭대기 보주)
         ctx.fillStyle = '#ffd54f';
         ctx.strokeStyle = '#b57b00';
         ctx.lineWidth = 1.8;
@@ -611,7 +679,6 @@
         ctx.fill();
         ctx.stroke();
       } else if (goalType === 'spaHouse') {
-        // 진안홍삼스파 (황금 노천탕 & 김)
         ctx.fillStyle = '#f5e2c4';
         ctx.strokeStyle = '#a87c4f';
         ctx.lineWidth = 2.2;
@@ -619,7 +686,6 @@
         ctx.fill();
         ctx.stroke();
 
-        // 따뜻한 홍삼 웜풀
         ctx.fillStyle = '#ff9852';
         ctx.beginPath();
         ctx.ellipse(hx, hy + 4, 17, 10, 0, 0, Math.PI * 2);
@@ -629,7 +695,6 @@
         ctx.ellipse(hx, hy + 3, 12, 6, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // 지붕
         ctx.fillStyle = '#d9534f';
         ctx.strokeStyle = '#992c29';
         ctx.lineWidth = 2;
@@ -641,9 +706,8 @@
         ctx.fill();
         ctx.stroke();
 
-        // 모락모락 스파 김
         for (let i = -1; i <= 1; i++) {
-          const rise = (state.time * 16 + i * 9) % 20;
+          const rise = (time * 16 + i * 9) % 20;
           ctx.strokeStyle = `rgba(255,255,255,${0.8 - rise / 25})`;
           ctx.lineWidth = 2.2;
           ctx.beginPath();
@@ -651,7 +715,6 @@
           ctx.stroke();
         }
       } else {
-        // 진안고원 특산물 장터
         ctx.fillStyle = '#fff5dc';
         ctx.strokeStyle = '#b98652';
         ctx.lineWidth = 2.2;
@@ -659,7 +722,6 @@
         ctx.fill();
         ctx.stroke();
 
-        // 줄무늬 장터 천막
         for (let i = 0; i < 5; i++) {
           ctx.fillStyle = i % 2 === 0 ? '#ff6b6b' : '#fff5e6';
           ctx.fillRect(hx - 25 + i * 10, hy - 20, 10, 14);
@@ -669,14 +731,13 @@
         roundRectPath(ctx, hx - 25, hy - 20, 50, 14, 5);
         ctx.stroke();
 
-        // 장터 간판
         ctx.fillStyle = '#ffe599';
-        roundRectPath(ctx, hx - 16, hy - 2, 32, 16, 4);
+        roundRectPath(ctx, hx - 18, hy - 2, 36, 16, 4);
         ctx.fill();
         ctx.fillStyle = '#8b4513';
-        ctx.font = '800 10px "Noto Sans KR", sans-serif';
+        ctx.font = '800 9.5px "Noto Sans KR", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('장터', hx, hy + 10);
+        ctx.fillText(customLabel || '장터', hx, hy + 10);
       }
 
       ctx.restore();
@@ -1672,17 +1733,34 @@
     }
 
     drawCherryPetals(ctx, state) {
-      if (!state.mapDef.theme.petals) return;
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 186, 208, 0.78)';
-      for (const p of this.petals) {
-        const x = (p.x + state.time * p.speed + Math.sin(state.time * 2 + p.sway) * 16) % 920 - 10;
-        const y = (p.y + state.time * p.speed * 0.7) % 620 - 10;
-        ctx.beginPath();
-        ctx.ellipse(x, y, p.size, p.size * 0.55, state.time + p.sway, 0, Math.PI * 2);
-        ctx.fill();
+      const theme = state.mapDef.theme;
+      if (theme.petals || theme.autumnLeaves) {
+        ctx.save();
+        for (let i = 0; i < this.petals.length; i++) {
+          const p = this.petals[i];
+          const x = ((p.x + state.time * p.speed + Math.sin(state.time * 2 + p.sway) * 16) % 920) - 10;
+          const y = ((p.y + state.time * p.speed * 0.7) % 620) - 10;
+          ctx.fillStyle = theme.autumnLeaves
+            ? (i % 2 === 0 ? 'rgba(232, 98, 46, 0.80)' : 'rgba(245, 174, 52, 0.82)')
+            : 'rgba(255, 186, 208, 0.78)';
+          ctx.beginPath();
+          ctx.ellipse(x, y, p.size * (theme.autumnLeaves ? 1.25 : 1), p.size * 0.55, state.time + p.sway, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
-      ctx.restore();
+      if (theme.mist) {
+        ctx.save();
+        for (let i = 0; i < 4; i++) {
+          const mx = ((i * 250 + state.time * 14) % 1040) - 70;
+          const my = 70 + i * 135;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.beginPath();
+          ctx.ellipse(mx, my, 95, 24, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
 
     drawSkillOverlays(ctx, state) {

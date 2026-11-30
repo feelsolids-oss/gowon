@@ -56,21 +56,23 @@
     'no_pierce',
   ];
 
-  // 경로 커버리지 점수 기준으로 배치 후보 타일 정렬
+  // 경로 커버리지 점수 기준으로 배치 후보 타일 정렬 (단일/이중 경로 모두 지원)
   function buildScoredTiles(game, allowCliff) {
     const pathSamples = [];
-    const pts = game.pathPoints;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const steps = Math.max(2, Math.ceil(segLen / 20));
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        pathSamples.push({
-          x: p1.x + (p2.x - p1.x) * t,
-          y: p1.y + (p2.y - p1.y) * t,
-        });
+    const allPaths = game.paths && game.paths.length > 0 ? game.paths : [game.pathPoints];
+    for (const pts of allPaths) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const steps = Math.max(2, Math.ceil(segLen / 20));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          pathSamples.push({
+            x: p1.x + (p2.x - p1.x) * t,
+            y: p1.y + (p2.y - p1.y) * t,
+          });
+        }
       }
     }
 
@@ -1333,6 +1335,80 @@
         game.updatePlayer(0.05);
         const inspClosed = document.getElementById('inspector-box').classList.contains('hidden');
         assert('AV4 멀어지면 근접 상세 자동 해제', game.proximityTower === null && inspClosed, `prox=${game.proximityTower}, inspClosed=${inspClosed}`);
+      }
+
+      if (stage === 'maps10') {
+        const order = window.JinanTD.MAP_ORDER;
+        assert('M1 10개 맵 등록 & MAP_ORDER 일치', order.length === 10 && order.every((id) => Boolean(MAPS[id])), `count=${order.length} (${order.join(',')})`);
+
+        // 로비 10개 맵 카드 & 수호 진행도 0/10 표시 확인
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.enterLobby();
+        const lobbyMapCards = document.querySelectorAll('#lobby-map-list .map-card').length;
+        const clearedText = document.getElementById('lobby-cleared').textContent;
+        assert('M2 로비 10개 맵 카드 & 수호 /10 표시', lobbyMapCards === 10 && clearedText.includes('/ 10'), `cards=${lobbyMapCards}, cleared=${clearedText}`);
+
+        // 10개 모든 맵 로드·렌더·유효 배치 타일 검증
+        let allMapsOk = true;
+        const mapErrors = [];
+        for (const id of order) {
+          try {
+            game.selectedMapId = id;
+            game.selectedDifficultyId = 'easy';
+            game.deployToBattle();
+            game.renderer.render(game);
+            const tiles = buildScoredTiles(game, true);
+            if (tiles.length < 10) {
+              allMapsOk = false;
+              mapErrors.push(`${id}:tiles=${tiles.length}`);
+            }
+          } catch (e) {
+            allMapsOk = false;
+            mapErrors.push(`${id}:${e.message}`);
+          }
+        }
+        assert('M3 10개 맵 전원 로드/렌더/배치타일 확보', allMapsOk, mapErrors.length ? mapErrors.join('; ') : '10/10 OK');
+
+        // 10번째 맵 'crossroads' 이중경로·중앙교차로·경로차단·동시스폰·동시타격 검증
+        game.selectedMapId = 'crossroads';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers.add('apple');
+        game.loadout = ['apple'];
+        game.deployToBattle();
+        game.coins = 1000;
+
+        const hasTwoPaths = game.paths.length === 2;
+        const blockCenter = !game.canPlaceAt(7, 5, 'apple'); // 중앙 사거리 교차점 차단
+        const blockPathA = !game.canPlaceAt(5, 5, 'apple'); // Path A 위 차단
+        const blockPathB = !game.canPlaceAt(7, 4, 'apple'); // Path B 위 차단
+        const canPlaceCorner = game.canPlaceAt(6, 4, 'apple'); // 중앙 사거리 인접 명당 허용
+        const placedCorner = game.debugPlaceAt(6, 4, 'apple');
+
+        // 사거리 내 두 경로 동시 커버 확인
+        const t = placedCorner.tower;
+        const range = t ? t.getRange() : 0;
+        const hitsPathA = game.paths[0].some((pt) => Math.hypot(pt.x - t.x, pt.y - t.y) <= range);
+        const hitsPathB = game.paths[1].some((pt) => Math.hypot(pt.x - t.x, pt.y - t.y) <= range);
+        assert(
+          'M4 교차로(crossroads) 이중경로 차단 & 중앙 집중 타격',
+          hasTwoPaths && blockCenter && blockPathA && blockPathB && canPlaceCorner && placedCorner.ok && hitsPathA && hitsPathB,
+          `paths=${game.paths.length}, blocked(7,5/5,5/7,4)=${blockCenter}/${blockPathA}/${blockPathB}, corner(6,4)=${placedCorner.ok}, coversA=${hitsPathA}, coversB=${hitsPathB}`
+        );
+
+        // 웨이브 1 스폰 -> Path A(0)와 Path B(1) 양쪽 모두 적 출현 확인
+        game.startNextWave(false);
+        for (let i = 0; i < 60 * 5; i++) game.update(1 / 60);
+        const laneSet = new Set(game.enemies.map((e) => e.pathIndex));
+        assert('M5 교차로 Path A/B 양쪽 동시/교대 스폰', laneSet.has(0) && laneSet.has(1), `lanes=${[...laneSet].join(',')}, enemies=${game.enemies.length}`);
+
+        // 교차로 시뮬 클리어 테스트 (five_family, Easy)
+        const crossSim = run('five_family', { map: 'crossroads', diff: 'easy', seed: 12345 });
+        assert(
+          'M6 교차로 five_family Easy 시뮬 안정성',
+          !crossSim.nanDetected && !crossSim.timedOut && crossSim.cleared,
+          `cleared=${crossSim.cleared}, W${crossSim.wave}/${crossSim.maxWaves}, lives=${crossSim.lives}/${crossSim.maxLives}, ${crossSim.wallMs}ms`
+        );
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));

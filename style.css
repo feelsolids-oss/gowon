@@ -109,10 +109,9 @@ html, body {
 }
 
 .lobby-setup-panel {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .lobby-setup-col {
@@ -156,8 +155,11 @@ html, body {
 
 .lobby-map-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 2px 4px 4px 2px;
 }
 
 .lobby-diff-grid {
@@ -1197,6 +1199,7 @@ html, body {
 .map-badge.easy { background: #dcf5d1; color: #327428; }
 .map-badge.normal { background: #e1f1fd; color: #266b9b; }
 .map-badge.hard { background: #ffe8db; color: #b54d1b; }
+.map-badge.special { background: #f1e3ff; color: #6e2fb8; border: 1px solid #d5b4fa; }
 
 .map-cleared-tag {
   display: inline-block;
@@ -1847,6 +1850,9 @@ html, body {
 }
 
 @media (max-width: 1199px) {
+  .lobby-map-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .lobby-loadout-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1854,9 +1860,6 @@ html, body {
 
 @media (max-width: 1079px) {
   .game-layout {
-    grid-template-columns: 1fr;
-  }
-  .lobby-setup-panel {
     grid-template-columns: 1fr;
   }
   .battle-layout {
@@ -1871,8 +1874,11 @@ html, body {
   .lobby-slots-bar {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-  .map-selector, .lobby-map-grid, .lobby-diff-grid {
+  .map-selector, .lobby-diff-grid {
     grid-template-columns: 1fr;
+  }
+  .lobby-map-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .lobby-loadout-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

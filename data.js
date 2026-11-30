@@ -173,6 +173,401 @@
         { type: 'flower', col: 10, row: 3, color: '#ff8da1' },
       ],
     },
+    gubong: {
+      id: 'gubong',
+      name: '구봉산 능선길',
+      subtitle: '아홉 암봉 능선과 구름 위의 고지대 요새',
+      badge: '보통 · 고지대',
+      badgeClass: 'normal',
+      icon: '🏔️',
+      goalName: '구봉산 구름다리',
+      goalType: 'pagodaHouse',
+      theme: {
+        grassA: '#b4d9b0',
+        grassB: '#a8cfa4',
+        pathOuter: '#84a889',
+        pathBorder: '#c4b8a4',
+        pathInner: '#e6ded0',
+        petals: false,
+        mist: true,
+      },
+      startCoins: 185,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 8],
+        [2, 8],
+        [2, 2],
+        [5, 2],
+        [5, 6],
+        [9, 6],
+        [9, 1],
+        [12, 1],
+        [12, 7],
+        [14, 7],
+      ],
+      cliffTiles: [
+        [3, 4], [4, 4],
+        [7, 3], [7, 4],
+        [10, 4], [11, 4],
+      ],
+      pondTiles: [],
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['rock', 'pine'],
+      decor: [
+        { type: 'rock', col: 0, row: 1 },
+        { type: 'rock', col: 6, row: 0 },
+        { type: 'rock', col: 14, row: 2 },
+        { type: 'rock', col: 7, row: 9 },
+        { type: 'pine', col: 1, row: 0 },
+        { type: 'pine', col: 4, row: 0 },
+        { type: 'pine', col: 13, row: 0 },
+        { type: 'pine', col: 0, row: 5 },
+        { type: 'pine', col: 10, row: 9 },
+        { type: 'flower', col: 3, row: 7, color: '#a8d8ff' },
+        { type: 'flower', col: 8, row: 8, color: '#fff3a8' },
+      ],
+    },
+    cheonhwangsa: {
+      id: 'cheonhwangsa',
+      name: '천황사 숲길',
+      subtitle: '천년 전나무 숲이 감싸는 고요한 산사 오솔길',
+      badge: '쉬움 · 숲길',
+      badgeClass: 'easy',
+      icon: '🌲',
+      goalName: '천황사 대웅전',
+      goalType: 'pagodaHouse',
+      theme: {
+        grassA: '#9ed18d',
+        grassB: '#93c782',
+        pathOuter: '#73a667',
+        pathBorder: '#cbb594',
+        pathInner: '#eadbc2',
+        petals: false,
+      },
+      startCoins: 175,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 4],
+        [3, 4],
+        [3, 1],
+        [11, 1],
+        [11, 4],
+        [6, 4],
+        [6, 8],
+        [14, 8],
+      ],
+      cliffTiles: [
+        [4, 2], [9, 2],
+        [4, 6], [9, 6],
+      ],
+      pondTiles: [],
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['pine', 'pagoda'],
+      decor: [
+        { type: 'pine', col: 0, row: 0 },
+        { type: 'pine', col: 1, row: 1 },
+        { type: 'pine', col: 13, row: 0 },
+        { type: 'pine', col: 14, row: 2 },
+        { type: 'pine', col: 0, row: 7 },
+        { type: 'pine', col: 2, row: 9 },
+        { type: 'pine', col: 13, row: 5 },
+        { type: 'pagoda', col: 7, row: 2 },
+        { type: 'bush', col: 1, row: 6 },
+        { type: 'bush', col: 10, row: 6 },
+        { type: 'flower', col: 5, row: 3, color: '#fff0a6' },
+        { type: 'flower', col: 8, row: 5, color: '#c4f0c5' },
+      ],
+    },
+    jucheon: {
+      id: 'jucheon',
+      name: '주천생태공원',
+      subtitle: '연꽃 연못과 습지 데크가 어우러진 청정 생태원',
+      badge: '쉬움 · 수변',
+      badgeClass: 'easy',
+      icon: '🪷',
+      goalName: '생태관찰 쉼터',
+      goalType: 'marketHouse',
+      theme: {
+        grassA: '#bce8a7',
+        grassB: '#b0df9b',
+        pathOuter: '#8ec483',
+        pathBorder: '#d2b48c',
+        pathInner: '#f2e0c2',
+        petals: false,
+      },
+      startCoins: 175,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 1],
+        [4, 1],
+        [4, 8],
+        [8, 8],
+        [8, 2],
+        [12, 2],
+        [12, 6],
+        [14, 6],
+      ],
+      cliffTiles: [
+        [6, 4], [6, 5],
+        [10, 4], [10, 5],
+      ],
+      pondTiles: [
+        [1, 4], [2, 4],
+        [1, 5], [2, 5],
+      ],
+      pondLabel: '생태연못',
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['meta'],
+      decor: [
+        { type: 'meta', col: 0, row: 8 },
+        { type: 'meta', col: 6, row: 0 },
+        { type: 'meta', col: 10, row: 0 },
+        { type: 'meta', col: 14, row: 1 },
+        { type: 'meta', col: 13, row: 9 },
+        { type: 'bush', col: 0, row: 3 },
+        { type: 'bush', col: 6, row: 9 },
+        { type: 'bush', col: 10, row: 8 },
+        { type: 'flower', col: 3, row: 3, color: '#ff9fc2' },
+        { type: 'flower', col: 5, row: 2, color: '#ffd166' },
+        { type: 'flower', col: 10, row: 7, color: '#ff9fc2' },
+      ],
+    },
+    scissors: {
+      id: 'scissors',
+      name: '가위박물관 일대',
+      subtitle: '가위 날처럼 날카롭게 꺾이는 용담 공예 광장',
+      badge: '보통 · 전략',
+      badgeClass: 'normal',
+      icon: '✂️',
+      goalName: '진안 가위박물관',
+      goalType: 'marketHouse',
+      theme: {
+        grassA: '#d4dfb3',
+        grassB: '#c9d6a6',
+        pathOuter: '#a9b388',
+        pathBorder: '#c9a97e',
+        pathInner: '#f0dec2',
+        petals: false,
+      },
+      startCoins: 185,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 2],
+        [6, 2],
+        [6, 4],
+        [2, 4],
+        [2, 8],
+        [9, 8],
+        [9, 5],
+        [13, 5],
+        [13, 2],
+        [14, 2],
+      ],
+      cliffTiles: [
+        [4, 6], [7, 6],
+        [11, 3], [11, 7],
+      ],
+      pondTiles: [],
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['rock', 'cherry'],
+      decor: [
+        { type: 'rock', col: 8, row: 1 },
+        { type: 'rock', col: 0, row: 6 },
+        { type: 'rock', col: 14, row: 8 },
+        { type: 'cherry', col: 3, row: 0 },
+        { type: 'cherry', col: 10, row: 0 },
+        { type: 'cherry', col: 6, row: 9 },
+        { type: 'bush', col: 0, row: 0 },
+        { type: 'bush', col: 11, row: 9 },
+        { type: 'flower', col: 4, row: 3, color: '#ff9b71' },
+        { type: 'flower', col: 11, row: 6, color: '#ffd166' },
+      ],
+    },
+    demisaem: {
+      id: 'demisaem',
+      name: '데미샘 고원길',
+      subtitle: '섬진강 발원지 청정 계곡을 따라 이어지는 고원길',
+      badge: '도전 · 원천',
+      badgeClass: 'hard',
+      icon: '💧',
+      goalName: '섬진강 발원지 데미샘',
+      goalType: 'spaHouse',
+      theme: {
+        grassA: '#a7dbb5',
+        grassB: '#9cd2aa',
+        pathOuter: '#7cb593',
+        pathBorder: '#bfae96',
+        pathInner: '#e6dbc8',
+        petals: false,
+        mist: true,
+      },
+      startCoins: 195,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 7],
+        [3, 7],
+        [3, 2],
+        [8, 2],
+        [8, 7],
+        [11, 7],
+        [11, 3],
+        [14, 3],
+      ],
+      cliffTiles: [
+        [1, 4], [6, 4],
+        [9, 5], [13, 5],
+      ],
+      pondTiles: [],
+      streamCol: 5,
+      bridgeRows: [2],
+      blockedDecorTypes: ['pine', 'rock'],
+      decor: [
+        { type: 'pine', col: 0, row: 0 },
+        { type: 'pine', col: 2, row: 0 },
+        { type: 'pine', col: 10, row: 0 },
+        { type: 'pine', col: 14, row: 0 },
+        { type: 'pine', col: 0, row: 9 },
+        { type: 'pine', col: 13, row: 9 },
+        { type: 'rock', col: 6, row: 0 },
+        { type: 'rock', col: 7, row: 9 },
+        { type: 'rock', col: 14, row: 7 },
+        { type: 'flower', col: 2, row: 5, color: '#8ce0ff' },
+        { type: 'flower', col: 9, row: 4, color: '#fff3a8' },
+      ],
+    },
+    moraejae: {
+      id: 'moraejae',
+      name: '모래재 고갯길',
+      subtitle: '붉은 단풍이 흩날리는 굽이굽이 고갯마루',
+      badge: '도전 · 단풍',
+      badgeClass: 'hard',
+      icon: '🍂',
+      goalName: '모래재 정상 휴게소',
+      goalType: 'marketHouse',
+      theme: {
+        grassA: '#d4cfa0',
+        grassB: '#c8c393',
+        pathOuter: '#ad9c72',
+        pathBorder: '#c48f65',
+        pathInner: '#edd0b0',
+        petals: false,
+        autumnLeaves: true,
+      },
+      startCoins: 200,
+      startLives: 20,
+      waypoints: [
+        [-0.5, 1],
+        [2, 1],
+        [2, 5],
+        [7, 5],
+        [7, 1],
+        [12, 1],
+        [12, 8],
+        [14, 8],
+      ],
+      cliffTiles: [
+        [4, 3], [9, 3],
+        [5, 7], [10, 6],
+      ],
+      pondTiles: [],
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['meta', 'rock'],
+      decor: [
+        { type: 'meta', col: 4, row: 0 },
+        { type: 'meta', col: 9, row: 0 },
+        { type: 'meta', col: 14, row: 0 },
+        { type: 'meta', col: 0, row: 4 },
+        { type: 'meta', col: 14, row: 4 },
+        { type: 'meta', col: 1, row: 9 },
+        { type: 'meta', col: 8, row: 9 },
+        { type: 'rock', col: 0, row: 7 },
+        { type: 'rock', col: 10, row: 9 },
+        { type: 'flower', col: 3, row: 7, color: '#ff8a4c' },
+        { type: 'flower', col: 9, row: 4, color: '#ffd166' },
+      ],
+    },
+    crossroads: {
+      id: 'crossroads',
+      name: '진안읍 중앙 교차로',
+      subtitle: 'TDS Crossroads 오마주 · 2개 경로가 정중앙 사거리에서 교차!',
+      badge: '특수 · 이중경로',
+      badgeClass: 'special',
+      icon: '🚦',
+      goalName: '진안읍 수호본부',
+      goalType: 'marketHouse',
+      isCrossroads: true,
+      crossroadsCenter: [7, 5],
+      theme: {
+        grassA: '#bddc9a',
+        grassB: '#b2d38e',
+        pathOuter: '#8fa37c',
+        pathBorder: '#b8b2a6',
+        pathInner: '#e3ded4',
+        petals: false,
+      },
+      startCoins: 210,
+      startLives: 20,
+      // Path A(서→중앙→동북) & Path B(북→중앙→동남) — (7, 5) 중앙 사거리에서 직교 교차!
+      paths: [
+        [
+          [-0.5, 2],
+          [2, 2],
+          [2, 8],
+          [4, 8],
+          [4, 5],
+          [11, 5],
+          [11, 2],
+          [14, 2],
+        ],
+        [
+          [5, -0.5],
+          [5, 1],
+          [9, 1],
+          [9, 3],
+          [7, 3],
+          [7, 8],
+          [12, 8],
+          [12, 7],
+          [14, 7],
+        ],
+      ],
+      waypoints: [
+        [-0.5, 2],
+        [2, 2],
+        [2, 8],
+        [4, 8],
+        [4, 5],
+        [11, 5],
+        [11, 2],
+        [14, 2],
+      ],
+      // 중앙 사거리 4면 화력 집중 명당 + 고지대 4칸
+      cliffTiles: [
+        [5, 3], [8, 4],
+        [6, 6], [9, 6],
+      ],
+      pondTiles: [],
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['cherry', 'pine', 'rock'],
+      decor: [
+        { type: 'cherry', col: 0, row: 0 },
+        { type: 'cherry', col: 13, row: 0 },
+        { type: 'pine', col: 0, row: 9 },
+        { type: 'pine', col: 14, row: 9 },
+        { type: 'rock', col: 0, row: 5 },
+        { type: 'rock', col: 14, row: 4 },
+        { type: 'bush', col: 3, row: 0 },
+        { type: 'bush', col: 11, row: 0 },
+        { type: 'flower', col: 6, row: 4, color: '#ffd166' },
+        { type: 'flower', col: 8, row: 6, color: '#ff9eb8' },
+      ],
+    },
   };
 
   // 타워 계열(A~E) 및 태그 메타데이터
@@ -1796,8 +2191,8 @@
     { id: 'col_10', cat: '수집', emoji: '🎒', name: '수호대 수집가', desc: '타워 10종 영구 해금', reward: 100 },
     { id: 'col_20', cat: '수집', emoji: '🧭', name: '고원의 지휘관', desc: '타워 20종 영구 해금', reward: 250 },
     { id: 'col_30', cat: '수집', emoji: '👑', name: '진안 수호대 완전체', desc: '타워 30종 전원 해금', reward: 600 },
-    { id: 'book_landmarks', cat: '수집', emoji: '🗺️', name: '진안 관광지 정복', desc: '3개 진안 관광지 모두 클리어', reward: 250 },
-    { id: 'book_complete', cat: '수집', emoji: '📖', name: '진안 자원 도감 마스터', desc: '도감 완성 (30종 해금 + 3개 관광지 클리어)', reward: 500 },
+    { id: 'book_landmarks', cat: '수집', emoji: '🗺️', name: '진안 관광지 정복', desc: '10개 진안 관광지 모두 클리어', reward: 250 },
+    { id: 'book_complete', cat: '수집', emoji: '📖', name: '진안 자원 도감 마스터', desc: '도감 완성 (30종 해금 + 10개 관광지 클리어)', reward: 500 },
     { id: 'stars_6', cat: '수집', emoji: '⭐', name: '별빛 수호자', desc: '누적 별점 6개 달성', reward: 150 },
     { id: 'stars_15', cat: '수집', emoji: '🌟', name: '고원의 별자리', desc: '누적 별점 15개 달성', reward: 400 },
 
@@ -1816,7 +2211,7 @@
     { id: 'comp_no_support_molten', cat: '조합', emoji: '💪', name: '순수 화력의 증명', desc: '서포트 타워 0기로 Molten 이상 클리어', reward: 400 },
     { id: 'comp_five_family', cat: '조합', emoji: '🌈', name: '오색 진안 연합', desc: 'A·B·C·D·E 5계열 타워 모두 배치해 클리어', reward: 350 },
     { id: 'comp_no_farm_clear', cat: '조합', emoji: '🌾', name: '농장 없이 버텼다', desc: '농장 0기로 스테이지 클리어', reward: 200 },
-    { id: 'comp_all_maps_easy', cat: '조합', emoji: '⛰️', name: '진안 전역 수호', desc: '마이산·용담호·운일암반일암 모두 클리어', reward: 300 },
+    { id: 'comp_all_maps_easy', cat: '조합', emoji: '⛰️', name: '진안 전역 수호', desc: '10개 진안 관광지 스테이지 모두 클리어', reward: 300 },
     { id: 'comp_daily_clear', cat: '조합', emoji: '📅', name: '오늘의 수호자', desc: '일일 도전 1회 클리어', reward: 200 },
 
     // 숙련 (5)
@@ -1827,23 +2222,32 @@
     { id: 'master_daily_streak_3', cat: '숙련', emoji: '🔥', name: '꾸준한 수호대', desc: '일일 도전 3일 연속 클리어', reward: 350 },
   ];
 
+  function getMapPaths(mapDef) {
+    if (mapDef && Array.isArray(mapDef.paths) && mapDef.paths.length > 0) {
+      return mapDef.paths;
+    }
+    return mapDef && Array.isArray(mapDef.waypoints) ? [mapDef.waypoints] : [];
+  }
+
   function computeBlockedTiles(mapDef) {
     const blocked = new Set();
-    const wps = mapDef.waypoints;
-    for (let i = 0; i < wps.length - 1; i++) {
-      const [c1, r1] = wps[i];
-      const [c2, r2] = wps[i + 1];
-      const minC = Math.max(0, Math.floor(Math.min(c1, c2)));
-      const maxC = Math.min(COLS - 1, Math.ceil(Math.max(c1, c2)));
-      const minR = Math.max(0, Math.floor(Math.min(r1, r2)));
-      const maxR = Math.min(ROWS - 1, Math.ceil(Math.max(r1, r2)));
-      for (let c = minC; c <= maxC; c++) {
-        for (let r = minR; r <= maxR; r++) {
-          blocked.add(`${c},${r}`);
+    const allPaths = getMapPaths(mapDef);
+    for (const wps of allPaths) {
+      for (let i = 0; i < wps.length - 1; i++) {
+        const [c1, r1] = wps[i];
+        const [c2, r2] = wps[i + 1];
+        const minC = Math.max(0, Math.floor(Math.min(c1, c2)));
+        const maxC = Math.min(COLS - 1, Math.ceil(Math.max(c1, c2)));
+        const minR = Math.max(0, Math.floor(Math.min(r1, r2)));
+        const maxR = Math.min(ROWS - 1, Math.ceil(Math.max(r1, r2)));
+        for (let c = minC; c <= maxC; c++) {
+          for (let r = minR; r <= maxR; r++) {
+            blocked.add(`${c},${r}`);
+          }
         }
       }
     }
-    for (const [pc, pr] of mapDef.pondTiles) {
+    for (const [pc, pr] of (mapDef.pondTiles || [])) {
       blocked.add(`${pc},${pr}`);
     }
     if (mapDef.streamCol !== null && mapDef.streamCol !== undefined) {
@@ -1852,7 +2256,7 @@
       }
     }
     const blockTypes = new Set(mapDef.blockedDecorTypes || []);
-    for (const d of mapDef.decor) {
+    for (const d of (mapDef.decor || [])) {
       if (blockTypes.has(d.type)) {
         blocked.add(`${d.col},${d.row}`);
       }
@@ -1868,11 +2272,18 @@
     return cliffs;
   }
 
+  function getAllPathPixelPoints(mapDef) {
+    return getMapPaths(mapDef).map((wps) =>
+      wps.map(([c, r]) => ({
+        x: c * TILE + TILE / 2,
+        y: r * TILE + TILE / 2,
+      }))
+    );
+  }
+
   function getPathPixelPoints(mapDef) {
-    return mapDef.waypoints.map(([c, r]) => ({
-      x: c * TILE + TILE / 2,
-      y: r * TILE + TILE / 2,
-    }));
+    const all = getAllPathPixelPoints(mapDef);
+    return all[0] || [];
   }
 
   function getWaveClearBonus(waveNum) {
@@ -1906,7 +2317,18 @@
   window.JinanTD.WAVE_MODS = WAVE_MODS;
   window.JinanTD.WAVE_MOD_ORDER = WAVE_MOD_ORDER;
   window.JinanTD.MAPS = MAPS;
-  window.JinanTD.MAP_ORDER = ['maisan', 'yongdam', 'unilam'];
+  window.JinanTD.MAP_ORDER = [
+    'maisan',
+    'yongdam',
+    'unilam',
+    'gubong',
+    'cheonhwangsa',
+    'jucheon',
+    'scissors',
+    'demisaem',
+    'moraejae',
+    'crossroads',
+  ];
   window.JinanTD.DIFFICULTIES = DIFFICULTIES;
   window.JinanTD.DIFFICULTY_ORDER = ['easy', 'molten', 'fallen'];
   window.JinanTD.DEFAULT_UNLOCKED = DEFAULT_UNLOCKED;
@@ -1921,5 +2343,7 @@
   window.JinanTD.getSkipBonus = getSkipBonus;
   window.JinanTD.computeBlockedTiles = computeBlockedTiles;
   window.JinanTD.computeCliffTiles = computeCliffTiles;
+  window.JinanTD.getMapPaths = getMapPaths;
+  window.JinanTD.getAllPathPixelPoints = getAllPathPixelPoints;
   window.JinanTD.getPathPixelPoints = getPathPixelPoints;
 })();

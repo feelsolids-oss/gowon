@@ -21,6 +21,7 @@
     getSkipBonus,
     computeBlockedTiles,
     computeCliffTiles,
+    getAllPathPixelPoints,
     getPathPixelPoints,
     SoundManager,
     JinanRenderer,
@@ -267,10 +268,12 @@
   }
 
   class Enemy {
-    constructor(type, pathPoints, hpScale = 1, speedScale = 1, startWpIndex = 1, startPos = null, startDist = 0, randFn = null) {
+    constructor(type, pathPoints, hpScale = 1, speedScale = 1, startWpIndex = 1, startPos = null, startDist = 0, randFn = null, pathIndex = 0) {
       const def = ENEMIES[type];
       this.type = type;
       this.def = def;
+      this.pathIndex = pathIndex;
+      this.pathPoints = pathPoints;
       this.maxHp = Math.round(def.hp * hpScale);
       this.hp = this.maxHp;
       this.baseSpeed = def.speed * speedScale;
@@ -682,10 +685,13 @@
     }
 
     resetState(mapId) {
-      this.selectedMapId = mapId;
-      this.mapDef = MAPS[mapId];
+      this.selectedMapId = MAPS[mapId] ? mapId : 'maisan';
+      this.mapDef = MAPS[this.selectedMapId];
       const diff = this.getDifficulty();
-      this.pathPoints = getPathPixelPoints(this.mapDef);
+      this.paths = getAllPathPixelPoints
+        ? getAllPathPixelPoints(this.mapDef)
+        : [getPathPixelPoints(this.mapDef)];
+      this.pathPoints = this.paths[0];
       this.blockedTiles = computeBlockedTiles(this.mapDef);
       this.cliffTiles = computeCliffTiles(this.mapDef);
 
@@ -1295,11 +1301,14 @@
 
     isPointOnPath(px, py) {
       const clearance = CONST.TILE * 0.65;
-      for (let i = 0; i < this.pathPoints.length - 1; i++) {
-        const p1 = this.pathPoints[i];
-        const p2 = this.pathPoints[i + 1];
-        if (pointToSegmentDist(px, py, p1.x, p1.y, p2.x, p2.y) < clearance) {
-          return true;
+      const allPaths = this.paths && this.paths.length > 0 ? this.paths : [this.pathPoints];
+      for (const pts of allPaths) {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p1 = pts[i];
+          const p2 = pts[i + 1];
+          if (pointToSegmentDist(px, py, p1.x, p1.y, p2.x, p2.y) < clearance) {
+            return true;
+          }
         }
       }
       return false;
@@ -2049,6 +2058,8 @@
       const queue = [];
       let cursor = 0.2;
       const baseHpScale = (1 + (this.wave - 1) * 0.11) * diff.hpMult;
+      const numPaths = this.paths && this.paths.length > 0 ? this.paths.length : 1;
+      let laneCursor = (this.wave - 1) % numPaths;
 
       for (const g of spawnGroups) {
         cursor += g.delay || 0;
@@ -2062,13 +2073,17 @@
         const isFlying = Boolean(ENEMIES[g.type] && ENEMIES[g.type].flying);
         const speedScale = diff.speedMult * (northwindActive && isFlying ? 1.15 : 1.0);
         for (let i = 0; i < g.count; i++) {
+          const pathIndex = numPaths > 1 ? laneCursor % numPaths : 0;
+          laneCursor += 1;
           queue.push({
             time: cursor,
             type: g.type,
             hpScale: scale,
             speedScale,
+            pathIndex,
           });
-          cursor += g.interval;
+          // 이중 경로(교차로)에서는 A/B 경로로 거의 동시에 교차 출현하도록 간격 조율
+          cursor += numPaths > 1 && i % 2 === 0 && i + 1 < g.count ? g.interval * 0.35 : g.interval;
         }
       }
 
@@ -2272,13 +2287,14 @@
             const offset = (i - (count - 1) / 2) * 11;
             const mini = new Enemy(
               enemy.def.splitInto,
-              this.pathPoints,
+              enemy.pathPoints || this.pathPoints,
               (1 + (this.wave - 1) * 0.08) * diff.hpMult,
               diff.speedMult,
               enemy.wpIndex,
               { x: enemy.x + offset, y: enemy.y + offset * 0.35 },
               Math.max(0, enemy.distTraveled - i * 8),
-              () => this.rand()
+              () => this.rand(),
+              enemy.pathIndex || 0
             );
             this.enemies.push(mini);
           }
@@ -3030,7 +3046,9 @@
         sp.timer += simDt;
         while (sp.queue.length > 0 && sp.queue[0].time <= sp.timer) {
           const item = sp.queue.shift();
-          this.enemies.push(new Enemy(item.type, this.pathPoints, item.hpScale, item.speedScale || 1, 1, null, 0, () => this.rand()));
+          const pIdx = item.pathIndex || 0;
+          const pts = (this.paths && this.paths[pIdx]) ? this.paths[pIdx] : this.pathPoints;
+          this.enemies.push(new Enemy(item.type, pts, item.hpScale, item.speedScale || 1, 1, null, 0, () => this.rand(), pIdx));
         }
         if (sp.queue.length === 0) {
           this.activeSpawners.splice(i, 1);
@@ -3100,9 +3118,10 @@
           }
         }
 
+        const ePath = e.pathPoints || this.pathPoints;
         let moveDist = e.baseSpeed * e.slowFactor * simDt;
-        while (moveDist > 0 && e.wpIndex < this.pathPoints.length) {
-          const wp = this.pathPoints[e.wpIndex];
+        while (moveDist > 0 && e.wpIndex < ePath.length) {
+          const wp = ePath[e.wpIndex];
           const dx = wp.x - e.x;
           const dy = wp.y - e.y;
           const dist = Math.hypot(dx, dy);
@@ -3123,7 +3142,7 @@
           }
         }
 
-        if (e.wpIndex >= this.pathPoints.length) {
+        if (e.wpIndex >= ePath.length) {
           e.reachedEnd = true;
           e.dead = true;
           this.lives = Math.max(0, this.lives - e.damage);
@@ -3131,7 +3150,7 @@
           this.waveLeaks[this.wave] = (this.waveLeaks[this.wave] || 0) + e.damage;
           this.houseShake = 1.0;
           this.sound.hurt();
-          const house = this.pathPoints[this.pathPoints.length - 1];
+          const house = ePath[ePath.length - 1];
           this.addFloatingText(house.x - 10, house.y - 30, `-${e.damage} ❤️`, '#ff5c6c', true);
           hudDirty = true;
           if (this.lives <= 0) {
