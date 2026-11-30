@@ -172,6 +172,7 @@
       role: '빠른 연사 원거리',
       shortDesc: '아삭한 진안 사과를 빠르게 발사!',
       cost: 40,
+      maxCount: 8,
       special: '큰 일교차에서 자란 달콤한 진안 사과! 빠른 연사로 초반을 든든히 지켜줍니다.',
       levels: [
         { damage: 13, range: 140, fireRate: 1.55, projSpeed: 470, upgradeCost: 45 },
@@ -189,6 +190,7 @@
       role: '과즙 폭발 둔화',
       shortDesc: '시원한 수박 과즙으로 침입자 둔화!',
       cost: 65,
+      maxCount: 6,
       special: '달콤시원한 진안 고원 수박! 착탄 시 과즙이 튀어 주변 침입자를 크게 느리게 합니다.',
       levels: [
         { damage: 12, range: 134, fireRate: 1.05, projSpeed: 380, slowFactor: 0.56, slowDuration: 2.3, splash: 46, upgradeCost: 60 },
@@ -206,6 +208,7 @@
       role: '묵직한 광역 강타',
       shortDesc: '진안 흑돼지 깜도야의 쿵쿵 충격파!',
       cost: 80,
+      maxCount: 6,
       special: '진안 명품 흑돼지 깜도야! 통통 튀며 묵직한 고원 충격파로 뭉친 적을 한 번에 강타합니다.',
       levels: [
         { damage: 30, range: 125, fireRate: 0.8, projSpeed: 360, splash: 68, upgradeCost: 75 },
@@ -223,6 +226,7 @@
       role: '초장거리 매운 저격',
       shortDesc: '긴 사거리와 화끈한 매운맛 치명타!',
       cost: 90,
+      maxCount: 6,
       special: '청정 진안고원 홍고추! 먼 거리에서도 정확히 저격하며 화끈한 치명타를 터뜨립니다.',
       levels: [
         { damage: 36, range: 205, fireRate: 0.72, projSpeed: 660, critChance: 0.28, critMult: 1.85, upgradeCost: 80 },
@@ -240,6 +244,7 @@
       role: '공속 버프 + 코인 생산',
       shortDesc: '주변 공속 UP & 매 웨이브 코인 선물!',
       cost: 110,
+      maxCount: 4,
       special: '100% 참나무 원목 재배 진안 표고(백화고)! 주변 수호자 공속을 높이고 웨이브마다 코인을 생산합니다.',
       levels: [
         { damage: 14, range: 124, fireRate: 0.9, projSpeed: 400, auraBoost: 0.20, waveBonus: 20, upgradeCost: 90 },
@@ -257,6 +262,7 @@
       role: '사포닌 광역 + 공격력 버프',
       shortDesc: '진안 최고 명물! 사포닌 파동 & 공격력 UP',
       cost: 135,
+      maxCount: 4,
       special: '진안의 자부심 홍삼! 황금 사포닌 광역 탄환을 쏘며 주변 수호자의 공격력을 강화합니다.',
       levels: [
         { damage: 34, range: 156, fireRate: 0.78, projSpeed: 410, splash: 60, dmgAura: 0.18, upgradeCost: 110 },
@@ -536,6 +542,14 @@
     }));
   }
 
+  function getWaveClearBonus(waveNum) {
+    return 25 + waveNum * 8;
+  }
+
+  function getSkipBonus(waveNum) {
+    return 15 + waveNum * 5;
+  }
+
   window.JinanTD.CONST = {
     TILE,
     COLS,
@@ -543,6 +557,10 @@
     WIDTH: COLS * TILE,
     HEIGHT: ROWS * TILE,
     MAX_BASE_WAVES: WAVES.length,
+    MAX_TOTAL_TOWERS: 25,
+    DAMAGE_CASH_RATE: 0.22,
+    SKIP_UNLOCK_SECONDS: 8,
+    INTERMISSION_SECONDS: 6,
     SPA_COOLDOWN: 26,
     PAGODA_COOLDOWN: 34,
   };
@@ -553,6 +571,8 @@
   window.JinanTD.ENEMIES = ENEMIES;
   window.JinanTD.ENCYCLOPEDIA = ENCYCLOPEDIA;
   window.JinanTD.getWaveDef = getWaveDef;
+  window.JinanTD.getWaveClearBonus = getWaveClearBonus;
+  window.JinanTD.getSkipBonus = getSkipBonus;
   window.JinanTD.computeBlockedTiles = computeBlockedTiles;
   window.JinanTD.getPathPixelPoints = getPathPixelPoints;
 })();

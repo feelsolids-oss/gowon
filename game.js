@@ -8,6 +8,8 @@
     ENEMIES,
     ENCYCLOPEDIA,
     getWaveDef,
+    getWaveClearBonus,
+    getSkipBonus,
     computeBlockedTiles,
     getPathPixelPoints,
     SoundManager,
@@ -16,11 +18,30 @@
 
   const STORAGE_KEY = 'jinan_td_cleared_maps_v1';
 
+  // TDS 스타일 5단계 공격 우선순위
   const TARGET_MODES = [
-    { id: 'first', label: '선두 우선' },
-    { id: 'strong', label: '체력 높음' },
-    { id: 'close', label: '가까운 적' },
+    { id: 'first', label: 'First (선두)' },
+    { id: 'last', label: 'Last (후미)' },
+    { id: 'strongest', label: 'Strongest (체력 높음)' },
+    { id: 'weakest', label: 'Weakest (체력 낮음)' },
+    { id: 'closest', label: 'Closest (가장 가까움)' },
   ];
+
+  function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function formatTimer(sec) {
+    const clamped = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(clamped / 60);
+    const s = clamped % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
 
   class Tower {
     constructor(col, row, type) {
@@ -119,7 +140,6 @@
       this.endlessMode = false;
       this.speedMult = 1;
       this.autoWave = false;
-      this.autoWaveTimer = 0;
 
       this.time = 0;
       this.lastFrameTime = performance.now();
@@ -160,6 +180,11 @@
         coins: document.getElementById('hud-coins'),
         wave: document.getElementById('hud-wave'),
         waveMax: document.getElementById('hud-wave-max'),
+        timer: document.getElementById('hud-timer'),
+        timerPill: document.querySelector('.timer-pill'),
+        towerCount: document.getElementById('hud-tower-count'),
+        limitPill: document.querySelector('.limit-pill'),
+        shopTotalLimit: document.getElementById('shop-total-limit'),
         mapCornerBadge: document.getElementById('map-corner-badge'),
 
         btnSkillSpa: document.getElementById('btn-skill-spa'),
@@ -168,6 +193,7 @@
         skillPagodaCd: document.getElementById('skill-pagoda-cd'),
 
         btnWave: document.getElementById('btn-wave'),
+        btnSkip: document.getElementById('btn-skip'),
         btnBook: document.getElementById('btn-encyclopedia'),
         btnCloseBook: document.getElementById('btn-close-book'),
         btnCloseMaps: document.getElementById('btn-close-maps'),
@@ -235,11 +261,19 @@
       this.lives = this.mapDef.startLives;
       this.maxLives = this.mapDef.startLives;
       this.coins = this.mapDef.startCoins;
+      this.damageCashBank = 0;
+
       this.wave = 0;
       this.totalKills = 0;
       this.waveActive = false;
-      this.spawnQueue = [];
-      this.spawnTimer = 0;
+      this.activeSpawners = [];
+      this.paidBonusWaves = new Set();
+
+      this.waveDuration = 0;
+      this.waveElapsed = 0;
+      this.waveTimer = 0;
+      this.skipUnlockDelay = CONST.SKIP_UNLOCK_SECONDS;
+      this.intermissionTimer = 0;
 
       this.towers = [];
       this.enemies = [];
@@ -260,7 +294,46 @@
       this.gameOver = false;
       this.paused = false;
       this.endlessMode = false;
-      this.autoWaveTimer = 0;
+    }
+
+    hasNextWave() {
+      return this.endlessMode || this.wave < CONST.MAX_BASE_WAVES;
+    }
+
+    canSkipWave() {
+      return (
+        this.started &&
+        !this.gameOver &&
+        this.waveActive &&
+        this.hasNextWave() &&
+        this.waveElapsed >= this.skipUnlockDelay
+      );
+    }
+
+    getCurrentSkipBonus() {
+      if (!this.waveActive || this.wave <= 0) return 0;
+      const ratio = this.waveDuration > 0 ? Math.max(0, Math.min(1, this.waveTimer / this.waveDuration)) : 0;
+      return Math.max(10, Math.round(getSkipBonus(this.wave) * (0.55 + 0.45 * ratio)));
+    }
+
+    getTowerCountByType(type) {
+      let cnt = 0;
+      for (const t of this.towers) {
+        if (t.type === type) cnt += 1;
+      }
+      return cnt;
+    }
+
+    isPointOnPath(px, py) {
+      const clearance = CONST.TILE * 0.65;
+      for (let i = 0; i < this.pathPoints.length - 1; i++) {
+        const p1 = this.pathPoints[i];
+        const p2 = this.pathPoints[i + 1];
+        if (pointToSegmentDist(px, py, p1.x, p1.y, p2.x, p2.y) < clearance) {
+          return true;
+        }
+      }
+      return false;
     }
 
     buildMapSelectorUI() {
@@ -285,6 +358,7 @@
           this.resetState(id);
           this.buildMapSelectorUI();
           this.updateHUD();
+          this.updateInspector();
           this.updateWavePreview();
         });
         this.el.mapSelector.appendChild(btn);
@@ -294,6 +368,7 @@
     buildShopUI() {
       this.el.towerShop.innerHTML = '';
       this.shopButtons = {};
+      this.shopCountEls = {};
 
       for (const id of TOWER_ORDER) {
         const def = TOWERS[id];
@@ -308,7 +383,10 @@
           <div class="shop-info">
             <div class="shop-top">
               <span class="shop-name">${def.name}</span>
-              <span class="shop-cost">🪙 ${def.cost}</span>
+              <span class="shop-badges">
+                <span class="shop-count">0/${def.maxCount}</span>
+                <span class="shop-cost">🪙 ${def.cost}</span>
+              </span>
             </div>
             <div class="shop-desc">${def.shortDesc}</div>
           </div>
@@ -316,6 +394,7 @@
         btn.addEventListener('click', () => this.togglePlaceMode(id));
         this.el.towerShop.appendChild(btn);
         this.shopButtons[id] = btn;
+        this.shopCountEls[id] = btn.querySelector('.shop-count');
       }
     }
 
@@ -392,7 +471,8 @@
         this.buildMapSelectorUI();
       });
 
-      this.el.btnWave.addEventListener('click', () => this.startNextWave());
+      this.el.btnWave.addEventListener('click', () => this.startNextWave(false));
+      this.el.btnSkip.addEventListener('click', () => this.skipWave());
       this.el.btnSkillSpa.addEventListener('click', () => this.triggerSpaSkill());
       this.el.btnSkillPagoda.addEventListener('click', () => this.triggerPagodaSkill());
 
@@ -411,7 +491,7 @@
       this.el.btnAuto.addEventListener('click', () => {
         this.autoWave = !this.autoWave;
         this.el.btnAuto.classList.toggle('active', this.autoWave);
-        this.showToast(this.autoWave ? '🔄 자동 웨이브가 켜졌어요!' : '🔄 자동 웨이브가 꺼졌어요.');
+        this.showToast(this.autoWave ? '🔄 자동 웨이브 스킵 ON!' : '🔄 자동 웨이브 스킵 OFF');
       });
 
       this.el.btnSpeed.addEventListener('click', () => {
@@ -467,6 +547,7 @@
       this.el.btnEndless.addEventListener('click', () => {
         this.endlessMode = true;
         this.gameOver = false;
+        this.intermissionTimer = CONST.INTERMISSION_SECONDS;
         this.el.resultOverlay.classList.add('hidden');
         this.updateHUD();
         this.updateWavePreview();
@@ -536,8 +617,10 @@
           this.triggerSpaSkill();
         } else if (e.key.toLowerCase() === 'b') {
           this.triggerPagodaSkill();
+        } else if (e.key.toLowerCase() === 'k') {
+          this.skipWave();
         } else if (e.key === 'Enter') {
-          if (!this.waveActive) this.startNextWave();
+          if (!this.waveActive) this.startNextWave(false);
         } else if (e.key.toLowerCase() === 'p') {
           this.togglePause();
         } else if (e.key.toLowerCase() === 'u') {
@@ -554,10 +637,23 @@
       };
     }
 
-    canPlaceAt(col, row) {
+    // 경로(Path)·지형·중복·설치 제한 종합 검사
+    canPlaceAt(col, row, typeOverride) {
       if (col < 0 || col >= CONST.COLS || row < 0 || row >= CONST.ROWS) return false;
       if (this.blockedTiles.has(`${col},${row}`)) return false;
+
+      const cx = col * CONST.TILE + CONST.TILE / 2;
+      const cy = row * CONST.TILE + CONST.TILE / 2;
+      if (this.isPointOnPath(cx, cy)) return false;
+
       if (this.towers.some((t) => t.col === col && t.row === row)) return false;
+
+      const checkType = typeOverride || this.placingType;
+      if (checkType) {
+        if (this.towers.length >= CONST.MAX_TOTAL_TOWERS) return false;
+        const maxPerType = TOWERS[checkType].maxCount;
+        if (maxPerType && this.getTowerCountByType(checkType) >= maxPerType) return false;
+      }
       return true;
     }
 
@@ -566,10 +662,20 @@
       if (this.placingType === type) {
         this.placingType = null;
       } else {
-        const cost = TOWERS[type].cost;
-        if (this.coins < cost) {
+        const def = TOWERS[type];
+        if (this.towers.length >= CONST.MAX_TOTAL_TOWERS) {
           this.sound.error();
-          this.showToast(`🪙 진안고원 코인이 부족해요! (${cost} 필요)`);
+          this.showToast(`🗼 전체 최대 설치 한도(${CONST.MAX_TOTAL_TOWERS}기)에 도달했어요!`);
+          return;
+        }
+        if (this.getTowerCountByType(type) >= def.maxCount) {
+          this.sound.error();
+          this.showToast(`${def.emoji} ${def.name}은(는) 최대 ${def.maxCount}기까지만 설치할 수 있어요!`);
+          return;
+        }
+        if (this.coins < def.cost) {
+          this.sound.error();
+          this.showToast(`🪙 진안고원 코인이 부족해요! (${def.cost} 필요)`);
           return;
         }
         this.placingType = type;
@@ -590,17 +696,41 @@
           this.updateInspector();
           return;
         }
-        if (!this.canPlaceAt(col, row)) {
+
+        const def = TOWERS[this.placingType];
+        if (this.towers.length >= CONST.MAX_TOTAL_TOWERS) {
           this.sound.error();
-          this.showToast('🌱 초록 잔디 위에만 배치할 수 있어요!');
+          this.placingType = null;
+          this.showToast(`🗼 전체 최대 설치 한도(${CONST.MAX_TOTAL_TOWERS}기)에 도달했어요!`);
+          this.updateShopHighlight();
           return;
         }
-        const def = TOWERS[this.placingType];
+        if (this.getTowerCountByType(this.placingType) >= def.maxCount) {
+          this.sound.error();
+          this.placingType = null;
+          this.showToast(`${def.emoji} ${def.name} 최대 설치 한도(${def.maxCount}기)에 도달했어요!`);
+          this.updateShopHighlight();
+          return;
+        }
+
+        const cx = col * CONST.TILE + CONST.TILE / 2;
+        const cy = row * CONST.TILE + CONST.TILE / 2;
+        if (this.isPointOnPath(cx, cy)) {
+          this.sound.error();
+          this.showToast('🚫 적이 이동하는 경로 위에는 설치할 수 없어요!');
+          return;
+        }
+        if (!this.canPlaceAt(col, row, this.placingType)) {
+          this.sound.error();
+          this.showToast('🌱 빈 잔디 구역에만 배치할 수 있어요!');
+          return;
+        }
         if (this.coins < def.cost) {
           this.sound.error();
           this.showToast('🪙 진안고원 코인이 부족해요!');
           return;
         }
+
         this.coins -= def.cost;
         const tower = new Tower(col, row, this.placingType);
         this.towers.push(tower);
@@ -609,7 +739,11 @@
         this.spawnBurst(tower.x, tower.y, '#c2f29b', 10);
         this.addFloatingText(tower.x, tower.y - 20, `${def.emoji} 배치!`, '#fff6cc', false);
 
-        if (this.coins < def.cost) {
+        if (
+          this.coins < def.cost ||
+          this.towers.length >= CONST.MAX_TOTAL_TOWERS ||
+          this.getTowerCountByType(this.placingType) >= def.maxCount
+        ) {
           this.placingType = null;
         }
         this.selectedTower = tower;
@@ -705,16 +839,52 @@
       this.el.btnPause.classList.toggle('active', this.paused);
     }
 
-    startNextWave() {
-      if (!this.started || this.gameOver || this.waveActive) return;
-      if (!this.endlessMode && this.wave >= CONST.MAX_BASE_WAVES) return;
+    // 웨이브 클리어 보너스 (+ 선택적 스킵 보너스 + 표고버섯 수익)
+    grantWaveBonus(waveNum, { skipped = false, skipBonus = 0 } = {}) {
+      if (waveNum <= 0 || this.paidBonusWaves.has(waveNum)) return;
+      this.paidBonusWaves.add(waveNum);
+
+      const clearBonus = getWaveClearBonus(waveNum);
+      this.coins += clearBonus + skipBonus;
+
+      let mushroomBonus = 0;
+      for (const t of this.towers) {
+        if (t.type === 'shiitake') {
+          const b = t.getStats().waveBonus || 0;
+          mushroomBonus += b;
+          this.coins += b;
+          this.spawnBurst(t.x, t.y - 10, '#f5d6a8', 10);
+          this.addFloatingText(t.x, t.y - 24, `+${b} 🪙`, '#ffe978', true);
+        }
+      }
+
+      this.sound.coin();
+      const mushPart = mushroomBonus > 0 ? ` · 표고 +${mushroomBonus}🪙` : '';
+      if (skipped) {
+        this.showToast(`⏭️ 웨이브 ${waveNum} 스킵! 클리어 +${clearBonus}🪙 + 스킵 보너스 +${skipBonus}🪙${mushPart}`);
+      } else {
+        this.showToast(`✨ 웨이브 ${waveNum} 클리어 보너스 +${clearBonus}🪙${mushPart}`);
+      }
+    }
+
+    skipWave() {
+      if (!this.canSkipWave()) return;
+      const skipBonus = this.getCurrentSkipBonus();
+      this.grantWaveBonus(this.wave, { skipped: true, skipBonus });
+      this.startNextWave(true);
+    }
+
+    startNextWave(isFromSkip = false) {
+      if (!this.started || this.gameOver) return;
+      if (!isFromSkip && this.waveActive) return;
+      if (!this.hasNextWave()) return;
 
       this.wave += 1;
       this.waveActive = true;
-      this.autoWaveTimer = 0;
+      this.intermissionTimer = 0;
 
       const waveDef = getWaveDef(this.wave);
-      this.spawnQueue = [];
+      const queue = [];
       let cursor = 0.2;
       const baseHpScale = 1 + (this.wave - 1) * 0.1;
 
@@ -722,7 +892,7 @@
         cursor += g.delay || 0;
         const scale = g.hpScale ? g.hpScale : baseHpScale;
         for (let i = 0; i < g.count; i++) {
-          this.spawnQueue.push({
+          queue.push({
             time: cursor,
             type: g.type,
             hpScale: scale,
@@ -730,13 +900,24 @@
           cursor += g.interval;
         }
       }
-      this.spawnTimer = 0;
+
+      this.activeSpawners.push({
+        waveNum: this.wave,
+        timer: 0,
+        queue,
+      });
+
+      this.waveDuration = Math.max(18, Math.ceil(cursor + 10));
+      this.waveElapsed = 0;
+      this.waveTimer = this.waveDuration;
+      this.skipUnlockDelay = Math.min(CONST.SKIP_UNLOCK_SECONDS, Math.max(5, Math.floor(this.waveDuration * 0.35)));
+
       this.sound.waveStart();
 
       const hasBoss = waveDef.groups.some((g) => g.type === 'boss');
       if (hasBoss) {
         this.showToast(`🌪️ 경고! 웨이브 ${this.wave} — 거대 태풍 구름대왕 등장!`);
-      } else {
+      } else if (!isFromSkip) {
         this.showToast(`🌊 웨이브 ${this.wave} 시작!`);
       }
 
@@ -805,24 +986,35 @@
       this.updateHUD();
     }
 
+    // TDS 이중 자금: 피해량 비례 실시간 캐시 획득
     damageEnemy(enemy, amount, killerTower, isSpecial = false) {
       if (enemy.dead) return;
-      enemy.hp -= amount;
+      const actualDmg = Math.max(0, Math.min(enemy.hp, amount));
+      enemy.hp -= actualDmg;
       enemy.hitFlash = 0.1;
 
+      this.damageCashBank += actualDmg * CONST.DAMAGE_CASH_RATE;
+      const earned = Math.floor(this.damageCashBank);
+      if (earned >= 1) {
+        this.damageCashBank -= earned;
+        this.coins += earned;
+        if (earned >= 3 || enemy.hp <= 0 || enemy.isBoss) {
+          this.addFloatingText(enemy.x, enemy.y - 12, `+${earned}🪙`, '#ffea80', enemy.isBoss && enemy.hp <= 0);
+        }
+        this.updateHUD();
+      }
+
       if (isSpecial) {
-        this.addFloatingText(enemy.x, enemy.y - enemy.radius - 6, `${Math.round(amount)}!`, '#ffe252', true);
+        this.addFloatingText(enemy.x, enemy.y - enemy.radius - 8, `${Math.round(actualDmg)}!`, '#ffe252', true);
       }
 
       if (enemy.hp <= 0) {
         enemy.dead = true;
-        this.coins += enemy.reward;
         this.totalKills += 1;
         if (killerTower) killerTower.kills += 1;
         this.sound.kill();
 
         this.spawnBurst(enemy.x, enemy.y, enemy.def.color, enemy.isBoss ? 26 : 11);
-        this.addFloatingText(enemy.x, enemy.y - 12, `+${enemy.reward}🪙`, '#ffea80', enemy.isBoss);
 
         if (enemy.def.splitInto) {
           for (let i = 0; i < enemy.def.splitCount; i++) {
@@ -842,7 +1034,6 @@
         if (this.selectedTower && killerTower === this.selectedTower) {
           this.updateInspector();
         }
-        this.updateHUD();
       }
     }
 
@@ -892,14 +1083,60 @@
       this.el.waveMax.textContent = this.endlessMode ? ' / ∞' : ` / ${CONST.MAX_BASE_WAVES}`;
       this.el.mapCornerBadge.textContent = `${this.mapDef.icon} ${this.mapDef.name} ▾`;
 
+      // 전체 타워 배치 수 표시
+      const totalTowers = this.towers.length;
+      const atGlobalLimit = totalTowers >= CONST.MAX_TOTAL_TOWERS;
+      this.el.towerCount.textContent = `${totalTowers} / ${CONST.MAX_TOTAL_TOWERS}`;
+      this.el.limitPill.classList.toggle('at-limit', atGlobalLimit);
+      this.el.shopTotalLimit.textContent = `배치 ${totalTowers} / ${CONST.MAX_TOTAL_TOWERS}`;
+      this.el.shopTotalLimit.classList.toggle('at-limit', atGlobalLimit);
+
+      // 상단 카운트다운 타이머
+      let urgent = false;
+      if (this.wave === 0) {
+        this.el.timer.textContent = '대기 중';
+      } else if (this.waveActive) {
+        if (this.hasNextWave()) {
+          this.el.timer.textContent = formatTimer(this.waveTimer);
+          urgent = this.waveTimer <= 5;
+        } else {
+          this.el.timer.textContent = '최종 웨이브';
+        }
+      } else if (this.hasNextWave() && this.intermissionTimer > 0) {
+        this.el.timer.textContent = `다음 ${formatTimer(this.intermissionTimer)}`;
+        urgent = this.intermissionTimer <= 3;
+      } else {
+        this.el.timer.textContent = '완료';
+      }
+      this.el.timerPill.classList.toggle('urgent', urgent);
+
+      // 웨이브 시작 버튼
       if (this.waveActive) {
         this.el.btnWave.disabled = true;
-        this.el.btnWave.textContent = '⚔️ 방어 중...';
+        this.el.btnWave.textContent = '⚔️ 방어 중';
+      } else if (!this.hasNextWave()) {
+        this.el.btnWave.disabled = true;
+        this.el.btnWave.textContent = '🏁 완료';
       } else {
         this.el.btnWave.disabled = false;
         this.el.btnWave.textContent = this.wave === 0 ? '▶ 웨이브 시작' : `▶ 웨이브 ${this.wave + 1}`;
       }
 
+      // 웨이브 스킵 버튼
+      if (!this.waveActive || !this.hasNextWave()) {
+        this.el.btnSkip.disabled = true;
+        this.el.btnSkip.textContent = '⏭️ 스킵';
+      } else if (this.canSkipWave()) {
+        const bonus = this.getCurrentSkipBonus();
+        this.el.btnSkip.disabled = false;
+        this.el.btnSkip.textContent = `⏭️ 스킵 (+${bonus}🪙)`;
+      } else {
+        const waitSec = Math.max(1, Math.ceil(this.skipUnlockDelay - this.waveElapsed));
+        this.el.btnSkip.disabled = true;
+        this.el.btnSkip.textContent = `⏭️ 스킵 (${waitSec}초)`;
+      }
+
+      // 스킬 쿨타임
       if (this.spaCooldown > 0) {
         this.el.btnSkillSpa.classList.add('cooldown');
         this.el.skillSpaCd.textContent = `${Math.ceil(this.spaCooldown)}초`;
@@ -926,11 +1163,22 @@
     }
 
     updateShopHighlight() {
+      const globalFull = this.towers.length >= CONST.MAX_TOTAL_TOWERS;
       for (const id of TOWER_ORDER) {
         const btn = this.shopButtons[id];
+        const countEl = this.shopCountEls[id];
         if (!btn) continue;
+        const def = TOWERS[id];
+        const curCount = this.getTowerCountByType(id);
+        const typeFull = curCount >= def.maxCount;
+        const limitReached = globalFull || typeFull;
+
+        if (countEl) {
+          countEl.textContent = `${curCount}/${def.maxCount}`;
+        }
         btn.classList.toggle('selected', this.placingType === id);
-        btn.classList.toggle('cant-afford', this.coins < TOWERS[id].cost);
+        btn.classList.toggle('at-limit', limitReached);
+        btn.classList.toggle('cant-afford', !limitReached && this.coins < def.cost);
       }
     }
 
@@ -988,7 +1236,7 @@
     }
 
     updateWavePreview() {
-      if (this.waveActive || (!this.endlessMode && this.wave >= CONST.MAX_BASE_WAVES)) {
+      if (this.waveActive || !this.hasNextWave()) {
         this.el.wavePreview.classList.add('hidden');
         return;
       }
@@ -1046,6 +1294,7 @@
       }
     }
 
+    // TDS 5종 타겟팅 우선순위: First / Last / Strongest / Weakest / Closest
     pickTarget(tower) {
       const range = tower.getRange();
       const inRange = [];
@@ -1061,8 +1310,12 @@
       const mode = tower.getTargetMode().id;
       if (mode === 'first') {
         inRange.sort((a, b) => b.e.distTraveled - a.e.distTraveled);
-      } else if (mode === 'strong') {
-        inRange.sort((a, b) => b.e.hp - a.e.hp);
+      } else if (mode === 'last') {
+        inRange.sort((a, b) => a.e.distTraveled - b.e.distTraveled);
+      } else if (mode === 'strongest') {
+        inRange.sort((a, b) => b.e.hp - a.e.hp || b.e.distTraveled - a.e.distTraveled);
+      } else if (mode === 'weakest') {
+        inRange.sort((a, b) => a.e.hp - b.e.hp || b.e.distTraveled - a.e.distTraveled);
       } else {
         inRange.sort((a, b) => a.d - b.d);
       }
@@ -1115,9 +1368,9 @@
       if (!this.started || this.paused || this.bookOpen || this.gameOver) return;
 
       const simDt = dt * this.speedMult;
+      let hudDirty = false;
 
       // 스킬 쿨타임
-      let hudDirty = false;
       if (this.spaCooldown > 0) {
         const prev = Math.ceil(this.spaCooldown);
         this.spaCooldown = Math.max(0, this.spaCooldown - simDt);
@@ -1128,15 +1381,42 @@
         this.pagodaCooldown = Math.max(0, this.pagodaCooldown - simDt);
         if (Math.ceil(this.pagodaCooldown) !== prev) hudDirty = true;
       }
-      if (hudDirty) this.updateHUD();
 
-      // 웨이브 스폰
-      if (this.waveActive && this.spawnQueue.length > 0) {
-        this.spawnTimer += simDt;
-        while (this.spawnQueue.length > 0 && this.spawnQueue[0].time <= this.spawnTimer) {
-          const item = this.spawnQueue.shift();
+      // 멀티 웨이브 스포너 업데이트 (스킵으로 겹친 웨이브도 안전하게 모두 스폰)
+      for (let i = this.activeSpawners.length - 1; i >= 0; i--) {
+        const sp = this.activeSpawners[i];
+        sp.timer += simDt;
+        while (sp.queue.length > 0 && sp.queue[0].time <= sp.timer) {
+          const item = sp.queue.shift();
           this.enemies.push(new Enemy(item.type, this.pathPoints, item.hpScale));
         }
+        if (sp.queue.length === 0) {
+          this.activeSpawners.splice(i, 1);
+        }
+      }
+
+      // 웨이브 타이머 & 스킵 해제 카운트다운
+      if (this.waveActive) {
+        const prevTimerSec = Math.ceil(this.waveTimer);
+        const prevSkipState = this.canSkipWave();
+        const prevWaitSec = Math.ceil(this.skipUnlockDelay - this.waveElapsed);
+
+        this.waveElapsed += simDt;
+        if (this.hasNextWave()) {
+          this.waveTimer = Math.max(0, this.waveTimer - simDt);
+        }
+
+        if (
+          Math.ceil(this.waveTimer) !== prevTimerSec ||
+          this.canSkipWave() !== prevSkipState ||
+          Math.ceil(this.skipUnlockDelay - this.waveElapsed) !== prevWaitSec
+        ) {
+          hudDirty = true;
+        }
+      } else if (this.wave > 0 && this.hasNextWave() && this.intermissionTimer > 0) {
+        const prevInter = Math.ceil(this.intermissionTimer);
+        this.intermissionTimer = Math.max(0, this.intermissionTimer - simDt);
+        if (Math.ceil(this.intermissionTimer) !== prevInter) hudDirty = true;
       }
 
       // 적 이동
@@ -1183,8 +1463,9 @@
           this.sound.hurt();
           const house = this.pathPoints[this.pathPoints.length - 1];
           this.addFloatingText(house.x - 10, house.y - 30, `-${e.damage} ❤️`, '#ff5c6c', true);
-          this.updateHUD();
+          hudDirty = true;
           if (this.lives <= 0) {
+            this.updateHUD();
             this.showResultModal(false);
             return;
           }
@@ -1251,18 +1532,25 @@
 
       this.updateBossBar();
 
-      if (this.waveActive && this.spawnQueue.length === 0 && this.enemies.length === 0) {
-        this.onWaveCleared();
+      // 웨이브 진행 / 자동 스킵 / 타이머 만료 처리
+      if (this.waveActive) {
+        if (this.activeSpawners.length === 0 && this.enemies.length === 0) {
+          this.onWaveCleared();
+          hudDirty = false;
+        } else if (this.autoWave && this.canSkipWave()) {
+          this.skipWave();
+          hudDirty = false;
+        } else if (this.hasNextWave() && this.waveTimer <= 0) {
+          this.grantWaveBonus(this.wave, { skipped: false });
+          this.startNextWave(true);
+          hudDirty = false;
+        }
+      } else if (this.wave > 0 && this.hasNextWave() && this.intermissionTimer <= 0 && !this.gameOver) {
+        this.startNextWave(false);
+        hudDirty = false;
       }
 
-      if (!this.waveActive && this.autoWave && this.wave > 0 && !this.gameOver) {
-        if (this.endlessMode || this.wave < CONST.MAX_BASE_WAVES) {
-          this.autoWaveTimer += dt;
-          if (this.autoWaveTimer >= 1.5) {
-            this.startNextWave();
-          }
-        }
-      }
+      if (hudDirty) this.updateHUD();
     }
 
     resolveProjectileHit(p) {
@@ -1303,33 +1591,19 @@
 
     onWaveCleared() {
       this.waveActive = false;
+      this.grantWaveBonus(this.wave, { skipped: false });
 
-      const clearBonus = 20 + this.wave * 3;
-      this.coins += clearBonus;
-      let mushroomBonus = 0;
-
-      for (const t of this.towers) {
-        if (t.type === 'shiitake') {
-          const b = t.getStats().waveBonus || 0;
-          mushroomBonus += b;
-          this.coins += b;
-          this.spawnBurst(t.x, t.y - 10, '#f5d6a8', 10);
-          this.addFloatingText(t.x, t.y - 24, `+${b} 🪙`, '#ffe978', true);
-        }
+      if (!this.hasNextWave()) {
+        this.updateHUD();
+        this.updateInspector();
+        this.showResultModal(true);
+        return;
       }
 
-      this.sound.coin();
-      const extraMsg = mushroomBonus > 0 ? ` (표고버섯 +${mushroomBonus}🪙)` : '';
-      this.showToast(`✨ 웨이브 ${this.wave} 클리어! +${clearBonus}🪙${extraMsg}`);
-
+      this.intermissionTimer = CONST.INTERMISSION_SECONDS;
       this.updateHUD();
       this.updateInspector();
-
-      if (!this.endlessMode && this.wave >= CONST.MAX_BASE_WAVES) {
-        this.showResultModal(true);
-      } else {
-        this.updateWavePreview();
-      }
+      this.updateWavePreview();
     }
 
     loop(now) {
