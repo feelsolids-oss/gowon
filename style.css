@@ -1939,6 +1939,76 @@ html, body {
   }
 }
 
+.result-stars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 30px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.star-slot {
+  color: #d6ceb8;
+}
+
+.star-slot.filled {
+  color: #f5b31a;
+  text-shadow: 0 2px 4px rgba(176, 114, 0, 0.28);
+}
+
+.result-star-note {
+  font-size: 12px;
+  font-weight: 800;
+  color: #7a5a18;
+  background: #fff6dc;
+  border: 1.5px solid #f2d78e;
+  border-radius: 999px;
+  display: inline-block;
+  padding: 3px 12px;
+  margin-bottom: 8px;
+}
+
+.map-card-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-right: 26px;
+}
+
+.map-stars-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 12px;
+  background: #fff6d9;
+  border: 1px solid #f0d27d;
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-bottom: 5px;
+}
+
+.diff-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 12px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.diff-best-wave {
+  font-family: 'Noto Sans KR', sans-serif;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #6b7b57;
+  background: #eef5e4;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
 /* ==================== BALANCE SIM OUTPUT (?sim=1) ==================== */
 .sim-output {
   margin-top: 12px;

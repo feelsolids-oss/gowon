@@ -843,6 +843,137 @@
     }
   }
 
+  function runStageVerify(stage) {
+    const game = window.jinanGame;
+    const checks = [];
+    const assert = (name, ok, detail = '') => checks.push({ name, ok: Boolean(ok), detail });
+
+    // localStorage 백업 (테스트 후 원복)
+    const lsBackup = {
+      v3: localStorage.getItem('jinan_td_profile_v3'),
+      v2: localStorage.getItem('jinan_td_profile_v2'),
+      v1: localStorage.getItem('jinan_td_cleared_maps_v1'),
+    };
+    const snap = snapshotGameState(game);
+
+    const restoreAll = () => {
+      for (const [k, key] of [['v3', 'jinan_td_profile_v3'], ['v2', 'jinan_td_profile_v2'], ['v1', 'jinan_td_cleared_maps_v1']]) {
+        if (lsBackup[k] === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, lsBackup[k]);
+      }
+      game.simMode = false;
+      game.loadProfile();
+      restoreGameState(game, snap);
+    };
+
+    try {
+      if (stage === 'A' || stage === 'all') {
+        // A-1: v2 -> v3 ★1 승격 (v2 미삭제)
+        localStorage.removeItem('jinan_td_profile_v3');
+        localStorage.setItem(
+          'jinan_td_profile_v2',
+          JSON.stringify({
+            lobbyCoins: 777,
+            unlockedTowers: ['apple', 'watermelon', 'pig', 'chili'],
+            loadout: ['apple', 'chili'],
+            clearedMaps: ['maisan'],
+            clearedModes: ['maisan:easy'],
+          })
+        );
+        game.simMode = false;
+        game.loadProfile();
+        const v3After = JSON.parse(localStorage.getItem('jinan_td_profile_v3') || '{}');
+        const v2StillThere = localStorage.getItem('jinan_td_profile_v2') !== null;
+        assert(
+          'A1 v2→v3 승격 & ★1 변환',
+          v3After.version === 3 &&
+            v2StillThere &&
+            v3After.lobbyCoins === 777 &&
+            v3After.records &&
+            v3After.records.maisan &&
+            v3After.records.maisan.easy &&
+            v3After.records.maisan.easy.stars === 1,
+          `v3.version=${v3After.version}, v2보존=${v2StillThere}, stars=${v3After.records?.maisan?.easy?.stars}`
+        );
+
+        // A-2: 2회 플레이 최고값 유지 + 패배 시 bestWave만 갱신
+        game.selectedMapId = 'yongdam';
+        game.selectedDifficultyId = 'easy';
+        game.resetState('yongdam');
+        game.wave = 25;
+        game.lives = 20;
+        game.totalLeaks = 0;
+        game.totalKills = 220;
+        game.runTimeSec = 310.5;
+        game.showResultModal(true);
+
+        // 2회차: 더 낮은 성과 (★2, 시간 느림, 킬 적음)
+        game.resetState('yongdam');
+        game.wave = 25;
+        game.lives = 12;
+        game.totalLeaks = 8;
+        game.totalKills = 180;
+        game.runTimeSec = 420.0;
+        game.showResultModal(true);
+
+        // 3회차: 패배 (★0)
+        game.resetState('yongdam');
+        game.wave = 10;
+        game.lives = 0;
+        game.totalLeaks = 20;
+        game.showResultModal(false);
+
+        // 재로드(새로고침 시뮬레이션) 후 유지 확인
+        game.loadProfile();
+        const rec = game.records?.yongdam?.easy;
+        assert(
+          'A2 2회+패배 최고값 유지 & 재로드 보존',
+          rec && rec.stars === 3 && rec.bestWave === 25 && rec.bestTime === 310.5 && rec.bestKills === 220 && rec.noLeak === true,
+          JSON.stringify(rec)
+        );
+
+        // A-3: 패배 전용 맵에서 bestWave만 갱신되고 stars=0 유지
+        game.selectedMapId = 'unilam';
+        game.selectedDifficultyId = 'easy';
+        game.resetState('unilam');
+        game.wave = 14;
+        game.lives = 0;
+        game.totalLeaks = 18;
+        game.showResultModal(false);
+        const uRec = game.records?.unilam?.easy;
+        assert(
+          'A3 패배 시 ★0 & bestWave만 갱신',
+          uRec && uRec.stars === 0 && uRec.bestWave === 14 && uRec.bestTime === null,
+          JSON.stringify(uRec)
+        );
+
+        // A-4: 로비 맵 카드 최고 별점 렌더링 확인
+        game.enterLobby();
+        const mapStarsCount = document.querySelectorAll('#lobby-map-list .map-stars-tag').length;
+        assert('A4 로비 맵 카드 최고 별점 표시', mapStarsCount >= 2, `map-stars-tag=${mapStarsCount}`);
+      }
+    } catch (err) {
+      assert('예외 발생', false, String(err && err.stack ? err.stack : err));
+    } finally {
+      restoreAll();
+    }
+
+    const el = document.getElementById('sim-output');
+    if (el) {
+      el.classList.remove('hidden');
+      const rows = checks
+        .map((c) => `<tr><td>${c.name}</td><td>${c.ok ? '✅ PASS' : '❌ FAIL'}</td><td>${c.detail}</td></tr>`)
+        .join('');
+      el.innerHTML = `
+        <div class="sim-output-card">
+          <div class="sim-output-head"><h3>🧪 Stage Verify [${stage}]</h3></div>
+          <div class="sim-table-wrap"><table class="sim-table"><thead><tr><th>항목</th><th>판정</th><th>상세</th></tr></thead><tbody>${rows}</tbody></table></div>
+        </div>
+      `;
+    }
+    return checks;
+  }
+
   window.JinanTD.BalanceSim = {
     STRATEGIES,
     run,
@@ -850,11 +981,24 @@
     calcDpsAudit,
     runSmoke30,
     renderSimOutput,
+    runStageVerify,
   };
 
-  // URL ?sim=1 자동 실행 (window.jinanGame 초기화 완료 대기)
+  // URL ?sim=1 또는 ?verify=... 자동 실행 (window.jinanGame 초기화 완료 대기)
   window.addEventListener('DOMContentLoaded', () => {
     const params = new URLSearchParams(window.location.search);
+    const verifyStage = params.get('verify');
+    if (verifyStage) {
+      const waitV = () => {
+        if (!window.jinanGame) {
+          setTimeout(waitV, 16);
+          return;
+        }
+        setTimeout(() => runStageVerify(verifyStage), 30);
+      };
+      waitV();
+      return;
+    }
     if (params.get('sim') !== '1') return;
 
     const map = params.get('map') || 'maisan';

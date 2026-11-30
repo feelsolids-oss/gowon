@@ -300,7 +300,7 @@
       this.clearedModes = new Set(savedModes);
 
       this.records = profile && profile.records && typeof profile.records === 'object'
-        ? { ...profile.records }
+        ? JSON.parse(JSON.stringify(profile.records))
         : {};
       this.achievements = profile && profile.achievements && typeof profile.achievements === 'object'
         ? { ...profile.achievements }
@@ -312,6 +312,38 @@
         killsByType: rawStats.killsByType && typeof rawStats.killsByType === 'object' ? { ...rawStats.killsByType } : {},
         noLeakWins: typeof rawStats.noLeakWins === 'number' ? rawStats.noLeakWins : 0,
       };
+
+      // 기존 v1/v2 클리어 기록을 records ★1로 승격 (이미 기록이 있으면 유지)
+      for (const modeKey of this.clearedModes) {
+        const [mId, dId] = String(modeKey).split(':');
+        if (!MAPS[mId] || !DIFFICULTIES[dId]) continue;
+        if (!this.records[mId]) this.records[mId] = {};
+        if (!this.records[mId][dId]) {
+          this.records[mId][dId] = {
+            stars: 1,
+            bestWave: DIFFICULTIES[dId].maxWaves,
+            bestTime: null,
+            bestKills: 0,
+            noLeak: false,
+          };
+        } else if ((this.records[mId][dId].stars || 0) < 1) {
+          this.records[mId][dId].stars = 1;
+        }
+      }
+      for (const mId of this.clearedMaps) {
+        if (!MAPS[mId]) continue;
+        if (!this.records[mId]) this.records[mId] = {};
+        const hasAnyStar = Object.values(this.records[mId]).some((rec) => rec && (rec.stars || 0) >= 1);
+        if (!hasAnyStar) {
+          this.records[mId].easy = {
+            stars: 1,
+            bestWave: DIFFICULTIES.easy.maxWaves,
+            bestTime: null,
+            bestKills: 0,
+            noLeak: false,
+          };
+        }
+      }
 
       this.saveProfile();
     }
@@ -415,6 +447,8 @@
         btnEndless: document.getElementById('btn-endless'),
 
         resultEmoji: document.getElementById('result-emoji'),
+        resultStars: document.getElementById('result-stars'),
+        resultStarNote: document.getElementById('result-star-note'),
         resultTitle: document.getElementById('result-title'),
         resultDesc: document.getElementById('result-desc'),
         resWave: document.getElementById('res-wave'),
@@ -473,6 +507,7 @@
       this.totalKills = 0;
       this.totalLeaks = 0;
       this.waveLeaks = {};
+      this.runTimeSec = 0;
       this.waveActive = false;
       this.activeSpawners = [];
       this.paidBonusWaves = new Set();
@@ -513,6 +548,25 @@
       }, 2600);
     }
 
+    getMapBestStars(mapId) {
+      const mapRec = this.records && this.records[mapId];
+      if (!mapRec) return 0;
+      let best = 0;
+      for (const rec of Object.values(mapRec)) {
+        if (rec && typeof rec.stars === 'number' && rec.stars > best) best = rec.stars;
+      }
+      return best;
+    }
+
+    formatStarsHtml(stars) {
+      const s = Math.max(0, Math.min(3, stars || 0));
+      let html = '';
+      for (let i = 1; i <= 3; i++) {
+        html += `<span class="star-slot${i <= s ? ' filled' : ''}">${i <= s ? '★' : '☆'}</span>`;
+      }
+      return html;
+    }
+
     // ==================== 대기실(LOBBY) 렌더링 & 상점 해금 ====================
     renderLobby() {
       this.el.lobbyCoins.textContent = this.lobbyCoins;
@@ -523,12 +577,13 @@
       for (const id of MAP_ORDER) {
         const m = MAPS[id];
         const cleared = this.clearedMaps.has(id);
+        const bestStars = this.getMapBestStars(id);
         const btn = document.createElement('button');
         btn.className = `map-card${id === this.selectedMapId ? ' selected' : ''}`;
         btn.innerHTML = `
-          <div>
+          <div class="map-card-top">
             <span class="map-badge ${m.badgeClass}">${m.badge}</span>
-            ${cleared ? '<span class="map-cleared-tag">🏅 완료</span>' : ''}
+            ${bestStars > 0 ? `<span class="map-stars-tag" title="최고 별점">${this.formatStarsHtml(bestStars)}</span>` : (cleared ? '<span class="map-cleared-tag">🏅 완료</span>' : '')}
           </div>
           <div class="map-icon">${m.icon}</div>
           <div class="map-name">${m.name}</div>
@@ -545,11 +600,17 @@
       this.el.lobbyDiffList.innerHTML = '';
       for (const id of DIFFICULTY_ORDER) {
         const d = DIFFICULTIES[id];
-        const modeCleared = this.clearedModes.has(`${this.selectedMapId}:${id}`);
+        const rec = this.records && this.records[this.selectedMapId] ? this.records[this.selectedMapId][id] : null;
+        const stars = rec ? (rec.stars || 0) : 0;
+        const bestWaveText = rec && rec.bestWave > 0
+          ? (stars > 0
+            ? `${this.formatStarsHtml(stars)}${rec.bestTime ? ` · ${rec.bestTime}s` : ''}`
+            : `<span class="diff-best-wave">최고 W${rec.bestWave}/${d.maxWaves}</span>`)
+          : '';
         const btn = document.createElement('button');
         btn.className = `diff-card${id === this.selectedDifficultyId ? ' selected' : ''}`;
         btn.innerHTML = `
-          <div class="diff-name">${d.badge} ${modeCleared ? '🏅' : ''}</div>
+          <div class="diff-name">${d.badge} ${bestWaveText ? `<span class="diff-stars">${bestWaveText}</span>` : ''}</div>
           <div class="diff-desc">
             ${d.desc}<br/>
             최종 보스: <strong>${d.finalBossName}</strong><br/>
@@ -2019,19 +2080,69 @@
 
       const diff = this.getDifficulty();
       const maxW = this.getMaxWaves();
+      const mapId = this.selectedMapId;
+      const diffId = this.selectedDifficultyId;
+
+      // 별점 계산: ★1 클리어, ★2 생명 10+, ★3 누수 0 / 패배 ★0
+      const isNoLeak = Boolean(isVictory && this.totalLeaks === 0);
+      const earnedStars = !isVictory ? 0 : isNoLeak ? 3 : this.lives >= 10 ? 2 : 1;
+      const elapsedSec = Math.round((this.runTimeSec || 0) * 10) / 10;
+
+      if (!this.records[mapId]) this.records[mapId] = {};
+      const prevRec = this.records[mapId][diffId] || {
+        stars: 0,
+        bestWave: 0,
+        bestTime: null,
+        bestKills: 0,
+        noLeak: false,
+      };
+
+      if (isVictory) {
+        this.records[mapId][diffId] = {
+          stars: Math.max(prevRec.stars || 0, earnedStars),
+          bestWave: Math.max(prevRec.bestWave || 0, this.wave),
+          bestTime: prevRec.bestTime ? Math.min(prevRec.bestTime, elapsedSec) : elapsedSec,
+          bestKills: Math.max(prevRec.bestKills || 0, this.totalKills),
+          noLeak: Boolean(prevRec.noLeak || isNoLeak),
+        };
+        if (isNoLeak) {
+          this.stats.noLeakWins = (this.stats.noLeakWins || 0) + 1;
+        }
+      } else {
+        // 패배 시 ★0, bestWave만 갱신
+        this.records[mapId][diffId] = {
+          ...prevRec,
+          bestWave: Math.max(prevRec.bestWave || 0, this.wave),
+        };
+      }
+
       const rewardCoins = isVictory
         ? diff.rewardCoins
         : Math.max(15, Math.round((this.wave / maxW) * diff.rewardCoins * 0.65));
 
       this.lobbyCoins += rewardCoins;
       if (isVictory) {
-        this.clearedMaps.add(this.selectedMapId);
-        this.clearedModes.add(`${this.selectedMapId}:${this.selectedDifficultyId}`);
+        this.clearedMaps.add(mapId);
+        this.clearedModes.add(`${mapId}:${diffId}`);
         this.renderEncyclopedia();
       }
       this.saveProfile();
 
       this.el.resultOverlay.classList.remove('hidden');
+      if (this.el.resultStars) {
+        this.el.resultStars.innerHTML = this.formatStarsHtml(earnedStars);
+      }
+      if (this.el.resultStarNote) {
+        const starLabels = [
+          '별점 미획득 (클리어 시 ★1)',
+          '★1 클리어 (생명 10+ 시 ★2)',
+          '★★ 생명 10+ 클리어 (무누수 시 ★3)',
+          '★★★ 무누수 완벽 클리어!',
+        ];
+        const bestStars = this.records[mapId][diffId].stars || 0;
+        const bestWave = this.records[mapId][diffId].bestWave || 0;
+        this.el.resultStarNote.textContent = `${starLabels[earnedStars]} · 최고 ★${bestStars} / W${bestWave}`;
+      }
       this.el.resWave.textContent = `${this.wave} / ${maxW}`;
       this.el.resKills.textContent = this.totalKills;
       this.el.resReward.textContent = `+${rewardCoins} 💰`;
@@ -2143,6 +2254,7 @@
       if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
 
       const simDt = dt * this.speedMult;
+      if (this.wave > 0) this.runTimeSec += simDt;
       let hudDirty = false;
 
       if (this.spaCooldown > 0) {
