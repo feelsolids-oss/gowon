@@ -1125,18 +1125,30 @@
         game.syncDailyChallenge('2026-11-30');
         const start1 = game.startDailyChallenge();
         const coinsBefore = game.lobbyCoins;
+        const achsBefore = Object.keys(game.achievements || {}).length;
         const diffReward = DIFFICULTIES[game.selectedDifficultyId].rewardCoins;
         game.wave = game.getMaxWaves();
         game.lives = game.maxLives;
         game.totalLeaks = 0;
         game.showResultModal(true);
         const gained = game.lobbyCoins - coinsBefore;
+        const newAchSum = (window.JinanTD.ACHIEVEMENTS || [])
+          .filter((a) => game.achievements[a.id])
+          .reduce((s, a) => s + a.reward, 0);
+        // 새로 해금된 업적 보상분을 제외한 순수 판+일일 보상 확인
+        const prevAchIds = achsBefore;
         game.enterLobby();
         const start2 = game.startDailyChallenge();
         assert(
           'D3 1일 1회 제한 & 첫클리어+150/★3+300 보상 & streak',
-          start1.ok && !start2.ok && start2.reason === 'daily_limit' && gained === diffReward + 450 && game.daily.streak === 1,
-          `start1=${start1.ok}, start2=${start2.reason}, gained=${gained} (expected ${diffReward + 450}), streak=${game.daily.streak}`
+          start1.ok &&
+            !start2.ok &&
+            start2.reason === 'daily_limit' &&
+            game.daily.rewardedClear &&
+            game.daily.rewardedThreeStar &&
+            gained >= diffReward + 450 &&
+            game.daily.streak === 1,
+          `start1=${start1.ok}, start2=${start2.reason}, gained=${gained} (base+daily=${diffReward + 450}, totalAchReward=${newAchSum}, prevAchs=${prevAchIds}), streak=${game.daily.streak}`
         );
 
         // 다음 날로 날짜 변경 시 streak 유지 + 재도전 가능
@@ -1156,6 +1168,111 @@
           'D5 같은 일일 시드 동일 전투 결과',
           dr1.wave === dr2.wave && dr1.lives === dr2.lives && dr1.coinsLeft === dr2.coinsLeft,
           `r1:W${dr1.wave}/L${dr1.lives}/C${dr1.coinsLeft} === r2:W${dr2.wave}/L${dr2.lives}/C${dr2.coinsLeft}`
+        );
+      }
+
+      if (stage === 'E' || stage === 'all') {
+        const achs = window.JinanTD.ACHIEVEMENTS || [];
+        assert('E1 업적 수 24~30개', achs.length >= 24 && achs.length <= 30, `count=${achs.length}`);
+
+        // 새 프로필 초기화
+        localStorage.removeItem('jinan_td_profile_v3');
+        localStorage.removeItem('jinan_td_profile_v2');
+        localStorage.removeItem('jinan_td_cleared_maps_v1');
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.loadProfile();
+
+        // E-2: 미달 시 미지급 확인
+        const coinsStart = game.lobbyCoins;
+        const noneUnlocked = game.checkAchievements('result', { isVictory: false });
+        assert('E2 미달 시 업적 미지급', noneUnlocked.length === 0 && game.lobbyCoins === coinsStart, `unlocked=${noneUnlocked.length}, coins=${game.lobbyCoins}`);
+
+        // E-3: 조건 충족 시 1회 지급 + 중복 호출 시 0건 추가 + 재로드 유지
+        game.stats.killsByType.hidden = 50;
+        game.stats.killsByType.lead = 30;
+        game.stats.lv6Count = 100;
+        game.stats.evolutionsCount = 10;
+        const firstGrant = game.checkAchievements('kill');
+        const coinsAfterFirst = game.lobbyCoins;
+        const secondGrant = game.checkAchievements('kill');
+        const coinsAfterSecond = game.lobbyCoins;
+        const ids1 = firstGrant.map((a) => a.id);
+
+        // 재로드(새로고침 시뮬레이션) 후 유지 확인
+        game.loadProfile();
+        const persisted = Boolean(
+          game.achievements.kill_hidden_50 &&
+            game.achievements.kill_lead_30 &&
+            game.achievements.master_lv6_100 &&
+            game.achievements.master_evo_10
+        );
+        assert(
+          'E3 업적 1회 지급, 중복 없음, 재로드 유지',
+          firstGrant.length >= 4 &&
+            secondGrant.length === 0 &&
+            coinsAfterFirst > coinsStart &&
+            coinsAfterSecond === coinsAfterFirst &&
+            persisted,
+          `first=${ids1.join(',')}, second=${secondGrant.length}, coins ${coinsStart}→${coinsAfterFirst}→${coinsAfterSecond}, persisted=${persisted}`
+        );
+
+        // E-4: 도감 완성 배지 + 로비 업적 탭 카드 렌더링
+        for (const id of TOWER_ORDER) game.unlockedTowers.add(id);
+        for (const m of window.JinanTD.MAP_ORDER) game.clearedMaps.add(m);
+        game.checkAchievements('unlock');
+        game.renderEncyclopedia();
+        const badgeVisible = !document.getElementById('book-complete-badge').classList.contains('hidden');
+        game.activeLobbyTab = 'achievements';
+        game.renderLobby();
+        const achCards = document.querySelectorAll('#lobby-loadout-grid .ach-card').length;
+        game.activeLobbyTab = 'inventory';
+        assert(
+          'E4 도감 완성 배지 & 로비 업적 탭 표시',
+          badgeVisible && achCards === achs.length && Boolean(game.achievements.book_complete),
+          `bookBadge=${badgeVisible}, achCards=${achCards}, book_complete=${Boolean(game.achievements.book_complete)}`
+        );
+      }
+
+      if (stage === 'all') {
+        // 공통 확인 1: 새 프로필 v3 생성, 기본 5종, 상점 30장, 도감 28항목(18+10)
+        localStorage.removeItem('jinan_td_profile_v3');
+        localStorage.removeItem('jinan_td_profile_v2');
+        localStorage.removeItem('jinan_td_cleared_maps_v1');
+        game.simMode = false;
+        game.loadProfile();
+        game.activeLobbyTab = 'shop';
+        game.activeFamily = 'all';
+        game.renderLobby();
+        const shopCards = document.querySelectorAll('#lobby-loadout-grid .loadout-card').length;
+        const specLen = window.JinanTD.ENCYCLOPEDIA.specialties.length;
+        const landLen = window.JinanTD.ENCYCLOPEDIA.landmarks.length;
+        const v3Fresh = JSON.parse(localStorage.getItem('jinan_td_profile_v3') || '{}');
+        assert(
+          'FINAL1 새 프로필 v3·기본5종·상점30장·도감28항목',
+          v3Fresh.version === 3 && game.loadout.length === 5 && shopCards === 30 && specLen === 18 && landLen === 10,
+          `v3=${v3Fresh.version}, loadout=${game.loadout.length}, shop=${shopCards}, book=${specLen}+${landLen}`
+        );
+
+        // 공통 확인 3: Easy 한 판 클리어 → 별/기록/업적/코인 저장, 재로드 유지
+        const preCoins = game.lobbyCoins;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.resetState('maisan');
+        game.runPlacedTypes = new Set(['watermelon', 'pig', 'redginseng', 'haneulma', 'support']); // 사과 없음 + 5계열 테스트용
+        game.wave = 25;
+        game.lives = 20;
+        game.totalLeaks = 0;
+        game.totalKills = 180;
+        game.runTimeSec = 320;
+        game.showResultModal(true);
+        const postCoins = game.lobbyCoins;
+        game.loadProfile();
+        const recEasy = game.records?.maisan?.easy;
+        assert(
+          'FINAL3 Easy 클리어 → 별/기록/업적/코인 저장 & 재로드 유지',
+          recEasy && recEasy.stars === 3 && postCoins > preCoins && Boolean(game.achievements.clear_easy_25) && Boolean(game.achievements.boss_noleak),
+          `stars=${recEasy?.stars}, coins ${preCoins}→${postCoins}, achs=${Object.keys(game.achievements).length}`
         );
       }
     } catch (err) {

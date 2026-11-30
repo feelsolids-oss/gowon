@@ -15,6 +15,7 @@
     TOWER_ORDER,
     ENEMIES,
     ENCYCLOPEDIA,
+    ACHIEVEMENTS,
     getWaveDef,
     getWaveClearBonus,
     getSkipBonus,
@@ -574,6 +575,7 @@
         lobbySlotsBar: document.getElementById('lobby-slots-bar'),
         lobbyDeckTags: document.getElementById('lobby-deck-tags'),
         lobbyFamilyFilters: document.getElementById('lobby-family-filters'),
+        lobbyAchCount: document.getElementById('lobby-ach-count'),
         lobbyToast: document.getElementById('lobby-toast'),
         lobbyLoadoutGrid: document.getElementById('lobby-loadout-grid'),
         summaryMap: document.getElementById('summary-map'),
@@ -621,6 +623,8 @@
         resultOverlay: document.getElementById('result-overlay'),
         bookOverlay: document.getElementById('book-overlay'),
         bookContent: document.getElementById('book-content'),
+        bookCompleteBadge: document.getElementById('book-complete-badge'),
+        bookSub: document.getElementById('book-sub'),
         bookTabSpecialties: document.getElementById('book-tab-specialties'),
         bookTabLandmarks: document.getElementById('book-tab-landmarks'),
 
@@ -709,6 +713,7 @@
       this.intermissionTimer = 0;
 
       this.towers = [];
+      this.runPlacedTypes = new Set();
       this.enemies = [];
       this.projectiles = [];
       this.particles = [];
@@ -898,8 +903,16 @@
         }
       }
 
-      // 3-3. 계열 필터 칩 상태 갱신
+      // 3-3. 계열 필터 칩 상태 갱신 (업적 탭에서는 숨김)
+      const totalAch = Array.isArray(ACHIEVEMENTS) ? ACHIEVEMENTS.length : 0;
+      const doneAch = Array.isArray(ACHIEVEMENTS)
+        ? ACHIEVEMENTS.filter((a) => Boolean(this.achievements && this.achievements[a.id])).length
+        : 0;
+      if (this.el.lobbyAchCount) {
+        this.el.lobbyAchCount.textContent = `${doneAch}/${totalAch}`;
+      }
       if (this.el.lobbyFamilyFilters) {
+        this.el.lobbyFamilyFilters.classList.toggle('hidden', this.activeLobbyTab === 'achievements');
         this.el.lobbyFamilyFilters.querySelectorAll('.family-chip').forEach((chip) => {
           chip.classList.toggle('active', chip.dataset.family === this.activeFamily);
         });
@@ -959,7 +972,7 @@
           });
           this.el.lobbyLoadoutGrid.appendChild(btn);
         }
-      } else {
+      } else if (this.activeLobbyTab === 'shop') {
         // 🛒 타워 상점 탭
         for (const id of filteredOrder) {
           const def = TOWERS[id];
@@ -990,6 +1003,26 @@
           if (buyBtn) {
             buyBtn.addEventListener('click', () => this.unlockTower(id));
           }
+          this.el.lobbyLoadoutGrid.appendChild(card);
+        }
+      } else {
+        // 🏅 업적 탭
+        const list = Array.isArray(ACHIEVEMENTS) ? ACHIEVEMENTS : [];
+        for (const ach of list) {
+          const unlocked = Boolean(this.achievements && this.achievements[ach.id]);
+          const card = document.createElement('div');
+          card.className = `loadout-card ach-card${unlocked ? ' equipped' : ' locked'}`;
+          card.style.cursor = 'default';
+          card.innerHTML = `
+            <span class="loadout-slot-badge">${unlocked ? '✅ 달성' : `💰 +${ach.reward}`}</span>
+            <div class="loadout-avatar" style="background:${unlocked ? '#fff3cc' : '#efede6'}">${ach.emoji}</div>
+            <div class="loadout-info">
+              <div class="loadout-name">${ach.name}</div>
+              <div class="loadout-badges-row"><span class="card-family-badge">${ach.cat}</span></div>
+              <div class="loadout-desc">${ach.desc}</div>
+              <div class="loadout-meta">${unlocked ? `보상 💰+${ach.reward} 브루코인 지급 완료` : `보상 💰+${ach.reward} 브루코인`}</div>
+            </div>
+          `;
           this.el.lobbyLoadoutGrid.appendChild(card);
         }
       }
@@ -1024,9 +1057,100 @@
         this.loadout.push(id);
       }
       this.saveProfile();
+      this.checkAchievements('unlock');
       this.sound.upgrade();
       this.showLobbyToast(`🎉 ${def.emoji} ${def.name} 영구 해금 완료!`);
       this.renderLobby();
+    }
+
+    getTotalStars() {
+      let total = 0;
+      for (const mapRec of Object.values(this.records || {})) {
+        if (!mapRec) continue;
+        for (const rec of Object.values(mapRec)) {
+          if (rec && typeof rec.stars === 'number') total += rec.stars;
+        }
+      }
+      return total;
+    }
+
+    checkAchievements(event, ctx = {}) {
+      if (this.simMode || !Array.isArray(ACHIEVEMENTS)) return [];
+      const newly = [];
+      const kills = (this.stats && this.stats.killsByType) || {};
+      const unlockedCount = this.unlockedTowers.size;
+      const allMapsCleared = MAP_ORDER.every((m) => this.clearedMaps.has(m));
+      const totalStars = this.getTotalStars();
+      const placed = Array.isArray(ctx.placedTypes) ? ctx.placedTypes : [...(this.runPlacedTypes || [])];
+
+      const isVictory = Boolean(ctx.isVictory);
+      const diffId = ctx.diffId || this.selectedDifficultyId;
+      const isNoLeak = Boolean(ctx.isNoLeak);
+      const isDaily = Boolean(ctx.isDaily);
+
+      const placedFamilies = new Set(
+        placed.map((id) => (TOWERS[id] ? TOWERS[id].family : null)).filter(Boolean)
+      );
+      const usedSupport = placed.some((id) => TOWERS[id] && TOWERS[id].isSupport);
+      const usedFarm = placed.some((id) => TOWERS[id] && TOWERS[id].isFarm);
+      const usedApple = placed.includes('apple');
+
+      const testMap = {
+        col_10: () => unlockedCount >= 10,
+        col_20: () => unlockedCount >= 20,
+        col_30: () => unlockedCount >= 30,
+        book_landmarks: () => allMapsCleared,
+        book_complete: () => allMapsCleared && unlockedCount >= 30,
+        stars_6: () => totalStars >= 6,
+        stars_15: () => totalStars >= 15,
+
+        kill_hidden_50: () => (kills.hidden || 0) >= 50,
+        kill_lead_30: () => (kills.lead || 0) >= 30,
+        kill_flying_50: () => (kills.flying || 0) >= 50,
+        kill_breaker_30: () => (kills.breaker || 0) >= 30,
+        kill_total_500: () => (kills.total || 0) >= 500,
+        clear_easy_25: () => isVictory && diffId === 'easy' && this.wave >= 25,
+        clear_molten_35: () => isVictory && diffId === 'molten' && this.wave >= 35,
+        boss_noleak: () => isVictory && isNoLeak,
+
+        comp_no_apple_easy: () => isVictory && !usedApple,
+        comp_no_support_molten: () => isVictory && (diffId === 'molten' || diffId === 'fallen') && !usedSupport,
+        comp_five_family: () => isVictory && ['A', 'B', 'C', 'D', 'E'].every((f) => placedFamilies.has(f)),
+        comp_no_farm_clear: () => isVictory && !usedFarm,
+        comp_all_maps_easy: () => allMapsCleared,
+        comp_daily_clear: () => isVictory && isDaily,
+
+        master_lv6_10: () => (this.stats.lv6Count || 0) >= 10,
+        master_lv6_100: () => (this.stats.lv6Count || 0) >= 100,
+        master_evo_1: () => (this.stats.evolutionsCount || 0) >= 1,
+        master_evo_10: () => (this.stats.evolutionsCount || 0) >= 10,
+        master_daily_streak_3: () => this.daily && (this.daily.streak || 0) >= 3,
+      };
+
+      for (const ach of ACHIEVEMENTS) {
+        if (this.achievements[ach.id]) continue;
+        const fn = testMap[ach.id];
+        if (fn && fn()) {
+          this.achievements[ach.id] = { unlockedAt: Date.now(), reward: ach.reward };
+          this.lobbyCoins += ach.reward;
+          newly.push(ach);
+        }
+      }
+
+      if (newly.length > 0) {
+        this.saveProfile();
+        const first = newly[0];
+        const more = newly.length > 1 ? ` 외 ${newly.length - 1}건` : '';
+        const msg = `🏅 업적 달성: [${first.name}]${more} (+${newly.reduce((s, a) => s + a.reward, 0)} 브루코인)!`;
+        if (this.inLobby) {
+          this.showLobbyToast(msg);
+          this.renderLobby();
+        } else {
+          this.showToast(msg);
+        }
+      }
+
+      return newly;
     }
 
     toggleLoadoutTower(id) {
@@ -1211,6 +1335,17 @@
       }
       if (this.el.bookTabLandmarks) {
         this.el.bookTabLandmarks.textContent = `🗺️ 진안 관광지 (${ENCYCLOPEDIA.landmarks.length})`;
+      }
+      const isBookComplete =
+        MAP_ORDER.every((m) => this.clearedMaps.has(m)) &&
+        this.unlockedTowers.size >= TOWER_ORDER.length;
+      if (this.el.bookCompleteBadge) {
+        this.el.bookCompleteBadge.classList.toggle('hidden', !isBookComplete);
+      }
+      if (this.el.bookSub) {
+        this.el.bookSub.textContent = isBookComplete
+          ? `🏆 진안 특산물 ${ENCYCLOPEDIA.specialties.length}종 · 관광지 ${ENCYCLOPEDIA.landmarks.length}곳 도감 완성!`
+          : `도감 진행도: 타워 ${this.unlockedTowers.size}/${TOWER_ORDER.length}종 · 관광지 스탬프 ${this.clearedMaps.size}/${MAP_ORDER.length}곳`;
       }
       this.el.bookContent.innerHTML = '';
 
@@ -1514,6 +1649,7 @@
       this.coins -= def.cost;
       const tower = new Tower(col, row, type, isCliff);
       this.towers.push(tower);
+      if (this.runPlacedTypes) this.runPlacedTypes.add(type);
       this.recalculateAuras();
       this.syncWaveModTowerEffects();
 
@@ -1547,6 +1683,10 @@
       tower.totalSpent += cost;
       tower.level += 1;
       this.recalculateAuras();
+      if (!this.simMode && tower.level >= def.levels.length - 1) {
+        this.stats.lv6Count = (this.stats.lv6Count || 0) + 1;
+        this.checkAchievements('upgrade');
+      }
       return { ok: true, level: tower.level, cost };
     }
 
@@ -1673,6 +1813,7 @@
       if (!this.simMode) {
         this.stats.evolutionsCount = (this.stats.evolutionsCount || 0) + 1;
         this.saveProfile();
+        this.checkAchievements('evolve');
       }
 
       this.sound.upgrade();
@@ -1725,6 +1866,11 @@
       const newStats = t.getStats();
       const maxIdx = t.getDef().levels.length - 1;
       const displayLv = t.level + 1;
+      if (!this.simMode && t.level >= maxIdx) {
+        this.stats.lv6Count = (this.stats.lv6Count || 0) + 1;
+        this.saveProfile();
+        this.checkAchievements('upgrade');
+      }
       const lvLabel = t.level >= maxIdx ? 'MAX!' : `Lv.${displayLv}!`;
       this.addFloatingText(t.x, t.y - 26, `⬆️ ${lvLabel}`, '#ffe875', true);
       if (newStats.unlockNote) {
@@ -2050,6 +2196,16 @@
         enemy.dead = true;
         this.totalKills += 1;
         if (killerTower) killerTower.kills += 1;
+        if (!this.simMode && this.stats && this.stats.killsByType) {
+          const kb = this.stats.killsByType;
+          kb.total = (kb.total || 0) + 1;
+          if (enemy.hidden) kb.hidden = (kb.hidden || 0) + 1;
+          if (enemy.lead) kb.lead = (kb.lead || 0) + 1;
+          if (enemy.flying) kb.flying = (kb.flying || 0) + 1;
+          if (enemy.def && enemy.def.isBreaker) kb.breaker = (kb.breaker || 0) + 1;
+          if (enemy.isBoss) kb.boss = (kb.boss || 0) + 1;
+          this.checkAchievements('kill');
+        }
         this.sound.kill();
 
         this.spawnBurst(enemy.x, enemy.y, enemy.def.color, enemy.isBoss ? 26 : 11);
@@ -2571,6 +2727,17 @@
       if (isVictory) {
         this.clearedMaps.add(mapId);
         this.clearedModes.add(`${mapId}:${diffId}`);
+      }
+      const newAchs = this.checkAchievements('result', {
+        isVictory,
+        mapId,
+        diffId,
+        isNoLeak,
+        placedTypes: [...(this.runPlacedTypes || [])],
+        isDaily: this.isDailyRun,
+      });
+      const achRewardCoins = newAchs.reduce((s, a) => s + a.reward, 0);
+      if (isVictory) {
         this.renderEncyclopedia();
       }
       this.saveProfile();
@@ -2591,12 +2758,13 @@
         ];
         const bestStars = this.records[mapId][diffId].stars || 0;
         const bestWave = this.records[mapId][diffId].bestWave || 0;
-        const dailyTag = this.isDailyRun ? ` · 📅 일일 보너스 +${dailyBonus}💰` : '';
-        this.el.resultStarNote.textContent = `${starLabels[earnedStars]} · 최고 ★${bestStars} / W${bestWave}${dailyTag}`;
+        const dailyTag = this.isDailyRun ? ` · 📅 일일 +${dailyBonus}💰` : '';
+        const achTag = newAchs.length > 0 ? ` · 🏅 업적 ${newAchs.length}건 (+${achRewardCoins}💰)` : '';
+        this.el.resultStarNote.textContent = `${starLabels[earnedStars]} · 최고 ★${bestStars} / W${bestWave}${dailyTag}${achTag}`;
       }
       this.el.resWave.textContent = `${this.wave} / ${maxW}`;
       this.el.resKills.textContent = this.totalKills;
-      this.el.resReward.textContent = `+${totalRewardCoins} 💰`;
+      this.el.resReward.textContent = `+${totalRewardCoins + achRewardCoins} 💰`;
 
       if (isVictory) {
         this.sound.victory();

@@ -1790,6 +1790,43 @@
     ],
   };
 
+  // 업적 26종 (수집 / 전투 / 조합 / 숙련)
+  const ACHIEVEMENTS = [
+    // 수집 (7)
+    { id: 'col_10', cat: '수집', emoji: '🎒', name: '수호대 수집가', desc: '타워 10종 영구 해금', reward: 100 },
+    { id: 'col_20', cat: '수집', emoji: '🧭', name: '고원의 지휘관', desc: '타워 20종 영구 해금', reward: 250 },
+    { id: 'col_30', cat: '수집', emoji: '👑', name: '진안 수호대 완전체', desc: '타워 30종 전원 해금', reward: 600 },
+    { id: 'book_landmarks', cat: '수집', emoji: '🗺️', name: '진안 관광지 정복', desc: '3개 진안 관광지 모두 클리어', reward: 250 },
+    { id: 'book_complete', cat: '수집', emoji: '📖', name: '진안 자원 도감 마스터', desc: '도감 완성 (30종 해금 + 3개 관광지 클리어)', reward: 500 },
+    { id: 'stars_6', cat: '수집', emoji: '⭐', name: '별빛 수호자', desc: '누적 별점 6개 달성', reward: 150 },
+    { id: 'stars_15', cat: '수집', emoji: '🌟', name: '고원의 별자리', desc: '누적 별점 15개 달성', reward: 400 },
+
+    // 전투 (8)
+    { id: 'kill_hidden_50', cat: '전투', emoji: '👁️', name: '안개 너머의 눈', desc: '은신(Hidden) 적 50마리 처치', reward: 150 },
+    { id: 'kill_lead_30', cat: '전투', emoji: '⚙️', name: '강철 분쇄자', desc: '납(Lead) 중장갑 30마리 처치', reward: 150 },
+    { id: 'kill_flying_50', cat: '전투', emoji: '🪽', name: '고원 대공 에이스', desc: '비행(Flying) 적 50마리 처치', reward: 150 },
+    { id: 'kill_breaker_30', cat: '전투', emoji: '💥', name: '바위 격파왕', desc: '분열(Breaker) 적 30마리 처치', reward: 150 },
+    { id: 'kill_total_500', cat: '전투', emoji: '⚔️', name: '수호대 베테랑', desc: '누적 침입자 500마리 처치', reward: 200 },
+    { id: 'clear_easy_25', cat: '전투', emoji: '🟢', name: '고원의 첫 승리', desc: 'Easy 25웨이브 클리어', reward: 150 },
+    { id: 'clear_molten_35', cat: '전투', emoji: '🔥', name: '화염을 이긴 자', desc: 'Molten 35웨이브 클리어', reward: 300 },
+    { id: 'boss_noleak', cat: '전투', emoji: '🛡️', name: '보스 무누수 완벽 방어', desc: '누수 0(★3)으로 최종 보스 격파 클리어', reward: 350 },
+
+    // 조합 (6)
+    { id: 'comp_no_apple_easy', cat: '조합', emoji: '🚫', name: '사과 없이도 든든해', desc: '사과 배치 없이 Easy 이상 클리어', reward: 250 },
+    { id: 'comp_no_support_molten', cat: '조합', emoji: '💪', name: '순수 화력의 증명', desc: '서포트 타워 0기로 Molten 이상 클리어', reward: 400 },
+    { id: 'comp_five_family', cat: '조합', emoji: '🌈', name: '오색 진안 연합', desc: 'A·B·C·D·E 5계열 타워 모두 배치해 클리어', reward: 350 },
+    { id: 'comp_no_farm_clear', cat: '조합', emoji: '🌾', name: '농장 없이 버텼다', desc: '농장 0기로 스테이지 클리어', reward: 200 },
+    { id: 'comp_all_maps_easy', cat: '조합', emoji: '⛰️', name: '진안 전역 수호', desc: '마이산·용담호·운일암반일암 모두 클리어', reward: 300 },
+    { id: 'comp_daily_clear', cat: '조합', emoji: '📅', name: '오늘의 수호자', desc: '일일 도전 1회 클리어', reward: 200 },
+
+    // 숙련 (5)
+    { id: 'master_lv6_10', cat: '숙련', emoji: '⬆️', name: '만렙 입문자', desc: '타워 Lv.6 달성 누적 10회', reward: 150 },
+    { id: 'master_lv6_100', cat: '숙련', emoji: '🏆', name: '진안 만렙 장인', desc: '타워 Lv.6 달성 누적 100회', reward: 500 },
+    { id: 'master_evo_1', cat: '숙련', emoji: '✨', name: '첫 번째 진화', desc: '타워 진화 1회 달성', reward: 120 },
+    { id: 'master_evo_10', cat: '숙련', emoji: '🌠', name: '진화의 대가', desc: '타워 진화 누적 10회 달성', reward: 400 },
+    { id: 'master_daily_streak_3', cat: '숙련', emoji: '🔥', name: '꾸준한 수호대', desc: '일일 도전 3일 연속 클리어', reward: 350 },
+  ];
+
   function computeBlockedTiles(mapDef) {
     const blocked = new Set();
     const wps = mapDef.waypoints;
@@ -1878,6 +1915,7 @@
   window.JinanTD.TOWER_ORDER = TOWER_ORDER;
   window.JinanTD.ENEMIES = ENEMIES;
   window.JinanTD.ENCYCLOPEDIA = ENCYCLOPEDIA;
+  window.JinanTD.ACHIEVEMENTS = ACHIEVEMENTS;
   window.JinanTD.getWaveDef = getWaveDef;
   window.JinanTD.getWaveClearBonus = getWaveClearBonus;
   window.JinanTD.getSkipBonus = getSkipBonus;
