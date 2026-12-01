@@ -3798,3 +3798,67 @@ a.title-live-ticker:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== 30종 타워 실물 고증 커스텀 SVG 아이콘 ==================== */
+.tower-svg-icon,
+.tower-svg-card,
+.tower-svg-slot,
+.tower-svg-dock,
+.tower-svg-insp,
+.tower-svg-book,
+.tower-svg-inline {
+  display: inline-block;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(38, 28, 16, 0.18));
+}
+
+.tower-svg-card {
+  width: 38px;
+  height: 38px;
+}
+
+.tower-svg-slot {
+  width: 34px;
+  height: 34px;
+}
+
+.tower-svg-dock {
+  width: 34px;
+  height: 34px;
+}
+
+.tower-svg-insp {
+  width: 38px;
+  height: 38px;
+}
+
+.tower-svg-book {
+  width: 36px;
+  height: 36px;
+}
+
+.tower-svg-inline {
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+  flex-shrink: 0;
+}
+
+.daily-chip,
+.summary-deck-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.deck-slot-emoji,
+.loadout-avatar,
+.shop-avatar,
+.insp-emoji,
+.book-item-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

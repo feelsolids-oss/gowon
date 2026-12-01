@@ -32,7 +32,16 @@
     getPathPixelPoints,
     SoundManager,
     JinanRenderer,
+    TowerIcons,
   } = window.JinanTD;
+
+  function renderTowerIcon(towerId, cls = 'tower-svg-icon', fallback = '') {
+    if (TowerIcons && TowerIcons.has(towerId)) {
+      const def = TOWERS[towerId];
+      return TowerIcons.renderImg(towerId, cls, def ? def.name : towerId);
+    }
+    return fallback || '';
+  }
 
   const STORAGE_KEY_PROFILE = 'jinan_td_profile_v3';
   const LEGACY_PROFILE_V2_KEY = 'jinan_td_profile_v2';
@@ -1117,7 +1126,7 @@
       }
       if (this.el.dailyChips) {
         const towerChips = dailySpec.loadout
-          .map((id) => TOWERS[id] ? `<span class="daily-chip">${TOWERS[id].emoji} ${TOWERS[id].name}</span>` : '')
+          .map((id) => TOWERS[id] ? `<span class="daily-chip">${renderTowerIcon(id, 'tower-svg-inline', TOWERS[id].emoji)} ${TOWERS[id].name}</span>` : '')
           .join('');
         const modChips = dailySpec.modOrder
           .slice(0, 3)
@@ -1199,7 +1208,7 @@
           slotBtn.title = `${def.name} 장착 해제`;
           slotBtn.innerHTML = `
             <span class="deck-slot-num">슬롯 ${i + 1}</span>
-            <span class="deck-slot-emoji">${def.emoji}</span>
+            <span class="deck-slot-emoji">${renderTowerIcon(towerId, 'tower-svg-slot', def.emoji)}</span>
             <span class="deck-slot-name">${def.name}</span>
           `;
           slotBtn.addEventListener('click', () => this.toggleLoadoutTower(towerId));
@@ -1306,7 +1315,7 @@
           btn.className = `loadout-card${equipped ? ' equipped' : ''}${!unlocked ? ' locked' : ''}`;
           btn.innerHTML = `
             <span class="loadout-slot-badge">${!unlocked ? '🔒 잠김' : equipped ? `슬롯 ${slotIdx + 1}` : '장착 가능'}</span>
-            <div class="loadout-avatar" style="background:${def.bgColor}">${def.emoji}</div>
+            <div class="loadout-avatar" style="background:${def.bgColor}">${renderTowerIcon(id, 'tower-svg-card', def.emoji)}</div>
             <div class="loadout-info">
               <div class="loadout-name">${def.name}</div>
               ${renderMetaBadges(def)}
@@ -1336,7 +1345,7 @@
           card.style.cursor = 'default';
           card.innerHTML = `
             <span class="loadout-slot-badge">${unlocked ? '✅ 보유 중' : `💰 ${def.unlockCost}`}</span>
-            <div class="loadout-avatar" style="background:${def.bgColor}">${def.emoji}</div>
+            <div class="loadout-avatar" style="background:${def.bgColor}">${renderTowerIcon(id, 'tower-svg-card', def.emoji)}</div>
             <div class="loadout-info">
               <div class="loadout-name">${def.name}</div>
               ${renderMetaBadges(def)}
@@ -1456,7 +1465,7 @@
         const def = TOWERS[id];
         const chip = document.createElement('span');
         chip.className = 'summary-deck-chip';
-        chip.textContent = `${def.emoji} ${def.name}`;
+        chip.innerHTML = `${renderTowerIcon(id, 'tower-svg-inline', def.emoji)} <span>${def.name}</span>`;
         this.el.summaryDeck.appendChild(chip);
       }
       this.el.btnDeploy.disabled = this.loadout.length === 0;
@@ -3019,7 +3028,7 @@
         btn.innerHTML = `
           <div class="shop-avatar" style="background:${def.bgColor}">
             <span class="shop-hotkey">${i + 1}</span>
-            <span>${def.emoji}</span>
+            ${renderTowerIcon(id, 'tower-svg-dock', `<span>${def.emoji}</span>`)}
           </div>
           <div class="shop-info">
             <div class="shop-top">
@@ -3064,9 +3073,13 @@
         for (const item of ENCYCLOPEDIA.specialties) {
           const card = document.createElement('div');
           card.className = 'book-item';
+          const specTowerId = TowerIcons ? TowerIcons.resolveSpecialtyId(item.name) : null;
+          const iconMarkup = specTowerId
+            ? renderTowerIcon(specTowerId, 'tower-svg-book', item.emoji)
+            : item.emoji;
           card.innerHTML = `
             <div class="book-item-top">
-              <div class="book-item-emoji">${item.emoji}</div>
+              <div class="book-item-emoji">${iconMarkup}</div>
               <div>
                 <div class="book-item-name">${item.name}</div>
                 <div class="book-item-tag">${item.tag}</div>
@@ -4393,7 +4406,7 @@
       const displayLv = t.level + 1;
       const evo = t.getEvolution();
 
-      this.el.inspEmoji.textContent = def.emoji;
+      this.el.inspEmoji.innerHTML = renderTowerIcon(t.type, 'tower-svg-insp', def.emoji);
       this.el.inspName.textContent = evo ? evo.name : def.name;
       this.el.inspLevel.textContent = evo
         ? `✨ 진화 MAX`

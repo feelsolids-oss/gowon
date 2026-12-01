@@ -3475,8 +3475,25 @@
         return;
       }
 
-      // ② 각 진안 특산물/명소 30종 전용 커스텀 2.5D 본체 렌더링 (폴백)
-      this.drawTowerBody(ctx, type, level, angle, recoil, time);
+      // ② 각 진안 특산물/명소 30종 실물 고증 커스텀 SVG 벡터 본체 (미로드 시 절차적 Canvas 폴백)
+      const svgIcon = window.JinanTD && window.JinanTD.TowerIcons
+        ? window.JinanTD.TowerIcons.getCanvasImage(type)
+        : null;
+      if (svgIcon) {
+        const tierScale = level >= 4 ? 1.12 : level >= 2 ? 1.05 : 1.0;
+        const breathe = 1 + Math.sin(time * 3.4 + (x + y) * 0.02) * 0.028;
+        const drawSize = 36 * tierScale;
+        ctx.save();
+        if (Math.cos(angle) < -0.22 && type !== 'farm' && type !== 'support' && type !== 'doltab' && type !== 'spa' && type !== 'unilam' && type !== 'windcave' && type !== 'gubong' && type !== 'seongsu') {
+          ctx.scale(-breathe, 1 / breathe);
+        } else {
+          ctx.scale(breathe, 1 / breathe);
+        }
+        ctx.drawImage(svgIcon, -drawSize / 2, -drawSize / 2 - 2, drawSize, drawSize);
+        ctx.restore();
+      } else {
+        this.drawTowerBody(ctx, type, level, angle, recoil, time);
+      }
 
       // ③ 타겟 방향으로 부드럽게 회전하는 무기/발사 파츠 + 반동 + 포구 섬광(Muzzle Flash)
       this.drawTowerWeapon(ctx, type, level, angle, recoil, time);
@@ -5970,7 +5987,10 @@
       const maxIdx = def.levels.length - 1;
       const maxDisp = def.levels.length;
       const lvLabel = evo ? '✨진화 MAX' : t.level >= maxIdx ? `Lv.${maxDisp} MAX` : `Lv.${t.level + 1}/${maxDisp}`;
-      const titleText = `${def.emoji} ${evo ? evo.name : def.name}`;
+      const proxIcon = window.JinanTD && window.JinanTD.TowerIcons
+        ? window.JinanTD.TowerIcons.getCanvasImage(t.type)
+        : null;
+      const titleText = proxIcon ? (evo ? evo.name : def.name) : `${def.emoji} ${evo ? evo.name : def.name}`;
 
       // 핵심 스탯 문자열
       let statLine = '';
@@ -6051,11 +6071,16 @@
       ctx.closePath();
       ctx.fill();
 
-      // 1행: 이름 + 레벨 배지
+      // 1행: 실물 고증 아이콘 + 이름 + 레벨 배지
       ctx.textAlign = 'left';
+      let titleOffsetX = cx + 11;
+      if (proxIcon) {
+        ctx.drawImage(proxIcon, cx + 9, cy + 5, 19, 19);
+        titleOffsetX = cx + 31;
+      }
       ctx.fillStyle = '#33291e';
       ctx.font = '800 13px "Noto Sans KR", sans-serif';
-      ctx.fillText(titleText, cx + 11, cy + 20);
+      ctx.fillText(titleText, titleOffsetX, cy + 20);
 
       ctx.font = '800 10px "Noto Sans KR", sans-serif';
       const lvW = ctx.measureText(lvLabel).width + 12;
