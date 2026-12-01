@@ -3593,6 +3593,84 @@ html, body {
   transform: translateY(-1px);
 }
 
+/* ==================== 전용 랭킹 게시판 이동 버튼 ==================== */
+a.title-live-ticker {
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+a.title-live-ticker:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 224, 130, 0.72);
+  background: rgba(15, 42, 30, 0.84);
+}
+
+.title-ranking-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #ece3d2;
+}
+
+.title-ranking-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 14px;
+  text-decoration: none;
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 15.5px;
+  color: #5c3a00;
+  background: linear-gradient(180deg, #fff4c2 0%, #ffd86b 100%);
+  border: 2px solid #eab308;
+  box-shadow: 0 4px 12px rgba(217, 155, 16, 0.24), 0 2px 0 #c98a07;
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+
+.title-ranking-link:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.04);
+  box-shadow: 0 6px 16px rgba(217, 155, 16, 0.34), 0 3px 0 #c98a07;
+}
+
+.ranking-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  background: linear-gradient(180deg, #fff5c4 0%, #ffdb70 100%) !important;
+  color: #5c3a00 !important;
+  border: 2px solid #e3a718 !important;
+  font-weight: 800;
+  box-shadow: 0 3px 8px rgba(217, 155, 16, 0.22);
+}
+
+.ranking-nav-btn:hover {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.ranking-modal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  background: linear-gradient(180deg, #ffe27a 0%, #f5b922 100%) !important;
+  color: #4f3100 !important;
+  border: 2px solid #d49408 !important;
+  box-shadow: 0 4px 10px rgba(212, 148, 8, 0.28);
+}
+
+.ranking-modal-btn:hover {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
 @media (max-width: 640px) {
   .title-hero {
     flex-direction: column;

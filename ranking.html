@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🏆 진안고원 수호대 — 실시간 랭킹 게시판 (명예의 전당)</title>
+  <meta name="theme-color" content="#2d6a3e" />
+  <meta name="description" content="진안군 11개 읍·면(Top 5) · 31개 학교(Top 3) · 개인 명예의 전당 실시간 랭킹 게시판! 지금 우리 학교 순위를 확인하고 수호대에 참전하세요." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="진안고원 수호대 명예의 전당" />
+  <meta property="og:title" content="🏆 진안고원 수호대 — 실시간 진안 대항전 랭킹 게시판" />
+  <meta property="og:description" content="현재 진안군 1위 학교와 1위 읍·면은 어디? 우리 학교 대표 수호자 순위를 지금 바로 확인하고 참전해 보세요!" />
+  <meta property="og:url" content="https://feelsolids-oss.github.io/gowon/ranking.html" />
+  <meta property="og:locale" content="ko_KR" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="ranking.css" />
+</head>
+<body>
+  <div class="rank-app">
+    <!-- 상단 히어로 헤더 -->
+    <header class="rank-hero">
+      <div class="rank-hero-inner">
+        <div class="rank-brand">
+          <div class="rank-emblem" aria-hidden="true">🏆</div>
+          <div>
+            <div class="rank-eyebrow">전북특별자치도 진안군 공식 로컬 디펜스 · 실시간 순위표</div>
+            <h1 class="rank-main-title">진안고원 수호대 명예의 전당</h1>
+            <div class="rank-meta-line">
+              <span id="rank-season-badge" class="meta-pill">🏆 역대 명예의 전당</span>
+              <span id="rank-updated-at" class="meta-time">실시간 집계 불러오는 중...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="rank-top-actions">
+          <button type="button" id="btn-rank-refresh" class="rk-btn rk-btn-ghost" title="최신 랭킹 다시 불러오기">
+            🔄 실시간 새로고침
+          </button>
+          <button type="button" id="btn-rank-share-board" class="rk-btn rk-btn-gold">
+            📤 현재 순위표 카톡 공유
+          </button>
+          <a href="./" id="btn-back-to-game" class="rk-btn rk-btn-primary">
+            🚀 우리 학교 대표로 참전하기
+          </a>
+        </div>
+      </div>
+
+      <!-- 시즌 전광판 (현재 1위 읍·면 / 1위 학교 / 개인 1위 요약) -->
+      <div id="rank-spotlight-strip" class="rank-spotlight-strip">
+        <div class="spot-chip">
+          <span class="spot-label">👑 개인 1위</span>
+          <strong id="spot-player">집계 중...</strong>
+        </div>
+        <div class="spot-chip">
+          <span class="spot-label">🏫 학교 1위 (Top 3)</span>
+          <strong id="spot-school">집계 중...</strong>
+        </div>
+        <div class="spot-chip">
+          <span class="spot-label">🚩 읍·면 1위 (Top 5)</span>
+          <strong id="spot-region">집계 중...</strong>
+        </div>
+      </div>
+    </header>
+
+    <main class="rank-main">
+      <!-- 컨트롤 바: 시즌 전환 + 검색창 -->
+      <section class="rank-controls" aria-label="랭킹 시즌 및 검색">
+        <div class="season-switch" role="tablist" aria-label="시즌 선택">
+          <button type="button" id="btn-season-weekly" class="season-btn" data-season="weekly">
+            📅 이번 주 시즌 <small>(월요일 00시 KST 초기화)</small>
+          </button>
+          <button type="button" id="btn-season-alltime" class="season-btn active" data-season="alltime">
+            🏆 역대 명예의 전당
+          </button>
+        </div>
+
+        <div class="rank-search-box">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            id="rank-search-input"
+            class="rank-search-input"
+            placeholder="내 닉네임 · 우리 학교 · 읍·면 바로 검색..."
+            maxlength="30"
+            autocomplete="off"
+          />
+          <button type="button" id="btn-search-clear" class="search-clear hidden" aria-label="검색어 지우기">✕</button>
+        </div>
+      </section>
+
+      <!-- 초보자 유입 패널티 방지 안내 배너 -->
+      <div class="fairplay-banner">
+        💡 우리 학교·읍면 상위 에이스들의 점수로 겨루며, 초보 수호자가 많이 참여할수록 응원 열기가 올라갑니다!
+      </div>
+
+      <!-- 3대 랭킹 탭 -->
+      <nav class="rank-tabs" role="tablist" aria-label="랭킹 카테고리">
+        <button type="button" class="rank-tab active" data-rtab="players">
+          👑 개인 명예의 전당
+        </button>
+        <button type="button" class="rank-tab" data-rtab="schools">
+          🏫 학교 대표전 <span class="tab-sub">(Top 3 합산)</span>
+        </button>
+        <button type="button" class="rank-tab" data-rtab="regions">
+          🚩 11개 읍·면 대항전 <span class="tab-sub">(Top 5 합산)</span>
+        </button>
+      </nav>
+
+      <!-- Top 3 시각적 시상대 (Podium) -->
+      <section id="rank-podium" class="rank-podium" aria-label="상위 3위 시상대"></section>
+
+      <!-- 4위 이하(또는 검색 결과 전체) 게시판 테이블 -->
+      <section class="rank-board-card">
+        <div class="board-head">
+          <h2 id="board-title">👑 개인 명예의 전당 전체 순위</h2>
+          <span id="board-count" class="board-count">0명 참여</span>
+        </div>
+        <div id="rank-table-wrap" class="rank-table-wrap"></div>
+      </section>
+
+      <!-- 실시간 소속 응원 한마디 (출정 각오록) -->
+      <section id="cheer-board-section" class="cheer-board-card" aria-label="실시간 진안 응원 한줄 게시판">
+        <div class="cheer-head">
+          <div>
+            <h2>📣 실시간 진안 응원 한줄 게시판 (출정 각오록)</h2>
+            <p class="cheer-sub">소속 배지를 달고 우리 학교·읍면을 응원하거나 출정 각오를 남겨보세요! (40자 이내 · 1분 쿨타임)</p>
+          </div>
+          <span id="cheer-mode-badge" class="cheer-mode-badge">실시간</span>
+        </div>
+
+        <form id="cheer-form" class="cheer-form">
+          <div id="cheer-my-affil" class="cheer-my-affil">🔒 로그인 후 응원 가능</div>
+          <div class="cheer-input-row">
+            <input
+              type="text"
+              id="cheer-input"
+              class="cheer-input"
+              maxlength="40"
+              placeholder="예: 마령중 오늘 1등 탈환합니다🔥 (40자 이내)"
+              autocomplete="off"
+            />
+            <span id="cheer-char-count" class="cheer-char-count">0/40</span>
+            <button type="submit" id="btn-cheer-submit" class="rk-btn rk-btn-primary">📣 응원 등록</button>
+          </div>
+          <div id="cheer-feedback" class="cheer-feedback hidden"></div>
+        </form>
+
+        <div id="cheer-guest-cta" class="cheer-guest-cta hidden">
+          <span>로그인하면 내 읍·면·학교 배지를 달고 출정 각오를 남길 수 있어요!</span>
+          <a href="./" class="rk-btn rk-btn-gold rk-btn-sm">🔑 10초 간편 가입하고 응원하기</a>
+        </div>
+
+        <ul id="cheer-list" class="cheer-list"></ul>
+      </section>
+    </main>
+
+    <!-- 로그인 유저용 하단 고정(Sticky) 내 순위 요약 바 -->
+    <aside id="my-sticky-bar" class="my-sticky-bar" aria-label="내 소속 순위 요약"></aside>
+
+    <!-- 공유·알림 토스트 -->
+    <div id="rank-toast" class="rank-toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script defer src="data.js"></script>
+  <script defer src="cloud.js"></script>
+  <script defer src="ranking.js"></script>
+</body>
+</html>

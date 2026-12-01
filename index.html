@@ -27,11 +27,11 @@
       <canvas id="title-bg-canvas" class="title-bg-canvas" aria-hidden="true"></canvas>
 
       <div class="title-shell">
-        <!-- 실시간 진안 대항전 미니 전광판 -->
-        <div id="title-live-ticker" class="title-live-ticker" role="status">
+        <!-- 실시간 진안 대항전 미니 전광판 (클릭 시 전용 랭킹 게시판 이동) -->
+        <a href="ranking.html" id="title-live-ticker" class="title-live-ticker" role="status" title="전용 실시간 랭킹 게시판 열기">
           <span class="ticker-dot" aria-hidden="true"></span>
           <span id="title-ticker-text">⛰️ 진안군 11개 읍·면 · 31개 학교 대항전 실시간 집계 불러오는 중...</span>
-        </div>
+        </a>
 
         <!-- 상단 타이틀 로고 & 지휘관 힙망이 마스코트 -->
         <header class="title-hero">
@@ -72,6 +72,12 @@
               🎮 로그인 없이 바로 체험하기 (게스트 시작)
             </button>
           </div>
+
+          <div class="title-ranking-row">
+            <a href="ranking.html" id="btn-title-ranking" class="title-ranking-link">
+              🏆 실시간 랭킹 게시판 · 명예의 전당 보기 →
+            </a>
+          </div>
         </main>
       </div>
     </section>
@@ -98,6 +104,9 @@
             <span>🗺️</span>
             <span>수호 <strong id="lobby-cleared">0 / 10</strong></span>
           </div>
+          <a href="ranking.html" id="btn-lobby-ranking" class="icon-toggle-btn ranking-nav-btn" title="전용 실시간 랭킹 게시판 · 명예의 전당">
+            🏆 실시간 랭킹 게시판
+          </a>
           <button id="btn-lobby-book" class="icon-toggle-btn book-btn">
             📖 진안 도감
           </button>
@@ -161,7 +170,6 @@
             <button class="lobby-subtab" data-ltab="shop">🛒 타워 상점 (30종)</button>
             <button class="lobby-subtab" data-ltab="achievements">🏅 업적 (<span id="lobby-ach-count">0/26</span>)</button>
             <button class="lobby-subtab" data-ltab="research">🔬 수호 연구소 (<span id="lobby-res-count">0/9</span>)</button>
-            <button class="lobby-subtab" data-ltab="ranking">🏆 진안 대항전</button>
           </div>
           <div id="lobby-family-filters" class="lobby-family-filters">
             <button class="family-chip active" data-family="all">전체 (30)</button>
@@ -335,6 +343,7 @@
                 </div>
                 <div class="modal-actions">
                   <button id="btn-endless" class="action-btn skill-btn large hidden">♾️ 무한 모드 도전!</button>
+                  <a href="ranking.html" id="btn-result-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
                   <button id="btn-share-result" class="action-btn skip-btn large">📤 기록·순위 공유하기</button>
                   <button id="btn-retry" class="action-btn primary-btn large">다시 도전</button>
                   <button id="btn-to-lobby" class="action-btn secondary-btn large">🏠 대기실(상점)</button>
@@ -365,6 +374,7 @@
                 <div id="exit-breakdown" class="exit-breakdown"></div>
                 <div class="modal-actions">
                   <button id="btn-exit-confirm" class="action-btn primary-btn large">✅ 확인 (정산 후 나가기)</button>
+                  <a href="ranking.html" id="btn-exit-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
                   <button id="btn-share-exit" class="action-btn skip-btn large">📤 기록·순위 공유하기</button>
                   <button id="btn-exit-cancel" class="action-btn secondary-btn large">취소 (계속 방어)</button>
                 </div>

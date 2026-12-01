@@ -679,6 +679,91 @@
       }
     }
 
+    // 실시간 진안 응원 한줄 게시판 조회 (cheer_messages 테이블 연동, 미생성 시 로컬 폴백)
+    async fetchCheerMessages(limit = 30) {
+      const readLocal = () => {
+        try {
+          const raw = localStorage.getItem('gowon_local_cheers_v1');
+          const arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) {
+          return [];
+        }
+      };
+
+      if (!this.isConfigured()) {
+        return { ok: true, mode: 'local', items: readLocal() };
+      }
+      const { url } = getConfig();
+      const headers = this.buildHeaders(false);
+      try {
+        const res = await fetch(
+          `${url}/rest/v1/cheer_messages?select=id,user_id,nickname,region_id,school_id,school_name,message,created_at&order=created_at.desc&limit=${limit}`,
+          { headers }
+        );
+        if (res.ok) {
+          const rows = await res.json();
+          return { ok: true, mode: 'cloud', items: Array.isArray(rows) ? rows : [] };
+        }
+        return { ok: true, mode: 'local_fallback', items: readLocal() };
+      } catch (_) {
+        return { ok: true, mode: 'local_fallback', items: readLocal() };
+      }
+    }
+
+    // 실시간 응원 한마디 등록 (40자 제한 · 1분 쿨타임 · 클라우드 우선 / 로컬 폴백)
+    async postCheerMessage({ message }) {
+      const clean = String(message || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 40);
+      if (!clean) return { ok: false, error: '응원 한마디를 입력해 주세요!' };
+      if (!this.isLoggedIn()) return { ok: false, error: '로그인한 수호자만 응원 한마디를 남길 수 있어요.' };
+
+      const p = this.profile || {};
+      const payload = {
+        user_id: this.getUserId(),
+        nickname: String(p.nickname || this.getDisplayId() || '진안수호자').slice(0, 20),
+        region_id: p.region_id || 'jinan_eup',
+        school_id: p.school_id || 'none',
+        school_name: p.school_name || '',
+        message: clean,
+      };
+
+      const saveLocal = () => {
+        const item = { id: Date.now(), ...payload, created_at: new Date().toISOString() };
+        try {
+          const raw = localStorage.getItem('gowon_local_cheers_v1');
+          const arr = raw ? JSON.parse(raw) : [];
+          const next = [item, ...(Array.isArray(arr) ? arr : [])].slice(0, 40);
+          localStorage.setItem('gowon_local_cheers_v1', JSON.stringify(next));
+        } catch (_) {}
+        return item;
+      };
+
+      if (!this.isConfigured() || !(await this.ensureValidToken())) {
+        return { ok: true, mode: 'local', item: saveLocal() };
+      }
+
+      const { url } = getConfig();
+      const headers = { ...this.buildHeaders(true), Prefer: 'return=representation' };
+      try {
+        const res = await fetch(`${url}/rest/v1/cheer_messages`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          return { ok: true, mode: 'cloud', item: Array.isArray(rows) && rows[0] ? rows[0] : payload };
+        }
+        const errData = await res.json().catch(() => ({}));
+        if (res.status === 404 || errData.code === '42P01' || errData.code === 'PGRST205') {
+          return { ok: true, mode: 'local_fallback', item: saveLocal() };
+        }
+        return { ok: false, error: errData.message || '응원 등록에 실패했습니다. 잠시 후 다시 시도해 주세요.' };
+      } catch (_) {
+        return { ok: true, mode: 'local_fallback', item: saveLocal() };
+      }
+    }
+
     static mergeProfiles(localObj, cloudObj) {
       if (!cloudObj || typeof cloudObj !== 'object') return localObj;
       if (!localObj || typeof localObj !== 'object') return cloudObj;

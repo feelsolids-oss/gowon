@@ -39,6 +39,7 @@
   const LEGACY_MAPS_KEY = 'jinan_td_cleared_maps_v1';
   const TUTORIAL_DONE_KEY = 'gowon_tutorial_done';
   const SHARE_URL = 'https://feelsolids-oss.github.io/gowon/';
+  const RANKING_SHARE_URL = 'https://feelsolids-oss.github.io/gowon/ranking.html';
 
   // TDS 스타일 5단계 공격 우선순위
   const TARGET_MODES = [
@@ -2667,7 +2668,7 @@
           if (rIdx >= 0) parts.push(`${regName} ${rIdx + 1}위`);
           if (parts.length > 0) rankSummary = `${parts.join(' · ')}! `;
         }
-        return `⛰️ [진안고원 수호대 · ${season}] ${rankSummary}현재 우리 ${affStr} 순위는? 지금 합류해서 대표 수호자에 도전하세요 👉 ${SHARE_URL}`;
+        return `⛰️ [진안고원 수호대 · ${season}] ${rankSummary}현재 우리 ${affStr} 순위는? 지금 합류해서 대표 수호자에 도전하세요 👉 ${RANKING_SHARE_URL}`;
       }
 
       const mapName = this.mapDef ? this.mapDef.name : '마이산 탑사';
