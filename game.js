@@ -1384,7 +1384,7 @@
       if (!this.el || !this.el.btnAuthOpen) return;
       if (this.cloud && this.cloud.isLoggedIn()) {
         const p = this.cloud.profile;
-        const nick = p && p.nickname ? p.nickname : (this.cloud.getUserEmail().split('@')[0] || '수호자');
+        const nick = p && p.nickname ? p.nickname : (this.cloud.getDisplayId() || '수호자');
         const aff = p && p.school_id && p.school_id !== 'none'
           ? p.school_name
           : this.getRegionLabel(p ? p.region_id : 'jinan_eup');
@@ -1455,7 +1455,7 @@
         this.el.authNickname.required = this.authMode === 'signup';
       }
       if (this.el.btnAuthSubmit) {
-        this.el.btnAuthSubmit.textContent = this.authMode === 'signup' ? '✨ 회원가입 & 대항전 참가' : '🔑 로그인하기';
+        this.el.btnAuthSubmit.textContent = this.authMode === 'signup' ? '✨ 아이디 만들고 대항전 참가' : '🔑 로그인하기';
       }
       this.showAuthFeedback(null, '');
     }
@@ -1486,7 +1486,7 @@
 
       const p = this.cloud.profile || {};
       if (this.el.authMemberNick) this.el.authMemberNick.textContent = p.nickname || '진안수호자';
-      if (this.el.authMemberEmail) this.el.authMemberEmail.textContent = this.cloud.getUserEmail();
+      if (this.el.authMemberEmail) this.el.authMemberEmail.textContent = `ID: ${this.cloud.getDisplayId()}`;
       if (this.el.authMemberTotal) this.el.authMemberTotal.textContent = Number(p.total_score || 0).toLocaleString();
       if (this.el.authMemberBest) this.el.authMemberBest.textContent = Number(p.best_score || 0).toLocaleString();
       if (this.el.authMemberWave) this.el.authMemberWave.textContent = `W${p.best_wave || 0}`;
@@ -1515,7 +1515,7 @@
     async handleAuthSubmit(e) {
       e.preventDefault();
       if (!this.cloud) return;
-      const email = this.el.authEmail ? this.el.authEmail.value.trim() : '';
+      const username = this.el.authEmail ? this.el.authEmail.value.trim() : '';
       const password = this.el.authPassword ? this.el.authPassword.value : '';
       if (this.el.btnAuthSubmit) this.el.btnAuthSubmit.disabled = true;
       this.showAuthFeedback(this.el.authFeedback, '⏳ 서버 확인 중...', true);
@@ -1526,13 +1526,13 @@
           const regionId = this.el.authRegion ? this.el.authRegion.value : 'jinan_eup';
           const schoolId = this.el.authSchool ? this.el.authSchool.value : 'none';
           const customSchoolName = this.el.authCustomSchool ? this.el.authCustomSchool.value.trim() : '';
-          const res = await this.cloud.signUp({ email, password, nickname, regionId, schoolId, customSchoolName });
+          const res = await this.cloud.signUp({ username, password, nickname, regionId, schoolId, customSchoolName });
           if (!res.ok) {
             this.showAuthFeedback(this.el.authFeedback, res.error, false);
             return;
           }
           if (res.needsEmailConfirm) {
-            this.showAuthFeedback(this.el.authFeedback, res.message, true);
+            this.showAuthFeedback(this.el.authFeedback, res.message, false);
             return;
           }
           await this.cloud.pushCloudSave(this.serializeProfile());
@@ -1542,7 +1542,7 @@
           this.toggleAuthModal(false);
           this.renderLobby();
         } else {
-          const res = await this.cloud.signIn({ email, password });
+          const res = await this.cloud.signIn({ username, password });
           if (!res.ok) {
             this.showAuthFeedback(this.el.authFeedback, res.error, false);
             return;

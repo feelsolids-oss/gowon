@@ -1697,7 +1697,12 @@
           merged.stats.evolutionsCount === 2;
         assert('C2 클라우드 세이브 v3 병합(mergeProfiles) 무손실 검증', mergeOk, `coins=${merged.lobbyCoins}, towers=${merged.unlockedTowers.length}, res=${merged.research.length}`);
 
-        // C3: 계정 모달 & 소속 드롭다운 검증
+        // C3: 간편 아이디(이메일 불필요) 변환 + 계정 모달 & 소속 드롭다운 검증
+        const normOk = CC.normalizeUsernameToEmail('maisan_01');
+        const normBad = CC.normalizeUsernameToEmail('a!');
+        const dispOk = CC.formatDisplayId('maisan_01@id.gowon.jinan.kr') === 'maisan_01';
+        const inputTypeText = document.getElementById('auth-email').type === 'text';
+
         game.enterLobby();
         game.toggleAuthModal(true, 'signup');
         const authVisible = !document.getElementById('auth-overlay').classList.contains('hidden');
@@ -1708,9 +1713,9 @@
         const customShown = !document.getElementById('auth-custom-school-wrap').classList.contains('hidden');
         game.toggleAuthModal(false);
         assert(
-          'C3 계정/회원가입 모달 & 읍면/학교/직접입력 드롭다운',
-          authVisible && regionOpts === 12 && schoolOpts === 32 && customShown,
-          `visible=${authVisible}, regions=${regionOpts}, schools=${schoolOpts}, customShown=${customShown}`
+          'C3 간편 아이디(비이메일) 변환 & 회원가입 모달·소속 드롭다운',
+          normOk.ok && normOk.email === 'maisan_01@id.gowon.jinan.kr' && !normBad.ok && dispOk && inputTypeText && authVisible && regionOpts === 12 && schoolOpts === 32 && customShown,
+          `email=${normOk.email}, badBlocked=${!normBad.ok}, disp=${dispOk}, typeText=${inputTypeText}, regions=${regionOpts}, schools=${schoolOpts}`
         );
 
         // C4: 로비 5번째 탭 진안 대항전 렌더링 검증

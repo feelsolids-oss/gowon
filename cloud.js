@@ -2,6 +2,7 @@
   const TD = (window.JinanTD = window.JinanTD || {});
   const SESSION_KEY = 'jinan_td_supabase_session_v1';
   const PENDING_PROFILE_KEY = 'jinan_td_pending_profile_v1';
+  const INTERNAL_ID_DOMAIN = '@id.gowon.jinan.kr';
 
   function getConfig() {
     const cfg = TD.SUPABASE_CONFIG || {};
@@ -9,6 +10,30 @@
       url: (cfg.url || '').replace(/\/+$/, ''),
       key: cfg.publishableKey || '',
     };
+  }
+
+  function normalizeUsernameToEmail(rawInput) {
+    const cleaned = String(rawInput || '').trim().toLowerCase();
+    if (!cleaned) return { ok: false, error: '아이디를 입력해 주세요.' };
+    // 기존 이메일 형식 입력도 하위 호환 지원
+    if (cleaned.includes('@')) {
+      return { ok: true, email: cleaned, username: cleaned.replace(INTERNAL_ID_DOMAIN, '') };
+    }
+    if (!/^[a-z0-9_]{3,20}$/.test(cleaned)) {
+      return {
+        ok: false,
+        error: '아이디는 영문 소문자·숫자·밑줄(_) 조합으로 3~20자 이내로 입력해 주세요. (예: maisan01)',
+      };
+    }
+    return { ok: true, email: `${cleaned}${INTERNAL_ID_DOMAIN}`, username: cleaned };
+  }
+
+  function formatDisplayId(emailOrId) {
+    const s = String(emailOrId || '').trim();
+    if (s.toLowerCase().endsWith(INTERNAL_ID_DOMAIN)) {
+      return s.slice(0, -INTERNAL_ID_DOMAIN.length);
+    }
+    return s;
   }
 
   function sanitizeSchoolId(schoolId, customName) {
@@ -32,16 +57,16 @@
 
   function translateAuthError(msg) {
     const m = String(msg || '').toLowerCase();
-    if (m.includes('invalid login credentials')) return '이메일 또는 비밀번호가 올바르지 않아요.';
+    if (m.includes('invalid login credentials')) return '아이디 또는 비밀번호가 올바르지 않아요.';
     if (m.includes('user already registered') || m.includes('already been registered')) {
-      return '이미 가입된 이메일이에요. 로그인 탭에서 로그인해 주세요.';
+      return '이미 사용 중인 아이디예요. 다른 아이디를 입력해 주세요.';
     }
     if (m.includes('email not confirmed')) {
-      return '이메일 인증이 아직 완료되지 않았어요. 메일함의 인증 링크를 먼저 눌러 주세요.';
+      return '관리자 설정 안내: Supabase에서 Confirm email을 OFF로 꺼야 메일 인증 없이 바로 로그인할 수 있어요.';
     }
     if (m.includes('password should be at least')) return '비밀번호는 6자 이상으로 입력해 주세요.';
     if (m.includes('unable to validate email') || m.includes('invalid format')) {
-      return '올바른 이메일 형식을 입력해 주세요. (예: name@example.com)';
+      return '아이디는 영문 소문자·숫자·밑줄(_) 3~20자로 입력해 주세요.';
     }
     if (m.includes('rate limit') || m.includes('too many requests')) {
       return '잠시 후 다시 시도해 주세요. (요청이 너무 빠릅니다)';
@@ -80,6 +105,18 @@
 
     getUserEmail() {
       return this.isLoggedIn() ? this.session.user.email || '' : '';
+    }
+
+    getDisplayId() {
+      return formatDisplayId(this.getUserEmail());
+    }
+
+    static normalizeUsernameToEmail(rawInput) {
+      return normalizeUsernameToEmail(rawInput);
+    }
+
+    static formatDisplayId(emailOrId) {
+      return formatDisplayId(emailOrId);
     }
 
     loadStoredSession() {
@@ -176,12 +213,11 @@
       }
     }
 
-    async signUp({ email, password, nickname, regionId, schoolId, customSchoolName }) {
+    async signUp({ username, email, password, nickname, regionId, schoolId, customSchoolName }) {
       if (!this.isConfigured()) return { ok: false, error: '클라우드 설정이 비어 있습니다.' };
-      const cleanNick = String(nickname || '').trim().slice(0, 20);
-      if (!cleanNick) return { ok: false, error: '닉네임을 입력해 주세요.' };
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      if (!cleanEmail || !cleanEmail.includes('@')) return { ok: false, error: '올바른 이메일을 입력해 주세요.' };
+      const norm = normalizeUsernameToEmail(username !== undefined ? username : email);
+      if (!norm.ok) return { ok: false, error: norm.error };
+      const cleanNick = String(nickname || '').trim().slice(0, 20) || norm.username;
       if (!password || password.length < 6) return { ok: false, error: '비밀번호는 6자 이상이어야 합니다.' };
 
       const sch = sanitizeSchoolId(schoolId, customSchoolName);
@@ -193,9 +229,10 @@
           method: 'POST',
           headers: this.buildHeaders(false),
           body: JSON.stringify({
-            email: cleanEmail,
+            email: norm.email,
             password,
             data: {
+              username: norm.username,
               nickname: cleanNick,
               region_id: regId,
               school_id: sch.schoolId,
@@ -228,29 +265,30 @@
           return { ok: true, needsEmailConfirm: false, profile: this.profile };
         }
 
-        // Email confirmation enabled on project
+        // Email confirmation is still ON in Supabase Dashboard
         this.savePendingProfile(profileDraft);
         return {
           ok: true,
           needsEmailConfirm: true,
-          message: '📧 인증 메일을 보냈어요! 메일함에서 인증 링크를 누른 뒤 로그인해 주세요.',
+          message: '⚙️ 간편 아이디 즉시 가입을 위해 Supabase 설정(Auth → Email → Confirm email OFF)을 꺼야 합니다. 설정 후 바로 로그인해 주세요!',
         };
       } catch (err) {
         return { ok: false, error: '네트워크 연결을 확인해 주세요.' };
       }
     }
 
-    async signIn({ email, password }) {
+    async signIn({ username, email, password }) {
       if (!this.isConfigured()) return { ok: false, error: '클라우드 설정이 비어 있습니다.' };
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      if (!cleanEmail || !password) return { ok: false, error: '이메일과 비밀번호를 입력해 주세요.' };
+      const norm = normalizeUsernameToEmail(username !== undefined ? username : email);
+      if (!norm.ok) return { ok: false, error: norm.error };
+      if (!password) return { ok: false, error: '비밀번호를 입력해 주세요.' };
 
       const { url } = getConfig();
       try {
         const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
           method: 'POST',
           headers: this.buildHeaders(false),
-          body: JSON.stringify({ email: cleanEmail, password }),
+          body: JSON.stringify({ email: norm.email, password }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -261,7 +299,7 @@
         }
         this.saveSession(data);
 
-        // Fetch existing profile or initialize from pending draft / email prefix
+        // Fetch existing profile or initialize from pending draft / username
         let prof = await this.fetchOwnProfile();
         if (!prof) {
           const pending = this.loadPendingProfile();
@@ -269,7 +307,7 @@
           const fallbackNick = (
             (pending && pending.nickname) ||
             meta.nickname ||
-            cleanEmail.split('@')[0] ||
+            norm.username ||
             '진안수호자'
           ).slice(0, 20);
           const up = await this.upsertProfile({
