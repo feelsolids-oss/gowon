@@ -728,6 +728,16 @@
         btnToLobby: document.getElementById('btn-to-lobby'),
         btnEndless: document.getElementById('btn-endless'),
 
+        exitConfirmOverlay: document.getElementById('exit-confirm-overlay'),
+        exitConfirmTitle: document.getElementById('exit-confirm-title'),
+        exitConfirmDesc: document.getElementById('exit-confirm-desc'),
+        exitStatWave: document.getElementById('exit-stat-wave'),
+        exitStatCombat: document.getElementById('exit-stat-combat'),
+        exitStatReward: document.getElementById('exit-stat-reward'),
+        exitBreakdown: document.getElementById('exit-breakdown'),
+        btnExitConfirm: document.getElementById('btn-exit-confirm'),
+        btnExitCancel: document.getElementById('btn-exit-cancel'),
+
         resultEmoji: document.getElementById('result-emoji'),
         resultStars: document.getElementById('result-stars'),
         resultStarNote: document.getElementById('result-star-note'),
@@ -846,6 +856,12 @@
       this.gameOver = false;
       this.paused = false;
       this.endlessMode = false;
+      this.endlessStartKills = 0;
+      this.endlessCombatSec = 0;
+      this.exitModalOpen = false;
+      this.exitRewardSettled = false;
+      this._pausedBeforeExitModal = false;
+      this._pauseOverlayWasOpen = false;
     }
 
     showLobbyToast(msg) {
@@ -1423,6 +1439,7 @@
       this.inLobby = true;
       this.started = false;
       this.paused = false;
+      this.exitModalOpen = false;
       this.placingType = null;
       this.selectedTower = null;
       this.selectedByProximity = false;
@@ -1431,10 +1448,193 @@
 
       this.el.pauseOverlay.classList.add('hidden');
       this.el.resultOverlay.classList.add('hidden');
+      if (this.el.exitConfirmOverlay) this.el.exitConfirmOverlay.classList.add('hidden');
       this.el.gameScreen.classList.add('hidden');
       this.el.lobbyScreen.classList.remove('hidden');
 
       this.renderLobby();
+    }
+
+    formatKoreanDuration(totalSec) {
+      const sec = Math.max(0, Math.floor(totalSec || 0));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return m > 0 ? `${m}분 ${s}초` : `${s}초`;
+    }
+
+    calculateExitReward() {
+      const diff = this.getDifficulty();
+      const maxW = this.getMaxWaves();
+      const completedWaves = this.waveActive ? Math.max(0, this.wave - 1) : this.wave;
+
+      if (this.endlessMode) {
+        const endlessCompleted = Math.max(maxW, completedWaves);
+        const extraWaves = Math.max(0, endlessCompleted - maxW);
+        const extraKills = Math.max(0, this.totalKills - (this.endlessStartKills || 0));
+        const combatSec = Math.floor(this.endlessCombatSec || 0);
+        const perWave = diff.rewardCoins / maxW;
+        const waveCoins = Math.round(extraWaves * perWave * 0.85);
+        const killCoins = Math.floor(extraKills / 10) * 2;
+        const timeCoins = extraWaves > 0 ? Math.min(extraWaves * 8, Math.floor(combatSec / 20) * 3) : 0;
+        const total = waveCoins + killCoins + timeCoins;
+        return {
+          isEndless: true,
+          completedWaves: endlessCompleted,
+          maxW,
+          extraWaves,
+          kills: extraKills,
+          combatSec,
+          waveCoins,
+          killCoins,
+          timeCoins,
+          total,
+        };
+      }
+
+      const combatSec = Math.floor(this.runTimeSec || 0);
+      if (completedWaves <= 0 && this.totalKills <= 0) {
+        return {
+          isEndless: false,
+          completedWaves: 0,
+          maxW,
+          extraWaves: 0,
+          kills: 0,
+          combatSec,
+          waveCoins: 0,
+          killCoins: 0,
+          timeCoins: 0,
+          total: 0,
+        };
+      }
+
+      const waveCoins = completedWaves > 0 ? Math.round((completedWaves / maxW) * diff.rewardCoins * 0.65) : 0;
+      const killCoins = Math.floor(this.totalKills / 15);
+      const timeCoins = completedWaves > 0 ? Math.min(completedWaves * 4, Math.floor(combatSec / 30) * 2) : 0;
+      const raw = waveCoins + killCoins + timeCoins;
+      const total = completedWaves > 0 ? Math.max(10, raw) : raw;
+      return {
+        isEndless: false,
+        completedWaves,
+        maxW,
+        extraWaves: 0,
+        kills: this.totalKills,
+        combatSec,
+        waveCoins,
+        killCoins,
+        timeCoins,
+        total,
+      };
+    }
+
+    requestExitToLobby() {
+      if (this.inLobby || this.simMode || this.gameOver) {
+        this.enterLobby();
+        return;
+      }
+      if (!this.endlessMode && this.wave === 0 && this.totalKills === 0) {
+        this.enterLobby();
+        return;
+      }
+      if (this.exitModalOpen) return;
+
+      this._pausedBeforeExitModal = this.paused;
+      this._pauseOverlayWasOpen = !this.el.pauseOverlay.classList.contains('hidden');
+      this.paused = true;
+      this.exitModalOpen = true;
+      this.el.pauseOverlay.classList.add('hidden');
+
+      const r = this.calculateExitReward();
+      if (this.el.exitConfirmTitle) {
+        this.el.exitConfirmTitle.textContent = r.isEndless
+          ? '♾️ 무한 방어 성적 정산'
+          : '🏠 대기실로 나가시겠어요?';
+      }
+      if (this.el.exitConfirmDesc) {
+        this.el.exitConfirmDesc.textContent = r.isEndless
+          ? '지금까지 무한 웨이브에서 합산한 성적을 브루코인으로 정산해 드려요!'
+          : '지금까지 합산한 방어 성적을 브루코인으로 정산하고 대기실로 돌아갈까요?';
+      }
+      if (this.el.exitStatWave) {
+        this.el.exitStatWave.textContent = r.isEndless
+          ? `W${r.completedWaves} (+${r.extraWaves})`
+          : `W${r.completedWaves} / ${r.maxW}`;
+      }
+      if (this.el.exitStatCombat) {
+        this.el.exitStatCombat.textContent = `${this.formatKoreanDuration(r.combatSec)} · ${r.kills}처치`;
+      }
+      if (this.el.exitStatReward) {
+        this.el.exitStatReward.textContent = `+${r.total} 💰`;
+      }
+      if (this.el.exitBreakdown) {
+        if (r.total > 0) {
+          this.el.exitBreakdown.textContent = r.isEndless
+            ? `추가 웨이브 +${r.waveCoins} · 처치 +${r.killCoins} · 전투시간 +${r.timeCoins} (기본 클리어 보상 별도 지급 완료)`
+            : `돌파 웨이브 +${r.waveCoins} · 처치 +${r.killCoins} · 전투시간 +${r.timeCoins}`;
+        } else {
+          this.el.exitBreakdown.textContent = r.isEndless
+            ? '아직 완료된 추가 무한 웨이브가 없어 추가 정산 브루코인이 없습니다.'
+            : '아직 완료된 웨이브가 없어 정산 브루코인이 없습니다.';
+        }
+      }
+      if (this.el.btnExitConfirm) {
+        this.el.btnExitConfirm.textContent = r.total > 0
+          ? `✅ 확인 (+${r.total} 💰 받고 나가기)`
+          : '✅ 확인 (대기실로 나가기)';
+      }
+
+      if (this.el.exitConfirmOverlay) {
+        this.el.exitConfirmOverlay.classList.remove('hidden');
+      }
+    }
+
+    cancelExitConfirm() {
+      if (!this.exitModalOpen) return;
+      this.exitModalOpen = false;
+      if (this.el.exitConfirmOverlay) {
+        this.el.exitConfirmOverlay.classList.add('hidden');
+      }
+      this.paused = Boolean(this._pausedBeforeExitModal);
+      if (this._pauseOverlayWasOpen) {
+        this.el.pauseOverlay.classList.remove('hidden');
+      }
+    }
+
+    confirmExitToLobby() {
+      if (this.exitRewardSettled) {
+        this.enterLobby();
+        return;
+      }
+      const r = this.calculateExitReward();
+      this.exitRewardSettled = true;
+      this.exitModalOpen = false;
+
+      const mapId = this.selectedMapId;
+      const diffId = this.selectedDifficultyId;
+      if (!this.records[mapId]) this.records[mapId] = {};
+      const prevRec = this.records[mapId][diffId] || {
+        stars: 0,
+        bestWave: 0,
+        bestTime: null,
+        bestKills: 0,
+        noLeak: false,
+      };
+      if (r.completedWaves > (prevRec.bestWave || 0)) {
+        this.records[mapId][diffId] = {
+          ...prevRec,
+          bestWave: r.completedWaves,
+        };
+      }
+
+      if (r.total > 0) {
+        this.lobbyCoins += r.total;
+      }
+      this.saveProfile();
+      this.enterLobby();
+
+      if (r.total > 0) {
+        this.sound.upgrade();
+        this.showLobbyToast(`💰 성적 정산 완료! +${r.total} 브루코인 획득!`);
+      }
     }
 
     hasNextWave() {
@@ -1614,10 +1814,16 @@
         });
       }
 
-      this.el.mapCornerBadge.addEventListener('click', () => this.enterLobby());
-      this.el.btnMenu.addEventListener('click', () => this.enterLobby());
-      this.el.btnLobbyPause.addEventListener('click', () => this.enterLobby());
+      this.el.mapCornerBadge.addEventListener('click', () => this.requestExitToLobby());
+      this.el.btnMenu.addEventListener('click', () => this.requestExitToLobby());
+      this.el.btnLobbyPause.addEventListener('click', () => this.requestExitToLobby());
       this.el.btnToLobby.addEventListener('click', () => this.enterLobby());
+      if (this.el.btnExitConfirm) {
+        this.el.btnExitConfirm.addEventListener('click', () => this.confirmExitToLobby());
+      }
+      if (this.el.btnExitCancel) {
+        this.el.btnExitCancel.addEventListener('click', () => this.cancelExitConfirm());
+      }
 
       this.el.btnWave.addEventListener('click', () => this.startNextWave(false));
       this.el.btnSkip.addEventListener('click', () => this.skipWave());
@@ -1676,12 +1882,15 @@
 
       this.el.btnEndless.addEventListener('click', () => {
         this.endlessMode = true;
+        this.endlessStartKills = this.totalKills;
+        this.endlessCombatSec = 0;
+        this.exitRewardSettled = false;
         this.gameOver = false;
         this.intermissionTimer = CONST.INTERMISSION_SECONDS;
         this.el.resultOverlay.classList.add('hidden');
         this.updateHUD();
         this.updateWavePreview();
-        this.showToast('♾️ 진안고원 무한 모드 시작!');
+        this.showToast('♾️ 진안고원 무한 모드 시작! 언제든 대기실로 나가 성적을 정산할 수 있어요!');
       });
 
       this.el.btnUpgrade.addEventListener('click', () => this.upgradeSelectedTower());
@@ -1739,11 +1948,15 @@
       });
 
       window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.exitModalOpen) {
+          this.cancelExitConfirm();
+          return;
+        }
         if (e.key === 'Escape' && this.bookOpen) {
           this.toggleBook(false);
           return;
         }
-        if (this.inLobby || !this.started || this.bookOpen || this.gameOver) return;
+        if (this.inLobby || !this.started || this.bookOpen || this.gameOver || this.exitModalOpen) return;
 
         const moveKey = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         if (['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(moveKey)) {
@@ -2979,7 +3192,10 @@
 
       const rewardCoins = isVictory
         ? diff.rewardCoins
-        : Math.max(15, Math.round((this.wave / maxW) * diff.rewardCoins * 0.65));
+        : this.endlessMode
+          ? this.calculateExitReward().total
+          : Math.max(15, Math.round((this.wave / maxW) * diff.rewardCoins * 0.65));
+      this.exitRewardSettled = true;
 
       let dailyBonus = 0;
       if (this.isDailyRun && this.daily) {
@@ -3239,6 +3455,7 @@
 
       const simDt = dt * this.speedMult;
       if (this.wave > 0) this.runTimeSec += simDt;
+      if (this.endlessMode && this.waveActive) this.endlessCombatSec += simDt;
       let hudDirty = false;
 
       if (this.spaCooldown > 0) {

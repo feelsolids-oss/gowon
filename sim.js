@@ -1586,6 +1586,65 @@
         game.activeLobbyTab = 'inventory';
         assert('R6 로비 수호 연구소 탭 3분야 9노드 렌더링', branchCols === 3 && nodeCards === 9, `branches=${branchCols}, nodes=${nodeCards}`);
       }
+
+      if (stage === 'exitreward') {
+        localStorage.removeItem('jinan_td_profile_v3');
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.loadProfile();
+        game.lobbyCoins = 100;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+
+        // E1: W0 상태에서 나가기 -> 확인창 없이 즉시 로비 복귀, 코인 0 변동
+        game.deployToBattle();
+        game.requestExitToLobby();
+        const e1Ok = game.inLobby && !game.exitModalOpen && game.lobbyCoins === 100;
+        assert('E1 웨이브0 나가기 -> 즉시 로비 복귀 (정산 0)', e1Ok, `inLobby=${game.inLobby}, coins=${game.lobbyCoins}`);
+
+        // E2: 일반 모드 15W -> 확인창 오픈 + 일시정지 + 예상 코인 표기 + 취소 시 미지급/재개
+        game.deployToBattle();
+        game.wave = 15;
+        game.waveActive = false;
+        game.totalKills = 150;
+        game.runTimeSec = 180;
+        game.requestExitToLobby();
+        const modalVisible = !document.getElementById('exit-confirm-overlay').classList.contains('hidden');
+        const rewardText = document.getElementById('exit-stat-reward').textContent;
+        const pausedOnOpen = game.paused && game.exitModalOpen;
+        game.cancelExitConfirm();
+        const resumedAfterCancel = !game.paused && !game.exitModalOpen && !game.inLobby && game.lobbyCoins === 100;
+        assert(
+          'E2 일반 중도 나가기 확인창 표시 + 취소 시 미지급/재개',
+          modalVisible && pausedOnOpen && resumedAfterCancel && rewardText.includes('+'),
+          `modal=${modalVisible}, rewardTxt=${rewardText}, resumed=${resumedAfterCancel}`
+        );
+
+        // E3: 무한 모드 35W (+10W, 200초 전투, 250처치) -> 확인창(+199) -> 확인 시 로비 복귀 + 브루코인 획득 + v3 저장 + bestWave 35
+        game.endlessMode = true;
+        game.endlessStartKills = 100;
+        game.totalKills = 350; // extraKills = 250 -> +50
+        game.endlessCombatSec = 200; // floor(200/20)*3 = +30
+        game.wave = 35; // extraWaves = 10 -> round(10*14*0.85)=119 -> total=199
+        game.waveActive = false;
+        game.requestExitToLobby();
+        const endlessRewardTxt = document.getElementById('exit-stat-reward').textContent;
+        game.confirmExitToLobby();
+        const coinsAfterConfirm = game.lobbyCoins;
+        // E4: 중복 호출 시 추가 지급 차단
+        game.confirmExitToLobby();
+        const noDoublePay = game.lobbyCoins === coinsAfterConfirm;
+        // 재로드 후 저장 유지 확인
+        game.loadProfile();
+        const savedCoins = game.lobbyCoins;
+        const savedBestWave = game.records.maisan && game.records.maisan.easy ? game.records.maisan.easy.bestWave : 0;
+        assert(
+          'E3 무한 모드 35W 정산 확인 -> 로비 복귀 + 브루코인(+199) 저장 + bestWave(35)',
+          endlessRewardTxt === '+199 💰' && coinsAfterConfirm === 299 && savedCoins === 299 && savedBestWave === 35,
+          `txt=${endlessRewardTxt}, coins=${coinsAfterConfirm}, saved=${savedCoins}, bestW=${savedBestWave}`
+        );
+        assert('E4 정산 확인 중복 호출 시 이중 지급 차단', noDoublePay, `coins=${game.lobbyCoins}`);
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {

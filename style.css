@@ -2444,3 +2444,66 @@ html, body {
   color: #3f632f;
   font-weight: 800;
 }
+
+/* ==================== EXIT SETTLEMENT CONFIRM MODAL ==================== */
+.exit-confirm-card {
+  max-width: 500px;
+  width: min(94%, 500px);
+  padding: 16px 20px !important;
+}
+
+.exit-confirm-card .modal-emoji {
+  font-size: 32px;
+  margin-bottom: 4px;
+}
+
+.exit-confirm-card h2 {
+  font-size: 20px;
+  margin-bottom: 4px;
+}
+
+.exit-confirm-card p {
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+
+.exit-stats {
+  margin: 8px 0 !important;
+  gap: 8px !important;
+}
+
+.exit-stats .r-stat {
+  padding: 7px 8px !important;
+}
+
+.exit-reward-val {
+  color: #b4690e !important;
+  font-size: 17px !important;
+}
+
+.exit-breakdown {
+  margin: 6px 0 12px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  background: #fff9e8;
+  border: 1.5px solid #efd595;
+  color: #6b4e16;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.exit-confirm-card .modal-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.exit-confirm-card .modal-actions .action-btn.large {
+  flex: 1 1 165px;
+  padding: 9px 14px;
+  font-size: 13.5px;
+}

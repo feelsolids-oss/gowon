@@ -263,6 +263,34 @@
                 </div>
               </div>
             </div>
+
+            <!-- 대기실로 나가기 성적 정산 확인 모달 -->
+            <div id="exit-confirm-overlay" class="canvas-overlay hidden">
+              <div class="modal-card compact exit-confirm-card">
+                <div class="modal-emoji">🏠💰</div>
+                <h2 id="exit-confirm-title">대기실로 나가시겠어요?</h2>
+                <p id="exit-confirm-desc">지금까지 방어한 성적을 브루코인으로 정산해 드려요!</p>
+                <div class="result-stats exit-stats">
+                  <div class="r-stat">
+                    <span>돌파 웨이브</span>
+                    <strong id="exit-stat-wave">W0</strong>
+                  </div>
+                  <div class="r-stat">
+                    <span>전투 기록</span>
+                    <strong id="exit-stat-combat">0초 · 0처치</strong>
+                  </div>
+                  <div class="r-stat">
+                    <span>획득 브루코인</span>
+                    <strong id="exit-stat-reward" class="exit-reward-val">+0 💰</strong>
+                  </div>
+                </div>
+                <div id="exit-breakdown" class="exit-breakdown"></div>
+                <div class="modal-actions">
+                  <button id="btn-exit-confirm" class="action-btn primary-btn large">✅ 확인 (정산 후 나가기)</button>
+                  <button id="btn-exit-cancel" class="action-btn secondary-btn large">취소 (계속 방어)</button>
+                </div>
+              </div>
+            </div>
           </section>
 
           <!-- 맵 하단 정보 바 (다음 침입자 프리뷰 · 방향키 이동 안내 — 맵을 가리지 않음) -->
