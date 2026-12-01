@@ -110,6 +110,9 @@
           <button id="btn-lobby-book" class="icon-toggle-btn book-btn">
             📖 진안 도감
           </button>
+          <button type="button" id="btn-bgm-lobby" class="icon-toggle-btn bgm-toggle-btn active" title="배경음악 켜기/끄기">
+            🎵 BGM ON
+          </button>
           <button id="btn-auth-open" class="icon-toggle-btn auth-btn" title="계정 로그인 · 클라우드 저장 · 진안 대항전">
             ☁️ 로그인
           </button>
@@ -238,9 +241,14 @@
               <span id="hud-tower-count">0/25</span>
             </div>
           </div>
-          <button id="btn-pause" class="icon-toggle-btn hud-pause-btn" title="일시정지 · 도감 · 사운드 · 대기실 (P)">
-            ⏸️
-          </button>
+          <div class="hud-top-actions">
+            <button type="button" id="btn-bgm-hud" class="icon-toggle-btn hud-bgm-btn bgm-toggle-btn active" title="배경음악 켜기/끄기 (M)">
+              🎵
+            </button>
+            <button id="btn-pause" class="icon-toggle-btn hud-pause-btn" title="일시정지 · 도감 · 사운드 · 대기실 (P)">
+              ⏸️
+            </button>
+          </div>
         </div>
         <div id="hud-wave-mods" class="hud-wave-mods hidden"></div>
       </header>
@@ -349,6 +357,9 @@
             <div class="pause-utility-row">
               <button id="btn-encyclopedia" class="icon-toggle-btn book-btn pause-util-btn" title="진안군 특산물·관광지 도감">
                 📖 진안 도감
+              </button>
+              <button type="button" id="btn-bgm-pause" class="icon-toggle-btn bgm-toggle-btn active pause-util-btn" title="배경음악 켜기/끄기">
+                🎵 배경음악 ON
               </button>
               <button id="btn-sound" class="icon-toggle-btn active pause-util-btn" title="효과음 켜기/끄기">
                 🔊 효과음 ON
@@ -690,6 +701,7 @@
   <div id="tower-drag-ghost" class="tower-drag-ghost hidden" aria-hidden="true"></div>
 
   <script defer src="sound.js"></script>
+  <script defer src="bgm.js"></script>
   <script defer src="data.js"></script>
   <script defer src="towerIcons.js"></script>
   <script defer src="commanders.js"></script>

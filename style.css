@@ -6198,3 +6198,52 @@ body.is-dragging-tower #game-screen .canvas-fit-wrap.pan-enabled #game-canvas {
   background: #c7f79a;
   box-shadow: 0 0 6px rgba(199, 247, 154, 0.7);
 }
+
+
+/* ============================================================================
+   배경음악(BGM) ON/OFF 토글 버튼 스타일
+   ============================================================================ */
+#game-screen .hud-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+#game-screen #btn-bgm-hud.hud-bgm-btn {
+  grid-column: auto !important;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  #game-screen #btn-bgm-hud.hud-bgm-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    font-size: 15px;
+  }
+}
+
+.bgm-toggle-btn.active {
+  background: #eaf8e1 !important;
+  border-color: #7cc463 !important;
+  color: #276321 !important;
+}
+
+.bgm-toggle-btn:not(.active) {
+  background: #f4f1ea !important;
+  border-color: #d7d0c0 !important;
+  color: #857c6b !important;
+  opacity: 0.85;
+}

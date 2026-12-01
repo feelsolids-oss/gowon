@@ -32,6 +32,7 @@
     getAllPathPixelPoints,
     getPathPixelPoints,
     SoundManager,
+    BGMManager,
     JinanRenderer,
     TowerIcons,
     COMMANDERS,
@@ -394,6 +395,7 @@
       this.canvas = document.getElementById('game-canvas');
       this.renderer = new JinanRenderer(this.canvas);
       this.sound = new SoundManager();
+      this.bgm = BGMManager ? new BGMManager(this.sound) : null;
 
       this._rng = Math.random;
       this.simMode = false;
@@ -1137,6 +1139,9 @@
         btnSpeed: document.getElementById('btn-speed'),
         btnPause: document.getElementById('btn-pause'),
         btnSound: document.getElementById('btn-sound'),
+        btnBgmLobby: document.getElementById('btn-bgm-lobby'),
+        btnBgmHud: document.getElementById('btn-bgm-hud'),
+        btnBgmPause: document.getElementById('btn-bgm-pause'),
         btnMenu: document.getElementById('btn-menu'),
 
         wavePreview: document.getElementById('wave-preview'),
@@ -3131,6 +3136,7 @@
       this.startTutorialIfEligible();
       this.fitCanvasToStage({ recenter: true });
       requestAnimationFrame(() => this.fitCanvasToStage({ recenter: true }));
+      this.syncBgmTrack();
     }
 
     enterLobby() {
@@ -3164,6 +3170,53 @@
       this.el.lobbyScreen.classList.remove('hidden');
 
       this.renderLobby();
+      this.syncBgmTrack();
+    }
+
+    // ==================== 배경음악(BGM) 동기화 & ON/OFF 토글 ====================
+    syncBgmUI() {
+      const on = Boolean(this.bgm && this.bgm.enabled);
+      if (this.el.btnBgmLobby) {
+        this.el.btnBgmLobby.textContent = on ? '🎵 BGM ON' : '🔇 BGM OFF';
+        this.el.btnBgmLobby.classList.toggle('active', on);
+      }
+      if (this.el.btnBgmHud) {
+        this.el.btnBgmHud.textContent = on ? '🎵' : '🔇';
+        this.el.btnBgmHud.classList.toggle('active', on);
+        this.el.btnBgmHud.title = on ? '배경음악 끄기 (M)' : '배경음악 켜기 (M)';
+      }
+      if (this.el.btnBgmPause) {
+        this.el.btnBgmPause.textContent = on ? '🎵 배경음악 ON' : '🔇 배경음악 OFF';
+        this.el.btnBgmPause.classList.toggle('active', on);
+      }
+    }
+
+    toggleBgm() {
+      if (!this.bgm || this.simMode) return;
+      const on = this.bgm.toggle();
+      this.syncBgmUI();
+      if (on) {
+        this.syncBgmTrack();
+        if (!this.inLobby && this.started) {
+          this.showToast('🎵 배경음악 ON');
+        }
+      } else if (!this.inLobby && this.started) {
+        this.showToast('🔇 배경음악 OFF');
+      }
+    }
+
+    syncBgmTrack() {
+      if (!this.bgm || this.simMode) return;
+      if (this.gameOver) {
+        this.bgm.stop();
+        return;
+      }
+      if (this.inLobby || !this.started) {
+        this.bgm.play('lobby');
+        return;
+      }
+      const hasBoss = this.enemies && this.enemies.some((e) => e.isBoss && !e.dead);
+      this.bgm.play(hasBoss ? 'boss' : 'battle');
     }
 
     // ==================== 첫 판 30초 온보딩 가이드 ====================
@@ -3878,6 +3931,7 @@
         this.updateHUD();
         this.updateInspector();
         this.updateWavePreview();
+        this.syncBgmTrack();
       });
 
       if (this.el.btnSound) {
@@ -3888,6 +3942,11 @@
         });
       }
 
+      [this.el.btnBgmLobby, this.el.btnBgmHud, this.el.btnBgmPause].forEach((btn) => {
+        if (btn) btn.addEventListener('click', () => this.toggleBgm());
+      });
+      this.syncBgmUI();
+
       this.el.btnRetry.addEventListener('click', () => {
         this.resetState(this.selectedMapId);
         this.started = true;
@@ -3895,6 +3954,7 @@
         this.updateHUD();
         this.updateInspector();
         this.updateWavePreview();
+        this.syncBgmTrack();
       });
 
       this.el.btnEndless.addEventListener('click', () => {
@@ -3904,6 +3964,7 @@
         this.endlessStartedWallMs = Date.now();
         this.exitRewardSettled = false;
         this.gameOver = false;
+        this.syncBgmTrack();
         this.intermissionTimer = CONST.INTERMISSION_SECONDS;
         this.el.resultOverlay.classList.add('hidden');
         this.updateHUD();
@@ -4106,6 +4167,8 @@
           if (!this.waveActive) this.startNextWave(false);
         } else if (e.key.toLowerCase() === 'p') {
           this.togglePause();
+        } else if (e.key.toLowerCase() === 'm') {
+          this.toggleBgm();
         } else if (e.key.toLowerCase() === 'u') {
           this.upgradeSelectedTower();
         }
@@ -6010,7 +6073,13 @@
       const boss = this.enemies.find((e) => e.isBoss && !e.dead);
       if (!boss) {
         this.el.bossBarWrap.classList.add('hidden');
+        if (this.bgm && this.bgm.currentTrackId === 'boss' && !this.inLobby && !this.gameOver) {
+          this.syncBgmTrack();
+        }
         return;
+      }
+      if (this.bgm && this.bgm.currentTrackId !== 'boss' && !this.inLobby && !this.gameOver) {
+        this.syncBgmTrack();
       }
       this.el.bossBarWrap.classList.remove('hidden');
       const shieldTag = boss.shieldHp > 0 ? ` · 🛡️보호막 ${Math.ceil(boss.shieldHp)}` : '';
@@ -6033,6 +6102,7 @@
       this.gameOver = true;
       this.waveActive = false;
       if (this.simMode) return;
+      if (this.bgm) this.bgm.stop();
 
       const diff = this.getDifficulty();
       const maxW = this.getMaxWaves();
