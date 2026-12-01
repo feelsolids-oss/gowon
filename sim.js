@@ -1891,6 +1891,111 @@
           `23:59KST=${beforeMidnightKst}, 00:00KST=${atMidnightKst}, 08:30KST=${morningBefore9Kst}, prev=${prevDayKst}`
         );
       }
+
+      if (stage === 'launch') {
+        const origTut = localStorage.getItem('gowon_tutorial_done');
+        try {
+          // L1: OG 메타태그 검증
+          const ogTitle = document.querySelector('meta[property="og:title"]')?.getAttribute('content') || '';
+          const ogDesc = document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '';
+          const ogUrl = document.querySelector('meta[property="og:url"]')?.getAttribute('content') || '';
+          const ogType = document.querySelector('meta[property="og:type"]')?.getAttribute('content') || '';
+          const themeCol = document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '';
+          assert(
+            'L1 Open Graph 메타태그(og:title/desc/url/type · theme-color)',
+            Boolean(ogTitle && ogDesc && ogUrl === 'https://feelsolids-oss.github.io/gowon/' && ogType === 'website' && themeCol),
+            `title=${ogTitle.slice(0, 18)}, url=${ogUrl}, type=${ogType}, theme=${themeCol}`
+          );
+
+          // L2: 첫 판 3단계 온보딩 가이드 흐름 검증 (Step 1 -> 2 -> 3 -> 완료)
+          localStorage.removeItem('gowon_tutorial_done');
+          game.simMode = false;
+          game.sound.enabled = false;
+          game.clearedMaps.clear();
+          game.selectedMapId = 'maisan';
+          game.selectedDifficultyId = 'easy';
+          game.deployToBattle();
+
+          const s1Ok =
+            game.tutorialStep === 1 &&
+            !document.getElementById('tutorial-guide').classList.contains('hidden') &&
+            document.querySelector('.bottom-dock').classList.contains('tut-highlight');
+          game.togglePlaceMode('apple');
+          const s2Ok =
+            game.tutorialStep === 2 &&
+            document.querySelector('.canvas-stage').classList.contains('tut-highlight');
+          const tiles = buildScoredTiles(game, true);
+          game.tryPlaceTower(tiles[0].col, tiles[0].row, 'apple', { silent: false });
+          const s3Ok =
+            game.tutorialStep === 3 &&
+            document.getElementById('btn-wave').classList.contains('tut-highlight');
+          game.startNextWave(false);
+          const doneOk =
+            game.tutorialStep === 0 &&
+            document.getElementById('tutorial-guide').classList.contains('hidden') &&
+            localStorage.getItem('gowon_tutorial_done') === '1';
+          assert(
+            'L2 첫 판 3단계 온보딩 가이드 (타워선택→배치→웨이브시작→완료저장)',
+            s1Ok && s2Ok && s3Ok && doneOk,
+            `s1=${s1Ok}, s2=${s2Ok}, s3=${s3Ok}, done=${doneOk}`
+          );
+
+          // L3: 건너뛰기 버튼 검증
+          localStorage.removeItem('gowon_tutorial_done');
+          game.deployToBattle();
+          const openedAgain = game.tutorialStep === 1;
+          document.getElementById('btn-tutorial-skip').click();
+          const skippedOk =
+            openedAgain &&
+            game.tutorialStep === 0 &&
+            document.getElementById('tutorial-guide').classList.contains('hidden') &&
+            localStorage.getItem('gowon_tutorial_done') === '1';
+          assert('L3 튜토리얼 건너뛰기 버튼 동작 & 플래그 저장', skippedOk, `opened=${openedAgain}, flag=${localStorage.getItem('gowon_tutorial_done')}`);
+
+          // L4: 장갑 적(W5 직전) / 은신 적(W10 직전) 3초 사전 경고 토스트 배너
+          game.deployToBattle();
+          game.wave = 4; // 다음 웨이브 = W5 (장갑 적)
+          game.waveActive = false;
+          game.updateWavePreview();
+          const armorWarn = document.getElementById('toast').textContent;
+          const armorWarnClass = document.getElementById('toast').classList.contains('warn-banner');
+          game.wave = 9; // 다음 웨이브 = W10 (은신 적)
+          game.waveActive = false;
+          game.updateWavePreview();
+          const hiddenWarn = document.getElementById('toast').textContent;
+          const hiddenWarnClass = document.getElementById('toast').classList.contains('warn-banner');
+          assert(
+            'L4 장갑·은신 적 첫 등장 직전 사전 경고 토스트 배너',
+            armorWarn.includes('장갑') && armorWarnClass && hiddenWarn.includes('은신') && hiddenWarnClass,
+            `armor=${armorWarn.slice(0, 18)}, hidden=${hiddenWarn.slice(0, 18)}`
+          );
+
+          // L5: 결과/정산/대항전 공유 버튼 & 공유 문구 생성 + 카톡 복사 토스트
+          const hasResultShare = Boolean(document.getElementById('btn-share-result'));
+          const hasExitShare = Boolean(document.getElementById('btn-share-exit'));
+          game.enterLobby();
+          game.activeLobbyTab = 'ranking';
+          game.renderLobby();
+          const hasRankShare = Boolean(document.getElementById('btn-rank-share'));
+          const resText = game.buildShareText('result');
+          const rankText = game.buildShareText('ranking');
+          const sharePromise = game.shareRecord('ranking');
+          game.activeLobbyTab = 'inventory';
+          assert(
+            'L5 결과·정산·대항전 공유 버튼 & 홍보 문구 포맷 · 공유 함수',
+            hasResultShare &&
+              hasExitShare &&
+              hasRankShare &&
+              resText.includes('https://feelsolids-oss.github.io/gowon/') &&
+              rankText.includes('https://feelsolids-oss.github.io/gowon/') &&
+              Boolean(sharePromise && typeof sharePromise.then === 'function'),
+            `btns=${hasResultShare}/${hasExitShare}/${hasRankShare}, shareAsync=${Boolean(sharePromise && sharePromise.then)}`
+          );
+        } finally {
+          if (origTut === null) localStorage.removeItem('gowon_tutorial_done');
+          else localStorage.setItem('gowon_tutorial_done', origTut);
+        }
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {

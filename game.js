@@ -37,6 +37,8 @@
   const STORAGE_KEY_PROFILE = 'jinan_td_profile_v3';
   const LEGACY_PROFILE_V2_KEY = 'jinan_td_profile_v2';
   const LEGACY_MAPS_KEY = 'jinan_td_cleared_maps_v1';
+  const TUTORIAL_DONE_KEY = 'gowon_tutorial_done';
+  const SHARE_URL = 'https://feelsolids-oss.github.io/gowon/';
 
   // TDS 스타일 5단계 공격 우선순위
   const TARGET_MODES = [
@@ -888,6 +890,15 @@
         btnRetry: document.getElementById('btn-retry'),
         btnToLobby: document.getElementById('btn-to-lobby'),
         btnEndless: document.getElementById('btn-endless'),
+        btnShareResult: document.getElementById('btn-share-result'),
+        btnShareExit: document.getElementById('btn-share-exit'),
+        tutorialGuide: document.getElementById('tutorial-guide'),
+        tutorialStepBadge: document.getElementById('tutorial-step-badge'),
+        tutorialTitle: document.getElementById('tutorial-title'),
+        tutorialDesc: document.getElementById('tutorial-desc'),
+        btnTutorialSkip: document.getElementById('btn-tutorial-skip'),
+        bottomDock: document.querySelector('.bottom-dock'),
+        canvasStage: document.querySelector('.canvas-stage'),
 
         exitConfirmOverlay: document.getElementById('exit-confirm-overlay'),
         exitConfirmTitle: document.getElementById('exit-confirm-title'),
@@ -1025,6 +1036,8 @@
       this.exitRewardSettled = false;
       this._pausedBeforeExitModal = false;
       this._pauseOverlayWasOpen = false;
+      this.tutorialStep = 0;
+      this.warnedUpcomingWaves = new Set();
     }
 
     showLobbyToast(msg) {
@@ -1770,6 +1783,7 @@
           ${loggedIn
             ? '<button type="button" class="action-btn secondary-btn" id="btn-rank-edit-prof">✏️ 소속 변경</button>'
             : '<button type="button" class="action-btn primary-btn" id="btn-rank-join">✨ 아이디 만들고 참가</button>'}
+          <button type="button" class="action-btn skip-btn" id="btn-rank-share">📤 기록·순위 공유하기</button>
           <button type="button" class="action-btn secondary-btn" id="btn-rank-refresh">🔄 새로고침</button>
         </div>
       `;
@@ -2014,6 +2028,8 @@
       if (joinBtn) joinBtn.addEventListener('click', () => this.toggleAuthModal(true, 'signup'));
       const editBtn = shell.querySelector('#btn-rank-edit-prof');
       if (editBtn) editBtn.addEventListener('click', () => this.toggleAuthModal(true));
+      const shareBtn = shell.querySelector('#btn-rank-share');
+      if (shareBtn) shareBtn.addEventListener('click', () => this.shareRecord('ranking'));
       const refBtn = shell.querySelector('#btn-rank-refresh');
       if (refBtn && this.cloud) {
         refBtn.addEventListener('click', async () => {
@@ -2201,6 +2217,7 @@
       this.updateHUD();
       this.updateInspector();
       this.updateWavePreview();
+      this.startTutorialIfEligible();
     }
 
     enterLobby() {
@@ -2218,6 +2235,9 @@
       this.started = false;
       this.paused = false;
       this.exitModalOpen = false;
+      this.tutorialStep = 0;
+      this.clearTutorialHighlights();
+      if (this.el.tutorialGuide) this.el.tutorialGuide.classList.add('hidden');
       this.placingType = null;
       this.selectedTower = null;
       this.selectedByProximity = false;
@@ -2231,6 +2251,173 @@
       this.el.lobbyScreen.classList.remove('hidden');
 
       this.renderLobby();
+    }
+
+    // ==================== 첫 판 30초 온보딩 가이드 ====================
+    shouldStartTutorial() {
+      if (this.simMode) return false;
+      let done = false;
+      try {
+        done = Boolean(localStorage.getItem(TUTORIAL_DONE_KEY));
+      } catch (_) {}
+      return !done && (!this.clearedMaps || this.clearedMaps.size === 0);
+    }
+
+    clearTutorialHighlights() {
+      if (this.el.bottomDock) this.el.bottomDock.classList.remove('tut-highlight');
+      if (this.el.canvasStage) this.el.canvasStage.classList.remove('tut-highlight');
+      if (this.el.btnWave) this.el.btnWave.classList.remove('tut-highlight');
+    }
+
+    renderTutorialGuide() {
+      this.clearTutorialHighlights();
+      if (!this.el.tutorialGuide) return;
+      if (this.tutorialStep < 1 || this.tutorialStep > 3 || this.inLobby) {
+        this.el.tutorialGuide.classList.add('hidden');
+        return;
+      }
+
+      const steps = {
+        1: {
+          badge: 'STEP 1 / 3',
+          title: '타워 카드 선택하기',
+          desc: '아래 출격 덱에서 원하는 타워 카드(예: 🍎 진안 고랭지 사과)를 눌러 선택해 보세요!',
+          target: this.el.bottomDock,
+        },
+        2: {
+          badge: 'STEP 2 / 3',
+          title: '배치 가능한 위치에 타워 놓기',
+          desc: '길이 아닌 초록 잔디(또는 고지대)를 눌러 타워를 배치해 보세요!',
+          target: this.el.canvasStage,
+        },
+        3: {
+          badge: 'STEP 3 / 3',
+          title: '웨이브 시작해 방어하기',
+          desc: '이제 상단의 [▶ 웨이브 시작] 버튼을 눌러 첫 진안 방어를 시작해 보세요!',
+          target: this.el.btnWave,
+        },
+      };
+      const cur = steps[this.tutorialStep];
+      if (!cur) return;
+
+      if (this.el.tutorialStepBadge) this.el.tutorialStepBadge.textContent = cur.badge;
+      if (this.el.tutorialTitle) this.el.tutorialTitle.textContent = cur.title;
+      if (this.el.tutorialDesc) this.el.tutorialDesc.textContent = cur.desc;
+      this.el.tutorialGuide.classList.remove('hidden');
+      if (cur.target) cur.target.classList.add('tut-highlight');
+    }
+
+    startTutorialIfEligible() {
+      if (this.shouldStartTutorial()) {
+        this.tutorialStep = 1;
+        this.renderTutorialGuide();
+      } else {
+        this.tutorialStep = 0;
+        this.renderTutorialGuide();
+      }
+    }
+
+    advanceTutorialIf(expectedStep) {
+      if (this.tutorialStep !== expectedStep) return;
+      if (expectedStep < 3) {
+        this.tutorialStep = expectedStep + 1;
+        this.renderTutorialGuide();
+      } else {
+        this.completeTutorial(false);
+      }
+    }
+
+    completeTutorial(skipped = false) {
+      this.tutorialStep = 0;
+      try {
+        localStorage.setItem(TUTORIAL_DONE_KEY, '1');
+      } catch (_) {}
+      this.renderTutorialGuide();
+      if (!skipped && !this.simMode) {
+        this.showToast('🎉 첫 판 가이드 완료! 타워를 누르면 업그레이드와 특수 능력을 열 수 있어요!');
+      }
+    }
+
+    // ==================== 카카오톡 / SNS 기록·순위 공유 ====================
+    buildShareText(context = 'result') {
+      const myProf = this.cloud && this.cloud.isLoggedIn() ? this.cloud.profile : null;
+      const regName = myProf ? this.getRegionLabel(myProf.region_id).replace(/^\S+\s*/, '') : '진안읍';
+      const hasSchool = Boolean(myProf && myProf.school_id && myProf.school_id !== 'none' && myProf.school_id !== 'outside');
+      const affStr = hasSchool ? `${regName}/${myProf.school_name}` : regName;
+
+      if (context === 'ranking') {
+        const season = this.activeRankSeason === 'weekly' ? '이번 주 시즌' : '역대 최고';
+        const lb = this.cloud ? this.cloud.getLeaderboardState(this.activeRankSeason) : null;
+        let rankSummary = '';
+        if (myProf && lb) {
+          const rIdx = (lb.regions || []).findIndex((r) => r.region_id === myProf.region_id);
+          const sIdx = hasSchool ? (lb.schools || []).findIndex((s) => s.school_id === myProf.school_id) : -1;
+          const parts = [];
+          if (sIdx >= 0) parts.push(`${myProf.school_name} ${sIdx + 1}위`);
+          if (rIdx >= 0) parts.push(`${regName} ${rIdx + 1}위`);
+          if (parts.length > 0) rankSummary = `${parts.join(' · ')}! `;
+        }
+        return `⛰️ [진안고원 수호대 · ${season}] ${rankSummary}현재 우리 ${affStr} 순위는? 지금 합류해서 대표 수호자에 도전하세요 👉 ${SHARE_URL}`;
+      }
+
+      const mapName = this.mapDef ? this.mapDef.name : '마이산 탑사';
+      const diff = this.getDifficulty();
+      const reachedW = Math.max(1, this.wave || 1);
+      const isClear = !this.endlessMode && reachedW >= this.getMaxWaves() && this.lives > 0;
+      const statusText = isClear ? `${reachedW}웨이브 수호 성공!` : `${reachedW}웨이브(${diff.name}) 방어 기록!`;
+      return `⛰️ [진안고원 수호대] ${mapName} ${statusText} 현재 우리 ${affStr} 순위는? 지금 합류하세요 👉 ${SHARE_URL}`;
+    }
+
+    async copyTextToClipboard(text) {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch (_) {}
+      }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return Boolean(ok);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async shareRecord(context = 'result') {
+      const shareText = this.buildShareText(context);
+      const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+
+      if (isMobileUa && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: '⛰️ 진안고원 수호대 — 진안군 학교·읍면 대항전',
+            text: shareText,
+            url: SHARE_URL,
+          });
+          return { ok: true, method: 'web_share', text: shareText };
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            return { ok: false, aborted: true, method: 'web_share', text: shareText };
+          }
+        }
+      }
+
+      await this.copyTextToClipboard(shareText);
+      const toastMsg = '공유 링크가 복사되었습니다! 카톡방에 붙여넣어 보세요 🎉';
+      if (this.inLobby) {
+        this.showLobbyToast(toastMsg);
+      } else {
+        this.showToast(toastMsg);
+      }
+      return { ok: true, method: 'clipboard', text: shareText };
     }
 
     formatKoreanDuration(totalSec) {
@@ -2693,6 +2880,15 @@
       if (this.el.btnExitCancel) {
         this.el.btnExitCancel.addEventListener('click', () => this.cancelExitConfirm());
       }
+      if (this.el.btnTutorialSkip) {
+        this.el.btnTutorialSkip.addEventListener('click', () => this.completeTutorial(true));
+      }
+      if (this.el.btnShareResult) {
+        this.el.btnShareResult.addEventListener('click', () => this.shareRecord('result'));
+      }
+      if (this.el.btnShareExit) {
+        this.el.btnShareExit.addEventListener('click', () => this.shareRecord('exit'));
+      }
 
       this.el.btnWave.addEventListener('click', () => this.startNextWave(false));
       this.el.btnSkip.addEventListener('click', () => this.skipWave());
@@ -2922,6 +3118,7 @@
         }
         this.placingType = type;
         this.selectedTower = null;
+        this.advanceTutorialIf(1);
       }
       this.updateShopHighlight();
       this.updateInspector();
@@ -2980,6 +3177,7 @@
           isCliff || wasFirstDiscount ? '#ffe985' : '#fff6cc',
           false
         );
+        this.advanceTutorialIf(2);
       }
 
       return { ok: true, tower, isCliff, costPaid: actualCost };
@@ -3317,6 +3515,7 @@
       if (this.wave === 1 && !this.runStartedWallMs) {
         this.runStartedWallMs = Date.now();
       }
+      this.advanceTutorialIf(3);
       this.waveActive = true;
       this.intermissionTimer = 0;
 
@@ -3645,14 +3844,17 @@
       });
     }
 
-    showToast(msg) {
+    showToast(msg, opts = {}) {
       if (this.simMode) return;
+      const { warn = false, durationMs = 3100 } = opts;
       this.el.toast.textContent = msg;
+      this.el.toast.classList.toggle('warn-banner', Boolean(warn));
       this.el.toast.classList.remove('hidden');
       clearTimeout(this.toastTimer);
       this.toastTimer = setTimeout(() => {
         this.el.toast.classList.add('hidden');
-      }, 3100);
+        this.el.toast.classList.remove('warn-banner');
+      }, durationMs);
     }
 
     updateHUD() {
@@ -4021,6 +4223,22 @@
         this.el.wavePreviewList.appendChild(chip);
       }
       this.el.wavePreview.classList.remove('hidden');
+
+      // 은신·장갑(방어/납) 적 첫 등장 웨이브 직전 3초 사전 경고 토스트 배너
+      const nextWave = this.wave + 1;
+      const u = this.getDifficulty().unlockAt;
+      if (!this.simMode && u && this.warnedUpcomingWaves && !this.warnedUpcomingWaves.has(nextWave)) {
+        if (nextWave === u.hidden) {
+          this.warnedUpcomingWaves.add(nextWave);
+          this.showToast('⚠️ 은신 침입자 출현 예고! 대공·은신 감지 타워나 업그레이드를 준비하세요!', { warn: true, durationMs: 3200 });
+        } else if (nextWave === u.defense) {
+          this.warnedUpcomingWaves.add(nextWave);
+          this.showToast('⚠️ 장갑 침입자 출현 예고! 방어 관통·파쇄 타워나 업그레이드를 준비하세요!', { warn: true, durationMs: 3200 });
+        } else if (nextWave === u.lead) {
+          this.warnedUpcomingWaves.add(nextWave);
+          this.showToast('⚠️ 납(Lead) 중장갑 출현 예고! 납 관통 타워나 업그레이드를 준비하세요!', { warn: true, durationMs: 3200 });
+        }
+      }
     }
 
     updateBossBar() {

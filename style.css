@@ -3177,6 +3177,90 @@ html, body {
   }
 }
 
+/* ==================== 30-SECOND ONBOARDING GUIDE & WARNING TOAST ==================== */
+.tutorial-guide {
+  background: linear-gradient(135deg, #fffbe6 0%, #f0fbe6 100%);
+  border: 2.5px solid #e6b422;
+  border-radius: 16px;
+  padding: 10px 14px;
+  box-shadow: 0 6px 18px rgba(180, 128, 12, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tutorial-guide-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tutorial-step-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #e89b2d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tutorial-title {
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 16px;
+  color: #3f5e24;
+}
+
+.tutorial-skip-btn {
+  margin-left: auto;
+  border: 1.5px solid #d7c79a;
+  background: #fffdf5;
+  color: #6b5826;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tutorial-skip-btn:hover {
+  background: #fff3cf;
+}
+
+.tutorial-desc {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4f5f3c;
+  line-height: 1.4;
+}
+
+@keyframes tutPulseRing {
+  0%, 100% {
+    box-shadow: 0 0 0 3px rgba(240, 168, 24, 0.78), 0 0 18px rgba(240, 168, 24, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(240, 168, 24, 0.35), 0 0 26px rgba(240, 168, 24, 0.65);
+  }
+}
+
+.tut-highlight {
+  animation: tutPulseRing 1.3s ease-in-out infinite !important;
+  border-color: #f0a818 !important;
+  position: relative;
+  z-index: 5;
+}
+
+.toast.warn-banner {
+  background: linear-gradient(135deg, #fff1df 0%, #ffe0c4 100%) !important;
+  border-color: #e67e22 !important;
+  color: #8a2c08 !important;
+  font-weight: 800;
+}
+
 @media (max-width: 640px) {
   .auth-card {
     width: calc(100vw - 20px);
