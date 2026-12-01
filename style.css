@@ -3080,6 +3080,103 @@ html, body {
   }
 }
 
+/* ==================== MOBILE-FRIENDLY COMBAT HUD & PAUSE MENU ==================== */
+.hud-right .action-btn,
+.hud-right .icon-toggle-btn {
+  min-height: 38px;
+  padding: 8px 13px;
+  font-size: 13.5px;
+}
+
+.hud-pause-btn {
+  background: #f5f2e8;
+  border-color: #d6cdb6;
+  color: #4f4634;
+}
+
+.pause-menu-card {
+  max-width: 440px;
+  width: min(94%, 440px);
+  padding: 18px 20px !important;
+}
+
+.pause-utility-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pause-util-btn {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pause-primary-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pause-primary-actions .action-btn.large {
+  width: 100%;
+  min-height: 42px;
+}
+
+@media (max-width: 768px) {
+  .hud-bar {
+    gap: 8px;
+    padding: 9px 10px;
+  }
+  .hud-right {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .hud-right .action-btn,
+  .hud-right .icon-toggle-btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 13px;
+    justify-content: center;
+    text-align: center;
+  }
+  #btn-skill-spa,
+  #btn-skill-pagoda {
+    grid-column: span 3;
+  }
+  #btn-wave {
+    grid-column: span 4;
+    font-size: 14px;
+  }
+  #btn-skip,
+  #btn-auto,
+  #btn-speed,
+  #btn-pause {
+    grid-column: span 2;
+  }
+  #btn-pause {
+    font-size: 13.5px;
+    font-weight: 800;
+  }
+  /* 모바일에서는 캔버스 높이(약 234px)에 모달이 잘리지 않도록 뷰포트 전체 기준으로 표시 */
+  .canvas-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    padding: 14px;
+  }
+  .canvas-overlay .modal-card {
+    max-height: 88vh;
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 640px) {
   .auth-card {
     width: calc(100vw - 20px);

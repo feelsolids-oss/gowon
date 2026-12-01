@@ -77,14 +77,27 @@
     return h >>> 0;
   }
 
+  const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+  // 항상 한국 표준시(KST, UTC+9) 자정(00:00) 기준으로 YYYY-MM-DD 생성
   function getDateKeyOffset(offsetDays = 0, baseDate = null) {
-    const d = baseDate ? new Date(baseDate) : new Date();
-    d.setDate(d.getDate() + offsetDays);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
+    if (typeof baseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(baseDate.trim())) {
+      const [yy, mm, dd] = baseDate.trim().split('-').map(Number);
+      const u = new Date(Date.UTC(yy, mm - 1, dd + offsetDays));
+      const y = u.getUTCFullYear();
+      const m = String(u.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(u.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+    const rawMs = baseDate ? new Date(baseDate).getTime() : Date.now();
+    const kst = new Date(rawMs + KST_OFFSET_MS);
+    kst.setUTCDate(kst.getUTCDate() + offsetDays);
+    const y = kst.getUTCFullYear();
+    const m = String(kst.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(kst.getUTCDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
   }
+  window.JinanTD.getKstDateKey = getDateKeyOffset;
 
   function getDailyChallenge(dateKey = null) {
     const dk = dateKey || getDateKeyOffset(0);
@@ -480,7 +493,7 @@
           lastClearDate: savedDaily.lastClearDate || null,
         };
       } else {
-        const yesterdayKey = getDateKeyOffset(-1, `${todayKey}T12:00:00`);
+        const yesterdayKey = getDateKeyOffset(-1, todayKey);
         const keepStreak = savedDaily && savedDaily.lastClearDate === yesterdayKey ? (savedDaily.streak || 0) : 0;
         this.daily = {
           date: spec.date,
@@ -550,7 +563,7 @@
       const todayKey = this.getActiveDailyDateKey();
       const spec = getDailyChallenge(todayKey);
       if (!this.daily || this.daily.date !== todayKey) {
-        const yesterdayKey = getDateKeyOffset(-1, `${todayKey}T12:00:00`);
+        const yesterdayKey = getDateKeyOffset(-1, todayKey);
         const keepStreak = this.daily && this.daily.lastClearDate === yesterdayKey ? (this.daily.streak || 0) : 0;
         const prevLastClear = this.daily ? (this.daily.lastClearDate || null) : null;
         this.daily = {
@@ -2664,9 +2677,15 @@
         });
       }
 
-      this.el.mapCornerBadge.addEventListener('click', () => this.requestExitToLobby());
-      this.el.btnMenu.addEventListener('click', () => this.requestExitToLobby());
-      this.el.btnLobbyPause.addEventListener('click', () => this.requestExitToLobby());
+      if (this.el.mapCornerBadge) {
+        this.el.mapCornerBadge.addEventListener('click', () => this.requestExitToLobby());
+      }
+      if (this.el.btnMenu) {
+        this.el.btnMenu.addEventListener('click', () => this.requestExitToLobby());
+      }
+      if (this.el.btnLobbyPause) {
+        this.el.btnLobbyPause.addEventListener('click', () => this.requestExitToLobby());
+      }
       this.el.btnToLobby.addEventListener('click', () => this.enterLobby());
       if (this.el.btnExitConfirm) {
         this.el.btnExitConfirm.addEventListener('click', () => this.confirmExitToLobby());
@@ -2715,11 +2734,13 @@
         this.updateWavePreview();
       });
 
-      this.el.btnSound.addEventListener('click', () => {
-        this.sound.enabled = !this.sound.enabled;
-        this.el.btnSound.textContent = this.sound.enabled ? '🔊' : '🔇';
-        this.el.btnSound.classList.toggle('active', this.sound.enabled);
-      });
+      if (this.el.btnSound) {
+        this.el.btnSound.addEventListener('click', () => {
+          this.sound.enabled = !this.sound.enabled;
+          this.el.btnSound.textContent = this.sound.enabled ? '🔊 효과음 ON' : '🔇 효과음 OFF';
+          this.el.btnSound.classList.toggle('active', this.sound.enabled);
+        });
+      }
 
       this.el.btnRetry.addEventListener('click', () => {
         this.resetState(this.selectedMapId);
@@ -3000,10 +3021,12 @@
     handleTileClick(col, row) {
       const existing = this.towers.find((t) => t.col === col && t.row === row);
 
+      // 우선순위 1: 타워 배치 프리뷰 상태일 때는 아바타 이동을 차단하고 배치 또는 선택 취소만 수행
       if (this.placingType) {
         if (existing) {
           this.placingType = null;
           this.selectedTower = existing;
+          this.selectedByProximity = false;
           this.updateShopHighlight();
           this.updateInspector();
           return;
@@ -3013,21 +3036,20 @@
         const res = this.tryPlaceTower(col, row, this.placingType, { silent: false });
         if (!res.ok) {
           this.sound.error();
+          // 모바일에서 배치 불가 구역/빈 땅 터치 시 아바타 이동 없이 배치 프리뷰 취소
+          this.placingType = null;
           if (res.reason === 'total_limit') {
-            this.placingType = null;
             this.showToast(`🗼 전체 최대 설치 한도(${CONST.MAX_TOTAL_TOWERS}기)에 도달했어요!`);
-            this.updateShopHighlight();
           } else if (res.reason === 'max_count') {
-            this.placingType = null;
             this.showToast(`${def.emoji} ${def.name} 최대 설치 한도(${def.maxCount}기)에 도달했어요!`);
-            this.updateShopHighlight();
           } else if (res.reason === 'on_path') {
-            this.showToast('🚫 적이 이동하는 경로 위에는 설치할 수 없어요!');
+            this.showToast('🚫 경로 위 배치 불가 · 타워 배치를 취소했어요.');
           } else if (res.reason === 'blocked_tile') {
-            this.showToast('🌱 빈 잔디·고지대 구역에만 배치할 수 있어요!');
+            this.showToast('🌱 배치 불가 구역 · 타워 배치를 취소했어요.');
           } else if (res.reason === 'no_coins') {
-            this.showToast('🪙 전투 캐시가 부족해요!');
+            this.showToast('🪙 캐시 부족 · 타워 배치를 취소했어요.');
           }
+          this.updateShopHighlight();
           return;
         }
 
@@ -3046,17 +3068,26 @@
         return;
       }
 
+      // 우선순위 2: 타워 클릭 시 타워 정보창 열기/전환 (아바타 이동 없음)
       if (existing) {
         this.selectedTower = existing;
         this.selectedByProximity = false;
-      } else {
-        // 빈 땅 클릭 시 내 캐릭터가 해당 위치로 자유롭게 이동
-        if (this.player) {
-          this.player.targetX = Math.max(24, Math.min(CONST.WIDTH - 24, col * CONST.TILE + CONST.TILE / 2));
-          this.player.targetY = Math.max(28, Math.min(CONST.HEIGHT - 24, row * CONST.TILE + CONST.TILE / 2));
-        }
+        this.updateInspector();
+        return;
+      }
+
+      // 우선순위 3: 타워 정보 팝업이 열려 있을 때 빈 땅 클릭/터치 시 아바타 이동 없이 팝업 닫기만 수행
+      if (this.selectedTower) {
         this.selectedTower = null;
         this.selectedByProximity = false;
+        this.updateInspector();
+        return;
+      }
+
+      // 우선순위 4: 아무 UI도 선택되지 않은 평상시에만 빈 땅 클릭/터치 시 아바타 이동
+      if (this.player) {
+        this.player.targetX = Math.max(24, Math.min(CONST.WIDTH - 24, col * CONST.TILE + CONST.TILE / 2));
+        this.player.targetY = Math.max(28, Math.min(CONST.HEIGHT - 24, row * CONST.TILE + CONST.TILE / 2));
       }
       this.updateInspector();
     }
@@ -4085,7 +4116,7 @@
         if (isVictory && !this.daily.rewardedClear) {
           dailyBonus += 150;
           this.daily.rewardedClear = true;
-          const yesterdayKey = getDateKeyOffset(-1, `${todayKey}T12:00:00`);
+          const yesterdayKey = getDateKeyOffset(-1, todayKey);
           if (this.daily.lastClearDate === yesterdayKey) {
             this.daily.streak = (this.daily.streak || 0) + 1;
           } else if (this.daily.lastClearDate !== todayKey) {

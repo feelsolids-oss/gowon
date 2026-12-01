@@ -1792,6 +1792,105 @@
           `tabs=${subtabTexts.join('|')}, seasons=${seasonBtns}, ruleNote=${hasRuleNote}, weekly=${weeklyActive}`
         );
       }
+
+      if (stage === 'mobileux') {
+        // M1: 상단 HUD 다이어트 & 일시정지 모달로 3버튼 이동 확인
+        const hudRight = document.querySelector('.hud-right');
+        const pauseOverlay = document.getElementById('pause-overlay');
+        const hudHasMoved =
+          Boolean(hudRight.querySelector('#btn-encyclopedia')) ||
+          Boolean(hudRight.querySelector('#btn-sound')) ||
+          Boolean(hudRight.querySelector('#btn-menu'));
+        const pauseHasAll =
+          Boolean(pauseOverlay.querySelector('#btn-encyclopedia')) &&
+          Boolean(pauseOverlay.querySelector('#btn-sound')) &&
+          Boolean(pauseOverlay.querySelector('#btn-lobby-pause'));
+        const hudCoreCount = hudRight.querySelectorAll('button').length;
+        assert(
+          'M1 상단 HUD 다이어트(핵심 7버튼) & 일시정지 모달에 도감/사운드/대기실 배치',
+          !hudHasMoved && pauseHasAll && hudCoreCount === 7,
+          `hudHasMoved=${hudHasMoved}, pauseHasAll=${pauseHasAll}, hudButtons=${hudCoreCount}`
+        );
+
+        // M2: 일시정지 -> 대기실(정산) 버튼 -> 브루코인 정산 모달 정상 작동 & 취소 시 일시정지 복귀
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.deployToBattle();
+        game.wave = 5;
+        game.waveActive = false;
+        game.runTimeSec = 60;
+        game.totalKills = 40;
+        game.togglePause(true);
+        const pauseOpened = !pauseOverlay.classList.contains('hidden');
+        document.getElementById('btn-lobby-pause').click();
+        const exitOpened = !document.getElementById('exit-confirm-overlay').classList.contains('hidden');
+        const pauseHiddenDuringExit = pauseOverlay.classList.contains('hidden');
+        game.cancelExitConfirm();
+        const pauseRestored = !pauseOverlay.classList.contains('hidden') && game.paused;
+        game.togglePause(false);
+        assert(
+          'M2 일시정지 모달 대기실 버튼 -> 중도 정산 모달 연동 & 취소 복귀',
+          pauseOpened && exitOpened && pauseHiddenDuringExit && pauseRestored,
+          `pause=${pauseOpened}, exit=${exitOpened}, restored=${pauseRestored}`
+        );
+
+        // M3: 모바일 터치 우선순위 분리 (인스펙터 열림 / 배치 프리뷰 -> 아바타 이동 차단, 평상시 -> 아바타 이동)
+        game.coins = 500;
+        const tiles = buildScoredTiles(game, true);
+        const placed = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+        const emptyTile = tiles[1];
+        // (a) 타워 정보 팝업 열림 상태에서 빈 땅 클릭 -> 팝업만 닫히고 아바타 이동 안 함
+        game.selectedTower = placed.tower;
+        game.player.targetX = null;
+        game.player.targetY = null;
+        game.handleTileClick(emptyTile.col, emptyTile.row);
+        const closedOnlyNoMove = game.selectedTower === null && game.player.targetX === null;
+        // (b) 타워 배치 프리뷰 상태에서 경로(불가 구역) 클릭 -> 배치 취소만 되고 아바타 이동 안 함
+        game.placingType = 'apple';
+        game.player.targetX = null;
+        game.player.targetY = null;
+        // 경로 위 타일 찾기
+        let pathCol = 0;
+        let pathRow = 0;
+        outer: for (let r = 0; r < 12; r++) {
+          for (let c = 0; c < 18; c++) {
+            if (game.isPointOnPath(c * 50 + 25, r * 50 + 25)) {
+              pathCol = c;
+              pathRow = r;
+              break outer;
+            }
+          }
+        }
+        game.handleTileClick(pathCol, pathRow);
+        const cancelPlaceNoMove = game.placingType === null && game.player.targetX === null;
+        // (c) 아무 UI도 없는 평상시 빈 땅 클릭 -> 아바타 이동
+        game.handleTileClick(emptyTile.col, emptyTile.row);
+        const normalTapMoves = game.player.targetX !== null && game.player.targetY !== null;
+        assert(
+          'M3 터치 우선순위 분리 (팝업닫기/배치취소 시 아바타 고정 · 평상시만 이동)',
+          closedOnlyNoMove && cancelPlaceNoMove && normalTapMoves,
+          `closeNoMove=${closedOnlyNoMove}, cancelPlaceNoMove=${cancelPlaceNoMove}, normalMoves=${normalTapMoves}`
+        );
+
+        // M4: 일일 도전 날짜 KST(UTC+9) 자정(00:00) 기준 고정 검증
+        const getKst = window.JinanTD.getKstDateKey;
+        const beforeMidnightKst = getKst(0, '2026-11-30T14:59:59Z'); // 23:59:59 KST -> 2026-11-30
+        const atMidnightKst = getKst(0, '2026-11-30T15:00:00Z'); // 00:00:00 KST -> 2026-12-01
+        const morningBefore9Kst = getKst(0, '2026-11-30T23:30:00Z'); // 08:30:00 KST -> 2026-12-01 (어제 날짜 안 뜸!)
+        const prevDayKst = getKst(-1, '2026-12-01'); // -> 2026-11-30
+        const kstOk =
+          beforeMidnightKst === '2026-11-30' &&
+          atMidnightKst === '2026-12-01' &&
+          morningBefore9Kst === '2026-12-01' &&
+          prevDayKst === '2026-11-30';
+        assert(
+          'M4 일일 도전 날짜 KST(UTC+9) 자정 기준 고정 (08:30 KST 포함)',
+          kstOk,
+          `23:59KST=${beforeMidnightKst}, 00:00KST=${atMidnightKst}, 08:30KST=${morningBefore9Kst}, prev=${prevDayKst}`
+        );
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {
