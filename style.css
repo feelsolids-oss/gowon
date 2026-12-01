@@ -3862,3 +3862,40 @@ a.title-live-ticker:hover {
   align-items: center;
   justify-content: center;
 }
+
+/* ==================== 다음 웨이브 상성 위협 힌트 배지 ==================== */
+.preview-hint-chip {
+  font-weight: 800 !important;
+  border-width: 1.5px !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+}
+
+.preview-hint-chip.hint-armor {
+  background: #f1f5f9 !important;
+  border-color: #64748b !important;
+  color: #334155 !important;
+}
+
+.preview-hint-chip.hint-hidden {
+  background: #f3e8ff !important;
+  border-color: #9333ea !important;
+  color: #6b21a8 !important;
+}
+
+.preview-hint-chip.hint-swarm {
+  background: #fef3c7 !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+}
+
+.preview-hint-chip.hint-flying {
+  background: #e0f2fe !important;
+  border-color: #0284c7 !important;
+  color: #075985 !important;
+}
+
+.preview-hint-chip.hint-boss {
+  background: #fee2e2 !important;
+  border-color: #dc2626 !important;
+  color: #991b1b !important;
+}

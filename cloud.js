@@ -59,11 +59,16 @@
       minWallSecPerWave: 1.8,
       maxKillsPerWave: 150,
       baseKillSlack: 200,
-      maxSingleScore: { easy: 30000, molten: 65000, fallen: 120000 },
-      maxSingleBrewCoins: { easy: 1800, molten: 2800, fallen: 4500 },
+      maxSingleScore: { easy: 30000, normal: 75000, molten: 75000, hell: 160000, fallen: 160000 },
+      maxSingleBrewCoins: { easy: 2000, normal: 3500, molten: 3500, hell: 6000, fallen: 6000 },
     };
-    const dId = diffId === 'fallen' || diffId === 'molten' ? diffId : 'easy';
-    const diffMult = dId === 'fallen' ? 3 : dId === 'molten' ? 2 : 1;
+    const dId =
+      diffId === 'hell' || diffId === 'fallen'
+        ? 'hell'
+        : diffId === 'normal' || diffId === 'molten'
+          ? 'normal'
+          : 'easy';
+    const diffMult = dId === 'hell' ? 3.2 : dId === 'normal' ? 1.8 : 1.0;
     const w = Math.floor(Number(wave) || 0);
     const k = Math.floor(Number(kills) || 0);
     const st = Math.max(0, Math.min(3, Math.floor(Number(stars) || 0)));
@@ -91,11 +96,12 @@
     if (rCoins < 0 || rCoins > maxCoins) {
       return { ok: false, reason: 'abnormal_brew_coins', detail: `coins=${rCoins} > cap=${maxCoins}` };
     }
-    const computedScore =
+    const computedScore = Math.round(
       w * 40 * diffMult +
       k * 2 +
       (isVictory ? 300 * diffMult : 0) +
-      st * 150 * diffMult;
+      st * 150 * diffMult
+    );
     const maxScore = (lim.maxSingleScore && lim.maxSingleScore[dId]) || 30000;
     if (computedScore < 1 || computedScore > maxScore) {
       return { ok: false, reason: 'abnormal_score', detail: `score=${computedScore} > cap=${maxScore}` };
@@ -701,6 +707,13 @@
       if (!check.ok) {
         return { ok: false, blocked: true, reason: check.reason, detail: check.detail };
       }
+      // 기존/신규 record_battle_score_v2 RPC 모두 호환되는 난이도 코드 전송
+      const wireDiffId =
+        diffId === 'hell' || diffId === 'fallen'
+          ? 'fallen'
+          : diffId === 'normal' || diffId === 'molten'
+            ? 'molten'
+            : 'easy';
       const { url } = getConfig();
       try {
         const res = await fetch(`${url}/rest/v1/rpc/record_battle_score_v2`, {
@@ -708,7 +721,7 @@
           headers: this.buildHeaders(true),
           body: JSON.stringify({
             p_map_id: mapId || 'maisan',
-            p_diff_id: diffId || 'easy',
+            p_diff_id: wireDiffId,
             p_wave: Math.max(1, Math.floor(wave)),
             p_kills: Math.max(0, Math.floor(kills || 0)),
             p_stars: Math.max(0, Math.min(3, Math.floor(stars || 0))),

@@ -2420,6 +2420,128 @@
           const outEl = document.getElementById('sim-output');
           if (outEl) outEl.style.zIndex = '500';
         }
+      } else if (stage === 'balance') {
+        const { DIFFICULTIES, DIFFICULTY_ORDER, normalizeDifficultyId, ENEMIES, TOWERS, CloudClient } = window.JinanTD;
+
+        // B1: 난이도 명칭·웨이브·구 ID 호환 매핑
+        const b1Ok =
+          JSON.stringify(DIFFICULTY_ORDER) === JSON.stringify(['easy', 'normal', 'hell']) &&
+          DIFFICULTIES.easy.maxWaves === 20 &&
+          DIFFICULTIES.normal.maxWaves === 30 &&
+          DIFFICULTIES.hell.maxWaves === 40 &&
+          normalizeDifficultyId('molten') === 'normal' &&
+          normalizeDifficultyId('fallen') === 'hell';
+        assert(
+          'B1 난이도 3단계(이지20W·노말30W·헬40W) & 구ID 호환',
+          b1Ok,
+          `order=${DIFFICULTY_ORDER.join('/')}, waves=${DIFFICULTIES.easy.maxWaves}/${DIFFICULTIES.normal.maxWaves}/${DIFFICULTIES.hell.maxWaves}, compat=${normalizeDifficultyId('molten')}/${normalizeDifficultyId('fallen')}`
+        );
+
+        // B2: 헬 모드 체력 10 제한, 환급률 50%, 랭킹 점수 배율 1.8x / 3.2x
+        game.selectedDifficultyId = 'hell';
+        game.resetState('maisan');
+        const hellBaseLives = game.maxLives - game.getResearchBonuses().maxLivesAdd;
+        const hellSellRate = game.getBaseSellRate();
+        const scEasy = CloudClient.validateBattleResult({ diffId: 'easy', wave: 10, kills: 100, stars: 3, isVictory: true, playTimeSec: 120, brewCoinsReward: 350 });
+        const scNorm = CloudClient.validateBattleResult({ diffId: 'normal', wave: 10, kills: 100, stars: 3, isVictory: true, playTimeSec: 120, brewCoinsReward: 850 });
+        const scHell = CloudClient.validateBattleResult({ diffId: 'hell', wave: 10, kills: 100, stars: 3, isVictory: true, playTimeSec: 120, brewCoinsReward: 1800 });
+        assert(
+          'B2 헬 모드 제약(체력10·환급50%) & 점수 배율(1.0/1.8/3.2x)',
+          hellBaseLives === 10 && hellSellRate === 0.5 && scEasy.ok && scNorm.ok && scHell.ok && scNorm.score > scEasy.score * 1.5 && scHell.score > scNorm.score * 1.5,
+          `hellLives=${hellBaseLives}, sellRate=${hellSellRate}, scores=${scEasy.score}/${scNorm.score}/${scHell.score}`
+        );
+
+        // B3: 고정 방어력(Flat Armor) & 일반 물리 저항(-70%) — 사과 vs 중장갑(1~2피해) vs C관통
+        game.selectedDifficultyId = 'normal';
+        game.resetState('maisan');
+        game.started = true;
+        game.inLobby = false;
+        game.coins = 5000;
+        const applePlaced = game.tryPlaceTower(1, 5, 'apple', { silent: true });
+        const appleT = game.towers[game.towers.length - 1];
+        const rgPlaced = game.tryPlaceTower(1, 6, 'redginseng', { silent: true });
+        const rgT = game.towers[game.towers.length - 1];
+        game.waveActive = true;
+        game.activeSpawners = [{ waveNum: 4, timer: 0, queue: [{ time: 0, type: 'boar', hpScale: 1, speedScale: 1, pathIndex: 0 }] }];
+        game.update(0.05);
+        const boar = game.enemies.find((e) => e.type === 'boar');
+        const hpBeforeApple = boar ? boar.hp : 0;
+        if (boar) game.damageEnemy(boar, 36, appleT, {});
+        const appleDmgOnBoar = boar ? hpBeforeApple - boar.hp : -1;
+        const hpBeforeRg = boar ? boar.hp : 0;
+        if (boar) game.damageEnemy(boar, 36, rgT, { armorPierce: true, leadPierce: true });
+        const rgDmgOnBoar = boar ? hpBeforeRg - boar.hp : -1;
+        assert(
+          'B3 고정 방어력 & 물리저항(사과 1~2피해 vs C관통 정상피해)',
+          applePlaced && rgPlaced && Boolean(boar) && appleDmgOnBoar >= 1 && appleDmgOnBoar <= 2 && rgDmgOnBoar === 36,
+          `appleOnBoar=${appleDmgOnBoar}, redginsengOnBoar=${rgDmgOnBoar}, appleLv6Cost=${TOWERS.apple.levels[4].upgradeCost}`
+        );
+
+        // B4: 사과 원툴 도배 한계 vs 5계열 조합 전략성 실전 시뮬레이션
+        const simAppleEasy = run('apple_only', { map: 'maisan', diff: 'easy', seed: 12345 });
+        const simAppleNorm = run('apple_only', { map: 'maisan', diff: 'normal', seed: 12345 });
+        const simFiveEasy = run('five_family', { map: 'maisan', diff: 'easy', seed: 12345 });
+        assert(
+          'B4 사과 원툴 도배 차단 vs 5계열 조합 전략성 검증',
+          !simAppleEasy.cleared && !simAppleNorm.cleared && simFiveEasy.wave > simAppleEasy.wave,
+          `appleOnly easy=${simAppleEasy.wave}/${simAppleEasy.maxWaves}, normal=${simAppleNorm.wave}/${simAppleNorm.maxWaves} | fiveFamily easy=${simFiveEasy.wave}/${simFiveEasy.maxWaves}(clear:${simFiveEasy.cleared})`
+        );
+
+        // B5: 보스 포효(기절 + 보호막/가속) & 홍삼스파 기절 해제 & 힙망이 감경 & 돌탑 가속 해제
+        game.selectedDifficultyId = 'normal';
+        game.resetState('maisan');
+        game.started = true;
+        game.inLobby = false;
+        game.coins = 5000;
+        game.tryPlaceTower(1, 5, 'apple', { silent: true });
+        const tNear = game.towers[0];
+        game.player.x = tNear.x;
+        game.player.y = tNear.y;
+        game.waveActive = true;
+        game.activeSpawners = [{ waveNum: 30, timer: 0, queue: [{ time: 0, type: 'bossMolten', hpScale: 1, speedScale: 1, pathIndex: 0 }] }];
+        game.update(0.05);
+        const boss = game.enemies.find((e) => e.type === 'bossMolten');
+        if (boss) {
+          boss.x = tNear.x + 20;
+          boss.y = tNear.y;
+          game.triggerBossStunWave(boss);
+        }
+        const stunnedDurNear = tNear.stunTimer;
+        const bossShield = boss ? boss.shieldHp : 0;
+        const bossHaste = boss ? boss.hasteTimer : 0;
+        game.spaCooldown = 0;
+        game.triggerSpaSkill();
+        const afterSpaStun = tNear.stunTimer;
+        const afterSpaBuff = game.spaBuffTimer;
+        game.pagodaCooldown = 0;
+        game.triggerPagodaSkill();
+        const afterPagodaHaste = boss ? boss.hasteTimer : -1;
+        assert(
+          'B5 보스 포효(기절·보호막·가속) & 스파 해제 · 힙망이 감경 · 돌탑 저지',
+          Boolean(boss) && stunnedDurNear > 0 && stunnedDurNear < 3.0 && bossShield > 0 && bossHaste > 0 && afterSpaStun === 0 && afterSpaBuff > 0 && afterPagodaHaste === 0,
+          `cmdStun=${stunnedDurNear}s(원래3.2s), shield=${bossShield}, afterSpaStun=${afterSpaStun}, spaBuff=${afterSpaBuff}s, afterPagodaHaste=${afterPagodaHaste}`
+        );
+
+        // B6: 다음 웨이브 상성 위협 힌트 배지
+        game.selectedDifficultyId = 'normal';
+        game.resetState('maisan');
+        game.waveActive = false;
+        game.wave = 29; // 다음 웨이브 = 30W 최종 보스(중장갑+은신+비행+보스)
+        game.updateWavePreview();
+        const hintTexts = [...document.querySelectorAll('#wave-preview-list .preview-hint-chip')].map((el) => el.textContent);
+        const b6Ok =
+          hintTexts.some((s) => s.includes('보스')) &&
+          hintTexts.some((s) => s.includes('중장갑')) &&
+          hintTexts.some((s) => s.includes('은신')) &&
+          hintTexts.some((s) => s.includes('비행'));
+        assert(
+          'B6 다음 웨이브 상성 위협 힌트 배지 출력',
+          b6Ok,
+          `hints=${hintTexts.join(' | ')}`
+        );
+
+        const outEl = document.getElementById('sim-output');
+        if (outEl) outEl.style.zIndex = '500';
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));

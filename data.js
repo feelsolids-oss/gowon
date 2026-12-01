@@ -622,35 +622,35 @@
       emoji: '🍎',
       bgColor: '#ffe0e2',
       accentColor: '#e04852',
-      role: '대공/은신 연사 · 기본 딜러',
-      shortDesc: 'Lv.2 대공 · Lv.3 은신 · Lv.6 3연사',
+      role: '초반 가성비 연사 · 대공/은신 입문',
+      shortDesc: 'Lv.2 대공 · Lv.3 은신 · 중장갑 저항 취약',
       cost: 40,
       unlockCost: 0, // 기본 보유
       maxCount: 8,
-      special: 'Lv.2 대공, Lv.3 은신 감지, Lv.4 스플래시, Lv.5 2연사, Lv.6 3연사 해금! (납/중장갑은 관통 불가)',
+      special: 'Lv.2 대공, Lv.3 은신 감지, Lv.4 스플래시, Lv.5 2연사, Lv.6 3연사 해금! (중장갑 고정 방어에 취약 — C 관통 조합 필수)',
       evolutions: [
         {
           id: 'apple_honey',
           name: '꿀사과 속사포',
-          desc: '연사력을 대폭 강화하고 사거리를 확장합니다.',
-          cost: 350,
-          patch: { damageMult: 1.15, fireRateMult: 1.30, rangeAdd: 24, splashAdd: 0, addFlags: ['hiddenDetect'] },
+          desc: '연사력과 사거리를 강화하지만 중장갑 관통은 불가합니다.',
+          cost: 460,
+          patch: { damageMult: 1.12, fireRateMult: 1.20, rangeAdd: 22, splashAdd: 0, addFlags: ['hiddenDetect'] },
         },
         {
           id: 'apple_cider',
           name: '고랭지 과즙탄',
-          desc: '폭발 반경과 한 방 위력을 크게 높입니다.',
-          cost: 420,
-          patch: { damageMult: 1.35, fireRateMult: 1.05, rangeAdd: 12, splashAdd: 28, addFlags: ['flyingDetect'] },
+          desc: '폭발 반경과 한 방 위력을 높여 물량 정리를 돕습니다.',
+          cost: 540,
+          patch: { damageMult: 1.25, fireRateMult: 1.05, rangeAdd: 12, splashAdd: 24, addFlags: ['flyingDetect'] },
         },
       ],
       levels: [
         { damage: 11, range: 135, fireRate: 1.45, projSpeed: 470, upgradeCost: 45 },
-        { damage: 16, range: 145, fireRate: 1.65, projSpeed: 490, flyingDetect: true, unlockNote: '🪽 대공 공격 해금', upgradeCost: 85 },
-        { damage: 22, range: 158, fireRate: 1.85, projSpeed: 520, flyingDetect: true, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 160 },
-        { damage: 30, range: 170, fireRate: 2.05, projSpeed: 540, flyingDetect: true, hiddenDetect: true, splash: 42, unlockNote: '💥 과즙 스플래시 해금', upgradeCost: 310 },
-        { damage: 36, range: 182, fireRate: 2.15, projSpeed: 560, flyingDetect: true, hiddenDetect: true, splash: 48, burstCount: 2, unlockNote: '⚡ 2연사 모드 전환', upgradeCost: 580 },
-        { damage: 46, range: 198, fireRate: 2.35, projSpeed: 600, flyingDetect: true, hiddenDetect: true, splash: 56, burstCount: 3, unlockNote: '⚡ 황금 3연사 모드 해금', upgradeCost: 0 },
+        { damage: 15, range: 144, fireRate: 1.60, projSpeed: 490, flyingDetect: true, unlockNote: '🪽 대공 공격 해금', upgradeCost: 95 },
+        { damage: 20, range: 155, fireRate: 1.75, projSpeed: 515, flyingDetect: true, hiddenDetect: true, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 210 },
+        { damage: 25, range: 165, fireRate: 1.85, projSpeed: 535, flyingDetect: true, hiddenDetect: true, splash: 38, unlockNote: '💥 과즙 스플래시 해금', upgradeCost: 410 },
+        { damage: 30, range: 175, fireRate: 1.92, projSpeed: 555, flyingDetect: true, hiddenDetect: true, splash: 42, burstCount: 2, unlockNote: '⚡ 2연사 모드 전환', upgradeCost: 760 },
+        { damage: 36, range: 188, fireRate: 2.02, projSpeed: 585, flyingDetect: true, hiddenDetect: true, splash: 48, burstCount: 3, unlockNote: '⚡ 황금 3연사 모드 해금', upgradeCost: 0 },
       ],
     },
     watermelon: {
@@ -1582,20 +1582,22 @@
       id: 'boar',
       name: '강철 멧돼지',
       emoji: '🐗',
-      hp: 135,
+      hp: 150,
       speed: 44,
       reward: 15,
       damage: 2,
       radius: 17,
       color: '#8c614c',
-      defense: 0.30,
+      defense: 0.35,
+      armored: true,
+      flatArmor: 12,
     },
     magpie: {
       id: 'magpie',
       name: '비행 곶감 까치',
       emoji: '🐦',
-      hp: 82,
-      speed: 88,
+      hp: 86,
+      speed: 90,
       reward: 15,
       damage: 2,
       radius: 15,
@@ -1606,8 +1608,8 @@
       id: 'mistSlime',
       name: '은신 물안개 슬라임',
       emoji: '👻',
-      hp: 115,
-      speed: 54,
+      hp: 120,
+      speed: 58,
       reward: 14,
       damage: 2,
       radius: 18,
@@ -1620,8 +1622,8 @@
       id: 'miniMist',
       name: '은신 꼬마 물방울',
       emoji: '💧',
-      hp: 36,
-      speed: 82,
+      hp: 38,
+      speed: 86,
       reward: 5,
       damage: 1,
       radius: 11,
@@ -1632,26 +1634,30 @@
       id: 'ironBeetle',
       name: '무쇠 장수풍뎅이',
       emoji: '⚙️',
-      hp: 140,
+      hp: 165,
       speed: 42,
       reward: 20,
       damage: 2,
       radius: 18,
       color: '#5c6675',
       lead: true,
-      defense: 0.25,
+      armored: true,
+      defense: 0.40,
+      flatArmor: 16,
     },
     breaker: {
       id: 'breaker',
       name: '마이산 바위 분열체',
       emoji: '🪨',
-      hp: 170,
+      hp: 185,
       speed: 46,
       reward: 18,
       damage: 3,
       radius: 19,
       color: '#8e877a',
+      armored: true,
       defense: 0.35,
+      flatArmor: 10,
       isBreaker: true,
       splitInto: 'miniBreaker',
       splitCount: 3,
@@ -1660,33 +1666,39 @@
       id: 'miniBreaker',
       name: '꼬마 돌멩이',
       emoji: '🧱',
-      hp: 42,
-      speed: 84,
+      hp: 46,
+      speed: 86,
       reward: 5,
       damage: 1,
       radius: 12,
       color: '#ada698',
       defense: 0.20,
+      flatArmor: 4,
     },
     // 중간 보스
     boss: {
       id: 'boss',
       name: '태풍 구름장군',
       emoji: '🌪️',
-      hp: 860,
+      hp: 960,
       speed: 35,
       reward: 95,
       damage: 5,
       radius: 25,
       color: '#6b5b95',
+      armored: true,
       defense: 0.35,
+      flatArmor: 12,
       isBoss: true,
       bossStyle: 'storm',
       stunCooldown: 8.0,
-      stunRadius: 155,
-      stunDuration: 2.2,
+      stunRadius: 165,
+      stunDuration: 2.5,
+      roarBuff: 'haste',
+      roarHasteMult: 1.45,
+      roarHasteDur: 3.2,
     },
-    // Easy 최종 보스 (Wave 25)
+    // 이지(Easy) 최종 보스 (Wave 20)
     bossEasy: {
       id: 'bossEasy',
       name: '마이산 먹구름 대장',
@@ -1694,100 +1706,140 @@
       hp: 3400,
       speed: 32,
       reward: 180,
-      damage: 10,
+      damage: 8,
       radius: 28,
       color: '#5a6b8c',
-      defense: 0.25,
+      armored: true,
+      defense: 0.30,
+      flatArmor: 14,
       isBoss: true,
       bossStyle: 'easy',
       stunCooldown: 8.5,
-      stunRadius: 150,
-      stunDuration: 2.0,
+      stunRadius: 160,
+      stunDuration: 2.5,
+      roarBuff: 'haste',
+      roarHasteMult: 1.35,
+      roarHasteDur: 3.0,
     },
-    // Molten 최종 보스 (Wave 35)
+    // 노말(Normal) 최종 보스 (Wave 30)
     bossMolten: {
       id: 'bossMolten',
       name: '홍삼 화염 용왕',
       emoji: '🔥',
-      hp: 9200,
-      speed: 31,
-      reward: 320,
-      damage: 15,
+      hp: 9600,
+      speed: 32,
+      reward: 350,
+      damage: 10,
       radius: 30,
       color: '#d9481f',
-      defense: 0.35,
+      armored: true,
+      defense: 0.38,
+      flatArmor: 18,
       isBoss: true,
       bossStyle: 'molten',
-      stunCooldown: 7.2,
-      stunRadius: 175,
-      stunDuration: 2.6,
+      stunCooldown: 7.0,
+      stunRadius: 185,
+      stunDuration: 3.2,
+      roarBuff: 'shield',
+      roarShieldPct: 0.10,
+      roarHasteMult: 1.35,
+      roarHasteDur: 3.5,
     },
-    // Fallen 최종 보스 (Wave 40)
+    // 헬(Hell) 최종 보스 (Wave 40)
     bossFallen: {
       id: 'bossFallen',
       name: '타락한 진안고원 대마왕',
       emoji: '👑',
-      hp: 18500,
-      speed: 30,
-      reward: 500,
-      damage: 20,
+      hp: 21000,
+      speed: 31,
+      reward: 600,
+      damage: 10,
       radius: 32,
       color: '#34244d',
+      armored: true,
       defense: 0.45,
+      flatArmor: 24,
       isBoss: true,
       bossStyle: 'fallen',
-      stunCooldown: 6.4,
-      stunRadius: 195,
-      stunDuration: 3.0,
+      stunCooldown: 6.2,
+      stunRadius: 210,
+      stunDuration: 4.0,
+      roarBuff: 'shield',
+      roarShieldPct: 0.12,
+      roarHasteMult: 1.45,
+      roarHasteDur: 4.0,
     },
   };
 
-  // TDS 3단계 난이도 모드 (Easy 25 / Molten 35 / Fallen 40)
+  // 기존 세이브/랭킹 호환용 난이도 ID 정규화 (molten -> normal, fallen -> hell)
+  function normalizeDifficultyId(diffId) {
+    const raw = String(diffId || '').trim().toLowerCase();
+    if (raw === 'normal' || raw === 'molten') return 'normal';
+    if (raw === 'hell' || raw === 'fallen') return 'hell';
+    return 'easy';
+  }
+
+  // 3단계 전략 난이도 체계: 🟢 이지 (20W) · 🟠 노말 (30W) · 🔥 헬 (40W)
   const DIFFICULTIES = {
     easy: {
       id: 'easy',
-      name: 'Easy',
-      koName: '쉬움',
-      badge: '🟢 Easy (25W)',
-      maxWaves: 25,
+      name: '이지 (Easy)',
+      koName: '이지',
+      badge: '🟢 이지 (20W)',
+      maxWaves: 20,
       finalBossId: 'bossEasy',
       finalBossName: '마이산 먹구름 대장',
-      desc: '25웨이브 · 적 체력 85% · 완만한 특수 속성 도입',
+      desc: '20웨이브 · 적 체력 85% · 자금 여유 · 12W 이후 중장갑 등장',
       hpMult: 0.85,
-      speedMult: 0.95,
-      coinBonus: 50,
+      speedMult: 0.96,
+      coinBonus: 70,
+      waveBonusMult: 1.0,
+      sellRate: 0.70,
+      startLivesOverride: null,
+      leakMult: 1,
       rewardCoins: 350,
-      unlockAt: { defense: 5, hidden: 10, flying: 14, lead: 17, breaker: 20 },
+      scoreMult: 1.0,
+      unlockAt: { defense: 6, hidden: 9, lead: 12, flying: 14, breaker: 16 },
     },
-    molten: {
-      id: 'molten',
-      name: 'Molten',
-      koName: '몰튼',
-      badge: '🔥 Molten (35W)',
-      maxWaves: 35,
+    normal: {
+      id: 'normal',
+      name: '노말 (Normal)',
+      koName: '노말',
+      badge: '🟠 노말 (30W)',
+      maxWaves: 30,
       finalBossId: 'bossMolten',
       finalBossName: '홍삼 화염 용왕',
-      desc: '35웨이브 · 적 체력 110% · 빠른 특수 웨이브 전개',
-      hpMult: 1.10,
-      speedMult: 1.03,
+      desc: '30웨이브 · 적 체력 135% · 이속 110% · 보너스 감소 · 랭킹 1.8배',
+      hpMult: 1.35,
+      speedMult: 1.10,
       coinBonus: 20,
-      rewardCoins: 700,
-      unlockAt: { defense: 4, hidden: 8, flying: 11, lead: 13, breaker: 16 },
+      waveBonusMult: 0.82,
+      sellRate: 0.70,
+      startLivesOverride: null,
+      leakMult: 1,
+      rewardCoins: 850,
+      scoreMult: 1.8,
+      unlockAt: { defense: 4, hidden: 7, flying: 10, lead: 11, breaker: 14 },
     },
-    fallen: {
-      id: 'fallen',
-      name: 'Fallen',
-      koName: '폴른',
-      badge: '💀 Fallen (40W)',
+    hell: {
+      id: 'hell',
+      name: '헬 (Hell)',
+      koName: '헬',
+      badge: '🔥 헬 (40W)',
       maxWaves: 40,
       finalBossId: 'bossFallen',
       finalBossName: '타락한 진안고원 대마왕',
-      desc: '40웨이브 · 적 체력 145% · 초반부터 은신·납·비행 압박',
-      hpMult: 1.45,
-      speedMult: 1.12,
-      coinBonus: 40,
-      rewardCoins: 1250,
-      unlockAt: { defense: 3, hidden: 6, lead: 8, flying: 10, breaker: 12 },
+      desc: '40웨이브 · 체력 10 제한 · 적 체력 220% · 이속 122% · 환급 50% · 랭킹 3.2배',
+      hpMult: 2.20,
+      speedMult: 1.22,
+      coinBonus: 30,
+      waveBonusMult: 0.75,
+      sellRate: 0.50,
+      startLivesOverride: 10,
+      leakMult: 1,
+      rewardCoins: 1800,
+      scoreMult: 3.2,
+      unlockAt: { defense: 3, hidden: 5, lead: 7, flying: 8, breaker: 11 },
     },
   };
 
@@ -1841,67 +1893,67 @@
 
   const DEFAULT_MOD_SCHEDULES = {
     easy: {
-      7: ['harvest'],
-      11: ['fog'],
-      16: ['northwind'],
-      19: ['drought'],
-      22: ['storm'],
-      24: ['quake'],
+      6: ['harvest'],
+      10: ['fog'],
+      14: ['northwind'],
+      17: ['storm'],
+      19: ['quake'],
     },
-    molten: {
+    normal: {
       6: ['harvest'],
       10: ['fog'],
       14: ['northwind'],
       18: ['drought'],
       22: ['storm'],
-      27: ['quake'],
-      31: ['fog', 'northwind'],
-      34: ['quake'],
+      26: ['quake'],
+      28: ['fog', 'northwind'],
     },
-    fallen: {
+    hell: {
       5: ['harvest'],
-      9: ['fog'],
+      8: ['fog'],
       12: ['northwind'],
       16: ['drought'],
       20: ['storm'],
       24: ['quake'],
       29: ['fog', 'storm'],
       33: ['drought', 'quake'],
-      38: ['storm', 'northwind'],
+      37: ['storm', 'northwind'],
     },
   };
 
   function getWaveMods(waveNum, difficultyId = 'easy', modScheduleOverride = null) {
+    const dId = normalizeDifficultyId(difficultyId);
     if (modScheduleOverride && modScheduleOverride[waveNum]) {
       return [...modScheduleOverride[waveNum]];
     }
-    const sched = DEFAULT_MOD_SCHEDULES[difficultyId] || DEFAULT_MOD_SCHEDULES.easy;
+    const sched = DEFAULT_MOD_SCHEDULES[dId] || DEFAULT_MOD_SCHEDULES.easy;
     if (sched[waveNum]) return [...sched[waveNum]];
-    const diff = DIFFICULTIES[difficultyId] || DIFFICULTIES.easy;
+    const diff = DIFFICULTIES[dId] || DIFFICULTIES.easy;
     if (waveNum > diff.maxWaves && waveNum % 2 === 0) {
       return [WAVE_MOD_ORDER[(waveNum - diff.maxWaves) % WAVE_MOD_ORDER.length]];
     }
     return [];
   }
 
-  // 난이도별 25 / 35 / 40 웨이브 분리 생성기 (등장 타이밍·체력 곡선·최종 보스·모디파이어)
+  // 난이도별 20(이지) / 30(노말) / 40(헬) 웨이브 생성기 (상성 카운터·군집·은신+비행 복합·보스 기믹)
   function getWaveDef(waveNum, difficultyId = 'easy', modScheduleOverride = null) {
-    const diff = DIFFICULTIES[difficultyId] || DIFFICULTIES.easy;
+    const dId = normalizeDifficultyId(difficultyId);
+    const diff = DIFFICULTIES[dId] || DIFFICULTIES.easy;
     const u = diff.unlockAt;
     const maxW = diff.maxWaves;
     const progress = waveNum / maxW;
-    const mods = getWaveMods(waveNum, difficultyId, modScheduleOverride);
+    const mods = getWaveMods(waveNum, dId, modScheduleOverride);
 
-    // 1. 최종 보스 웨이브 (Easy 25 / Molten 35 / Fallen 40)
+    // 1. 최종 보스 웨이브 (이지 20W / 노말 30W / 헬 40W)
     if (waveNum === maxW) {
       return {
         mods,
         groups: [
-          { type: 'ironBeetle', count: difficultyId === 'easy' ? 5 : difficultyId === 'molten' ? 9 : 12, interval: 0.7 },
-          { type: 'breaker', count: difficultyId === 'easy' ? 4 : difficultyId === 'molten' ? 8 : 12, interval: 0.8, delay: 0.8 },
-          { type: diff.finalBossId, count: 1, interval: 1.0, delay: 1.4, hpScale: 1.0 },
-          { type: 'magpie', count: difficultyId === 'easy' ? 6 : 12, interval: 0.45, delay: 1.5 },
-          { type: 'mistSlime', count: difficultyId === 'easy' ? 5 : 10, interval: 0.65, delay: 1.2 },
+          { type: 'ironBeetle', count: dId === 'easy' ? 6 : dId === 'normal' ? 10 : 14, interval: 0.62 },
+          { type: 'breaker', count: dId === 'easy' ? 5 : dId === 'normal' ? 9 : 14, interval: 0.72, delay: 0.7 },
+          { type: diff.finalBossId, count: 1, interval: 1.0, delay: 1.3, hpScale: 1.0 },
+          { type: 'magpie', count: dId === 'easy' ? 8 : dId === 'normal' ? 14 : 18, interval: 0.36, delay: 1.4 },
+          { type: 'mistSlime', count: dId === 'easy' ? 6 : dId === 'normal' ? 11 : 15, interval: 0.55, delay: 1.1 },
         ],
       };
     }
@@ -1909,62 +1961,103 @@
     // 2. 무한 모드 (최종 웨이브 이후)
     if (waveNum > maxW) {
       const extra = waveNum - maxW;
-      const scale = 2.0 + extra * 0.42;
+      const scale = 2.0 + extra * 0.45;
       const groups = [
-        { type: 'ironBeetle', count: 8 + Math.min(14, extra * 2), interval: 0.55, hpScale: scale },
-        { type: 'breaker', count: 7 + Math.min(12, extra * 2), interval: 0.68, delay: 0.6, hpScale: scale },
-        { type: 'mistSlime', count: 7 + Math.min(12, extra * 2), interval: 0.6, delay: 0.6, hpScale: scale },
-        { type: 'magpie', count: 9 + Math.min(16, extra * 2), interval: 0.42, delay: 0.6, hpScale: scale },
+        { type: 'ironBeetle', count: 9 + Math.min(16, extra * 2), interval: 0.50, hpScale: scale },
+        { type: 'breaker', count: 8 + Math.min(14, extra * 2), interval: 0.62, delay: 0.5, hpScale: scale },
+        { type: 'mistSlime', count: 8 + Math.min(14, extra * 2), interval: 0.54, delay: 0.5, hpScale: scale },
+        { type: 'magpie', count: 10 + Math.min(18, extra * 2), interval: 0.38, delay: 0.5, hpScale: scale },
       ];
       if (waveNum % 3 === 0) {
-        groups.push({ type: diff.finalBossId, count: 1 + Math.floor(extra / 5), interval: 3.5, delay: 1.0, hpScale: 1.1 + extra * 0.25 });
+        groups.push({ type: diff.finalBossId, count: 1 + Math.floor(extra / 5), interval: 3.2, delay: 1.0, hpScale: 1.15 + extra * 0.25 });
       }
-      return { mods, groups };
+      return { mods, isSwarm: true, groups };
     }
 
     // 3. 초반 고정 입문 웨이브 (1~2)
     if (waveNum === 1) {
-      return { mods, groups: [{ type: 'caterpillar', count: 6, interval: 0.95 }] };
+      return { mods, groups: [{ type: 'caterpillar', count: 7, interval: 0.90 }] };
     }
     if (waveNum === 2) {
-      return { mods, groups: [{ type: 'caterpillar', count: 9, interval: 0.85 }, { type: 'hopper', count: 3, interval: 0.72, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'caterpillar', count: 10, interval: 0.78 }, { type: 'hopper', count: 4, interval: 0.65, delay: 0.8 }] };
     }
 
-    // 4. 난이도별 특수 속성 첫 등장 시그니처 웨이브
-    const groups = [];
-    const baseCount = Math.round(6 + waveNum * (difficultyId === 'fallen' ? 0.55 : difficultyId === 'molten' ? 0.45 : 0.36));
-
-    // 중간 보스 (15, 25, 35 중 최종 웨이브가 아닌 경우)
-    const isMidBoss = (waveNum === 15) || (waveNum === 25 && maxW > 25) || (waveNum === 35 && maxW > 35);
+    // 4. 중간 보스 (이지 10W / 노말 15·25W / 헬 15·25·35W)
+    const isMidBoss =
+      (dId === 'easy' && waveNum === 10) ||
+      (dId !== 'easy' && ((waveNum === 15) || (waveNum === 25 && maxW > 25) || (waveNum === 35 && maxW > 35)));
     if (isMidBoss) {
-      const bossMult = waveNum === 15 ? 1.0 : waveNum === 25 ? 2.2 : 3.6;
-      groups.push({ type: 'boar', count: 5 + Math.floor(waveNum / 6), interval: 0.9 });
-      groups.push({ type: 'boss', count: waveNum >= 35 ? 2 : 1, interval: 3.0, delay: 1.1, hpScale: bossMult });
+      const bossMult = waveNum <= 15 ? 1.0 : waveNum === 25 ? 2.2 : 3.6;
+      const groups = [
+        { type: 'boar', count: 6 + Math.floor(waveNum / 5), interval: 0.78 },
+        { type: 'boss', count: waveNum >= 35 ? 2 : 1, interval: 2.8, delay: 1.0, hpScale: bossMult },
+      ];
       if (waveNum >= u.breaker) {
-        groups.push({ type: 'breaker', count: 3 + Math.floor(waveNum / 10), interval: 1.0, delay: 1.0 });
+        groups.push({ type: 'breaker', count: 4 + Math.floor(waveNum / 8), interval: 0.85, delay: 0.9 });
       } else {
-        groups.push({ type: 'hopper', count: 8, interval: 0.5, delay: 1.0 });
+        groups.push({ type: 'hopper', count: 14, interval: 0.34, delay: 0.9 });
       }
       return { mods, groups };
     }
 
+    // 5. 난이도별 특수 속성 첫 등장 시그니처 웨이브
     if (waveNum === u.defense) {
-      return { mods, groups: [{ type: 'caterpillar', count: 8, interval: 0.75 }, { type: 'boar', count: 5, interval: 1.1, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'caterpillar', count: 10, interval: 0.62 }, { type: 'boar', count: 6, interval: 0.95, delay: 0.8 }] };
     }
     if (waveNum === u.hidden) {
-      return { mods, groups: [{ type: 'mistSlime', count: 6, interval: 1.05 }, { type: 'hopper', count: 8, interval: 0.55, delay: 1.0 }] };
+      return { mods, groups: [{ type: 'mistSlime', count: 7, interval: 0.92 }, { type: 'hopper', count: 12, interval: 0.42, delay: 0.8 }] };
     }
     if (waveNum === u.flying) {
-      return { mods, groups: [{ type: 'magpie', count: 8, interval: 0.7 }, { type: 'boar', count: 6, interval: 0.95, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'magpie', count: 10, interval: 0.58 }, { type: 'boar', count: 6, interval: 0.85, delay: 0.8 }] };
     }
     if (waveNum === u.lead) {
-      return { mods, groups: [{ type: 'ironBeetle', count: 6, interval: 1.05 }, { type: 'caterpillar', count: 10, interval: 0.6, delay: 0.9 }] };
+      return { mods, groups: [{ type: 'ironBeetle', count: dId === 'easy' ? 6 : 8, interval: 0.92 }, { type: 'boar', count: 6, interval: 0.80, delay: 0.8 }] };
     }
     if (waveNum === u.breaker) {
-      return { mods, groups: [{ type: 'breaker', count: 5, interval: 1.15 }, { type: 'hopper', count: 10, interval: 0.48, delay: 0.9 }] };
+      return { mods, isSwarm: true, groups: [{ type: 'breaker', count: 7, interval: 0.95 }, { type: 'hopper', count: 16, interval: 0.32, delay: 0.8 }] };
     }
 
-    // 5. 일반 진행 웨이브 (현재까지 해금된 속성 풀에서 조합)
+    // 6. 전략 조합 강제 웨이브: 촘촘한 군집 물량(B 광역 필수) / 은신+비행 복합(D·E 필수) / 중장갑+분열(C+B 필수)
+    const swarmWaves = dId === 'easy' ? [8, 15] : dId === 'normal' ? [8, 17, 23] : [6, 13, 21, 31];
+    if (swarmWaves.includes(waveNum)) {
+      const swarmCnt = dId === 'easy' ? 22 : dId === 'normal' ? 28 : 34;
+      const groups = [
+        { type: 'hopper', count: swarmCnt, interval: 0.25 },
+        { type: waveNum >= u.breaker ? 'breaker' : 'caterpillar', count: waveNum >= u.breaker ? 7 : 18, interval: waveNum >= u.breaker ? 0.72 : 0.30, delay: 0.7 },
+      ];
+      return { mods, isSwarm: true, groups };
+    }
+
+    const stealthAirWaves = dId === 'normal' ? [13, 20, 27] : dId === 'hell' ? [10, 18, 27, 34] : [18];
+    if (stealthAirWaves.includes(waveNum)) {
+      const mul = dId === 'hell' ? 1.35 : dId === 'normal' ? 1.1 : 0.85;
+      return {
+        mods,
+        groups: [
+          { type: 'mistSlime', count: Math.round(9 * mul), interval: 0.58 },
+          { type: 'magpie', count: Math.round(12 * mul), interval: 0.40, delay: 0.6 },
+          { type: 'hopper', count: Math.round(14 * mul), interval: 0.30, delay: 0.7 },
+        ],
+      };
+    }
+
+    const heavyArmorWaves = dId === 'easy' ? [13, 17] : dId === 'normal' ? [16, 22, 28] : [12, 19, 28, 36];
+    if (heavyArmorWaves.includes(waveNum)) {
+      const mul = dId === 'hell' ? 1.4 : dId === 'normal' ? 1.15 : 0.85;
+      return {
+        mods,
+        groups: [
+          { type: 'ironBeetle', count: Math.round(8 * mul), interval: 0.72 },
+          { type: 'boar', count: Math.round(9 * mul), interval: 0.65, delay: 0.6 },
+          { type: waveNum >= u.breaker ? 'breaker' : 'mistSlime', count: Math.round(6 * mul), interval: 0.75, delay: 0.7 },
+        ],
+      };
+    }
+
+    // 7. 일반 진행 웨이브 (현재까지 해금된 속성 풀에서 조합)
+    const groups = [];
+    const baseCount = Math.round(7 + waveNum * (dId === 'hell' ? 0.62 : dId === 'normal' ? 0.52 : 0.42));
+
     const pool = ['caterpillar', 'hopper'];
     if (waveNum > u.defense) pool.push('boar');
     if (waveNum > u.hidden) pool.push('mistSlime');
@@ -1972,19 +2065,18 @@
     if (waveNum > u.lead) pool.push('ironBeetle');
     if (waveNum > u.breaker) pool.push('breaker');
 
-    // 후반에는 애벌레 대신 강화 적 비중 상승
-    const activePool = progress > 0.45 ? pool.filter((t) => t !== 'caterpillar') : pool;
+    const activePool = progress > 0.42 ? pool.filter((t) => t !== 'caterpillar') : pool;
     const g1Type = activePool[(waveNum * 2) % activePool.length];
     const g2Type = activePool[(waveNum * 2 + 1) % activePool.length];
     const g3Type = activePool[(waveNum * 2 + 2) % activePool.length];
 
-    const intervalBase = Math.max(0.36, 0.85 - progress * 0.42);
-    groups.push({ type: g1Type, count: Math.max(4, Math.round(baseCount * 0.6)), interval: intervalBase });
+    const intervalBase = Math.max(0.32, 0.82 - progress * 0.44);
+    groups.push({ type: g1Type, count: Math.max(5, Math.round(baseCount * 0.62)), interval: intervalBase });
     if (g2Type !== g1Type) {
-      groups.push({ type: g2Type, count: Math.max(4, Math.round(baseCount * 0.55)), interval: intervalBase * 1.08, delay: 0.85 });
+      groups.push({ type: g2Type, count: Math.max(5, Math.round(baseCount * 0.56)), interval: intervalBase * 1.04, delay: 0.8 });
     }
-    if (progress > 0.5 && g3Type !== g1Type && g3Type !== g2Type) {
-      groups.push({ type: g3Type, count: Math.max(3, Math.round(baseCount * 0.45)), interval: intervalBase * 1.12, delay: 0.8 });
+    if (progress > 0.45 && g3Type !== g1Type && g3Type !== g2Type) {
+      groups.push({ type: g3Type, count: Math.max(4, Math.round(baseCount * 0.48)), interval: intervalBase * 1.08, delay: 0.75 });
     }
 
     return { mods, groups };
@@ -2211,13 +2303,13 @@
     { id: 'kill_flying_50', cat: '전투', emoji: '🪽', name: '고원 대공 에이스', desc: '비행(Flying) 적 50마리 처치', reward: 150 },
     { id: 'kill_breaker_30', cat: '전투', emoji: '💥', name: '바위 격파왕', desc: '분열(Breaker) 적 30마리 처치', reward: 150 },
     { id: 'kill_total_500', cat: '전투', emoji: '⚔️', name: '수호대 베테랑', desc: '누적 침입자 500마리 처치', reward: 200 },
-    { id: 'clear_easy_25', cat: '전투', emoji: '🟢', name: '고원의 첫 승리', desc: 'Easy 25웨이브 클리어', reward: 150 },
-    { id: 'clear_molten_35', cat: '전투', emoji: '🔥', name: '화염을 이긴 자', desc: 'Molten 35웨이브 클리어', reward: 300 },
+    { id: 'clear_easy_25', cat: '전투', emoji: '🟢', name: '고원의 첫 승리', desc: '이지(Easy) 20웨이브 클리어', reward: 150 },
+    { id: 'clear_molten_35', cat: '전투', emoji: '🟠', name: '화염을 이긴 자', desc: '노말(Normal) 30웨이브 클리어', reward: 350 },
     { id: 'boss_noleak', cat: '전투', emoji: '🛡️', name: '보스 무누수 완벽 방어', desc: '누수 0(★3)으로 최종 보스 격파 클리어', reward: 350 },
 
     // 조합 (6)
-    { id: 'comp_no_apple_easy', cat: '조합', emoji: '🚫', name: '사과 없이도 든든해', desc: '사과 배치 없이 Easy 이상 클리어', reward: 250 },
-    { id: 'comp_no_support_molten', cat: '조합', emoji: '💪', name: '순수 화력의 증명', desc: '서포트 타워 0기로 Molten 이상 클리어', reward: 400 },
+    { id: 'comp_no_apple_easy', cat: '조합', emoji: '🚫', name: '사과 없이도 든든해', desc: '사과 배치 없이 이지 이상 클리어', reward: 250 },
+    { id: 'comp_no_support_molten', cat: '조합', emoji: '💪', name: '순수 화력의 증명', desc: '서포트 타워 0기로 노말 이상 클리어', reward: 400 },
     { id: 'comp_five_family', cat: '조합', emoji: '🌈', name: '오색 진안 연합', desc: 'A·B·C·D·E 5계열 타워 모두 배치해 클리어', reward: 350 },
     { id: 'comp_no_farm_clear', cat: '조합', emoji: '🌾', name: '농장 없이 버텼다', desc: '농장 0기로 스테이지 클리어', reward: 200 },
     { id: 'comp_all_maps_easy', cat: '조합', emoji: '⛰️', name: '진안 전역 수호', desc: '10개 진안 관광지 스테이지 모두 클리어', reward: 300 },
@@ -2473,7 +2565,8 @@
     'crossroads',
   ];
   window.JinanTD.DIFFICULTIES = DIFFICULTIES;
-  window.JinanTD.DIFFICULTY_ORDER = ['easy', 'molten', 'fallen'];
+  window.JinanTD.DIFFICULTY_ORDER = ['easy', 'normal', 'hell'];
+  window.JinanTD.normalizeDifficultyId = normalizeDifficultyId;
   window.JinanTD.DEFAULT_UNLOCKED = DEFAULT_UNLOCKED;
   window.JinanTD.DEFAULT_LOADOUT = DEFAULT_LOADOUT;
   window.JinanTD.TOWERS = TOWERS;
@@ -2599,8 +2692,8 @@
     minWallSecPerWave: 1.8,
     maxKillsPerWave: 150,
     baseKillSlack: 200,
-    maxSingleScore: { easy: 30000, molten: 65000, fallen: 120000 },
-    maxSingleBrewCoins: { easy: 1800, molten: 2800, fallen: 4500 },
+    maxSingleScore: { easy: 30000, normal: 75000, molten: 75000, hell: 160000, fallen: 160000 },
+    maxSingleBrewCoins: { easy: 2000, normal: 3500, molten: 3500, hell: 6000, fallen: 6000 },
     maxTotalBrewCoins: 5000000,
   };
 

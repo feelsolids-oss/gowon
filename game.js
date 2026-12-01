@@ -9,6 +9,7 @@
     MAP_ORDER,
     DIFFICULTIES,
     DIFFICULTY_ORDER,
+    normalizeDifficultyId,
     DEFAULT_UNLOCKED,
     DEFAULT_LOADOUT,
     TOWERS,
@@ -187,6 +188,8 @@
 
       // 서포트 버프 (동일 버프 중복 불가 — 최대치 1개만 적용)
       this.fireRateBuff = 0;
+      this.commanderBuff = 0; // 지휘관 힙망이 근접 지휘 버프 (+18%)
+      this.spaBuff = 0;       // 액티브 홍삼스파 공속 버프 (+30%)
       this.discountBuff = 0;
       this.rangeBuff = 0;
       this.sharedHiddenDetect = false;
@@ -286,7 +289,7 @@
     getEffectiveFireRate() {
       const base = this.getStats().fireRate;
       if (!base) return 0;
-      return base * (1 + this.fireRateBuff) * (this.waveFireRateMult || 1) * (this.researchFireRateMult || 1);
+      return base * (1 + this.fireRateBuff + (this.commanderBuff || 0) + (this.spaBuff || 0)) * (this.waveFireRateMult || 1) * (this.researchFireRateMult || 1);
     }
 
     getBaseUpgradeCost() {
@@ -299,8 +302,8 @@
       return Math.max(1, Math.round(raw * (1 - this.discountBuff)));
     }
 
-    getSellValue(extraRate = 0) {
-      return Math.round(this.totalSpent * (0.7 + (extraRate || 0)));
+    getSellValue(extraRate = 0, baseRate = 0.70) {
+      return Math.round(this.totalSpent * ((baseRate || 0.70) + (extraRate || 0)));
     }
 
     getTargetMode() {
@@ -323,14 +326,24 @@
       this.radius = def.radius;
       this.isBoss = !!def.isBoss;
 
-      // TDS 4대 특수 속성 + 은신해제(Decamo)/방어파쇄(Armor Shred) 상태
+      // TDS 4대 특수 속성 + 고정 방어(Flat Armor) + 은신해제(Decamo)/방어파쇄(Armor Shred) 상태
       this.hidden = !!def.hidden;
       this.decamoed = false;
       this.lead = !!def.lead;
+      this.armored = !!def.armored;
+      this.baseFlatArmor = def.flatArmor || 0;
+      this.flatArmor = this.baseFlatArmor;
       this.baseDefense = def.defense || 0;
       this.defense = this.baseDefense;
       this.armorShredded = 0;
       this.flying = !!def.flying;
+
+      // 보스 액티브 기믹 (보호막 · 광폭 가속)
+      this.shieldHp = 0;
+      this.maxShieldHp = 0;
+      this.hasteTimer = 0;
+      this.hasteMult = 1;
+      this.resistPopupCd = 0;
 
       this.wpIndex = startWpIndex;
       this.x = startPos ? startPos.x : pathPoints[0].x;
@@ -462,11 +475,36 @@
       this.clearedMaps = new Set(savedMaps);
 
       const savedModes = profile && Array.isArray(profile.clearedModes) ? profile.clearedModes : [];
-      this.clearedModes = new Set(savedModes);
+      this.clearedModes = new Set(
+        savedModes.map((mk) => {
+          const [mId, dId] = String(mk).split(':');
+          return dId ? `${mId}:${normalizeDifficultyId(dId)}` : mk;
+        })
+      );
 
-      this.records = profile && profile.records && typeof profile.records === 'object'
+      const rawRecords = profile && profile.records && typeof profile.records === 'object'
         ? JSON.parse(JSON.stringify(profile.records))
         : {};
+      this.records = {};
+      for (const [mId, diffMap] of Object.entries(rawRecords)) {
+        if (!diffMap || typeof diffMap !== 'object') continue;
+        this.records[mId] = {};
+        for (const [rawD, rec] of Object.entries(diffMap)) {
+          const dId = normalizeDifficultyId(rawD);
+          const prev = this.records[mId][dId];
+          if (!prev) {
+            this.records[mId][dId] = rec;
+          } else {
+            this.records[mId][dId] = {
+              stars: Math.max(prev.stars || 0, rec.stars || 0),
+              bestWave: Math.max(prev.bestWave || 0, rec.bestWave || 0),
+              bestTime: prev.bestTime && rec.bestTime ? Math.min(prev.bestTime, rec.bestTime) : (prev.bestTime || rec.bestTime || null),
+              bestKills: Math.max(prev.bestKills || 0, rec.bestKills || 0),
+              noLeak: Boolean(prev.noLeak || rec.noLeak),
+            };
+          }
+        }
+      }
       this.achievements = profile && profile.achievements && typeof profile.achievements === 'object'
         ? { ...profile.achievements }
         : {};
@@ -981,7 +1019,13 @@
     }
 
     getDifficulty() {
-      return DIFFICULTIES[this.selectedDifficultyId] || DIFFICULTIES.easy;
+      const id = normalizeDifficultyId(this.selectedDifficultyId);
+      this.selectedDifficultyId = id;
+      return DIFFICULTIES[id] || DIFFICULTIES.easy;
+    }
+
+    getBaseSellRate() {
+      return this.getDifficulty().sellRate || 0.70;
     }
 
     getMaxWaves() {
@@ -1000,9 +1044,11 @@
       this.cliffTiles = computeCliffTiles(this.mapDef);
 
       const rb = this.getResearchBonuses();
-      this.maxLives = this.mapDef.startLives + rb.maxLivesAdd;
+      const baseLives = diff.startLivesOverride ? diff.startLivesOverride : this.mapDef.startLives;
+      this.maxLives = baseLives + rb.maxLivesAdd;
       this.lives = this.maxLives;
       this.coins = this.mapDef.startCoins + (diff.coinBonus || 0) + rb.startCashAdd;
+      this.spaBuffTimer = 0;
       this.damageCashBank = 0;
       this.firstTowerPlaced = false;
       this.utilityPulseAcc = 0;
@@ -2427,12 +2473,12 @@
         kill_flying_50: () => (kills.flying || 0) >= 50,
         kill_breaker_30: () => (kills.breaker || 0) >= 30,
         kill_total_500: () => (kills.total || 0) >= 500,
-        clear_easy_25: () => isVictory && diffId === 'easy' && this.wave >= 25,
-        clear_molten_35: () => isVictory && diffId === 'molten' && this.wave >= 35,
+        clear_easy_25: () => isVictory && diffId === 'easy' && this.wave >= 20,
+        clear_molten_35: () => isVictory && (diffId === 'normal' || diffId === 'molten') && this.wave >= 30,
         boss_noleak: () => isVictory && isNoLeak,
 
         comp_no_apple_easy: () => isVictory && !usedApple,
-        comp_no_support_molten: () => isVictory && (diffId === 'molten' || diffId === 'fallen') && !usedSupport,
+        comp_no_support_molten: () => isVictory && (diffId === 'normal' || diffId === 'hell' || diffId === 'molten' || diffId === 'fallen') && !usedSupport,
         comp_five_family: () => isVictory && ['A', 'B', 'C', 'D', 'E'].every((f) => placedFamilies.has(f)),
         comp_no_farm_clear: () => isVictory && !usedFarm,
         comp_all_maps_easy: () => allMapsCleared,
@@ -3553,7 +3599,7 @@
 
     debugSell(tower) {
       if (!tower || !this.towers.includes(tower)) return { ok: false, reason: 'invalid_tower' };
-      const val = tower.getSellValue(this.getResearchBonuses().sellRateAdd);
+      const val = tower.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
       this.coins += val;
       this.towers = this.towers.filter((item) => item !== tower);
       if (this.selectedTower === tower) this.selectedTower = null;
@@ -3769,7 +3815,7 @@
     sellSelectedTower() {
       const t = this.selectedTower;
       if (!t) return;
-      const val = t.getSellValue(this.getResearchBonuses().sellRateAdd);
+      const val = t.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
       this.coins += val;
       this.towers = this.towers.filter((item) => item !== t);
       this.selectedTower = null;
@@ -3801,9 +3847,10 @@
       if (waveNum <= 0 || this.paidBonusWaves.has(waveNum)) return;
       this.paidBonusWaves.add(waveNum);
 
+      const diff = this.getDifficulty();
       const hasHarvest = this.activeWaveMods && this.activeWaveMods.has('harvest');
       const hasDrought = this.activeWaveMods && this.activeWaveMods.has('drought');
-      const clearBonusRaw = getWaveClearBonus(waveNum);
+      const clearBonusRaw = Math.round(getWaveClearBonus(waveNum) * (diff.waveBonusMult || 1.0));
       const clearBonus = hasHarvest ? Math.round(clearBonusRaw * 1.25) : clearBonusRaw;
       const effSkipBonus = hasHarvest ? Math.round(skipBonus * 1.25) : skipBonus;
       this.coins += clearBonus + effSkipBonus;
@@ -3975,18 +4022,52 @@
       let supportAffected = false;
       for (const t of this.towers) {
         if (Math.hypot(t.x - boss.x, t.y - boss.y) <= radius) {
-          t.stunTimer = Math.max(t.stunTimer, duration);
+          // 지휘관 힙망이 반경(115px) 내 타워는 기절 시간 50% 감경
+          const nearCommander = this.player && Math.hypot(t.x - this.player.x, t.y - this.player.y) <= 115;
+          const effDur = nearCommander ? Math.round(duration * 0.5 * 10) / 10 : duration;
+          t.stunTimer = Math.max(t.stunTimer, effDur);
           t.burstRemaining = 0;
           stunnedCount += 1;
           if (t.getDef().isSupport) supportAffected = true;
-          this.addFloatingText(t.x, t.y - 24, '⚡ 기절!', '#ffe066', false);
+          this.addFloatingText(t.x, t.y - 24, nearCommander ? '⚡기절(지휘감경)' : '⚡ 기절!', '#ffe066', false);
+        }
+      }
+
+      // 보스 액티브 강화 기믹 (광폭 가속 / 노말·헬 보호막 전개)
+      let buffNote = '';
+      if (boss.def.roarBuff === 'shield' || boss.def.roarBuff === 'haste') {
+        const hMult = boss.def.roarHasteMult || 1.35;
+        const hDur = boss.def.roarHasteDur || 3.2;
+        boss.hasteMult = Math.max(boss.hasteMult || 1, hMult);
+        boss.hasteTimer = Math.max(boss.hasteTimer || 0, hDur);
+        buffNote = ' + 💨광폭 가속';
+        if (boss.def.roarBuff === 'shield') {
+          const sh = Math.round(boss.maxHp * (boss.def.roarShieldPct || 0.10));
+          boss.shieldHp = Math.max(boss.shieldHp || 0, sh);
+          boss.maxShieldHp = Math.max(boss.maxShieldHp || 0, sh);
+          buffNote = ` + 🛡️보호막(${sh}) & 가속`;
+          this.particles.push({
+            kind: 'ring',
+            x: boss.x,
+            y: boss.y,
+            startR: boss.radius,
+            endR: boss.radius + 48,
+            life: 0.45,
+            maxLife: 0.45,
+            color: '#4dabf7',
+          });
+          this.addFloatingText(boss.x, boss.y - boss.radius - 16, `🛡️보호막 +${sh}!`, '#74c0fc', true);
+        } else {
+          this.addFloatingText(boss.x, boss.y - boss.radius - 16, '💨광폭 가속!', '#ffa94d', true);
         }
       }
 
       if (supportAffected) this.recalculateAuras();
-      if (stunnedCount > 0) {
-        this.showToast(`⚡ ${boss.def.name}의 충격파! 주변 타워 ${stunnedCount}기 ${duration}초간 기절!`);
+      if (stunnedCount > 0 || buffNote) {
+        const stunPart = stunnedCount > 0 ? `주변 타워 ${stunnedCount}기 ${duration}초 기절` : '포효 발동';
+        this.showToast(`⚡ ${boss.def.name}의 포효! ${stunPart}${buffNote} — [♨️ 홍삼스파]로 기절 해제!`);
         if (this.selectedTower) this.updateInspector();
+        this.updateBossBar();
       }
     }
 
@@ -3996,27 +4077,46 @@
         this.sound.error();
         return;
       }
-      if (this.enemies.length === 0) {
-        this.showToast('♨️ 침입자가 몰려올 때 홍삼스파 기운을 써보세요!');
+      const hasStunnedTowers = this.towers.some((t) => t.stunTimer > 0);
+      if (this.enemies.length === 0 && !hasStunnedTowers) {
+        this.showToast('♨️ 침입자가 몰려오거나 보스 포효로 타워가 기절했을 때 홍삼스파를 써보세요!');
         return;
       }
 
       const rb = this.getResearchBonuses();
       this.spaCooldown = Math.round(CONST.SPA_COOLDOWN * (1 - rb.skillCooldownReduce) * 10) / 10;
       this.spaFlash = 1.0;
+      this.spaBuffTimer = 5.0;
       if (this.player) {
         this.player.skillPose = 'spa';
         this.player.skillPoseTimer = 1.5;
       }
       this.sound.skillSpa();
 
-      const dmg = 45 + this.wave * 12;
+      // 모든 기절 타워 즉시 해제 + 5초간 전 타워 공속 +30% 버프
+      let cleansed = 0;
+      for (const t of this.towers) {
+        if (t.stunTimer > 0) {
+          t.stunTimer = 0;
+          cleansed += 1;
+          this.addFloatingText(t.x, t.y - 24, '✨기절 해제!', '#7ef282', false);
+        }
+        t.spaBuff = 0.30;
+      }
+      if (cleansed > 0) this.recalculateAuras();
+
+      const dmg = 55 + this.wave * 15;
       for (const e of [...this.enemies]) {
+        if (e.shieldHp > 0) {
+          e.shieldHp = Math.floor(e.shieldHp * 0.5);
+        }
         e.stunTimer = Math.max(e.stunTimer, 2.2);
         this.damageEnemy(e, dmg, null, { isSpecial: true, leadPierce: true, armorPierce: true });
         this.spawnBurst(e.x, e.y, '#ffb366', 8);
       }
-      this.showToast(`♨️ 진안홍삼스파 발동! 전체 ${dmg} 사포닌 관통 피해 + 기절!`);
+      const cleanseNote = cleansed > 0 ? ` · 기절 ${cleansed}기 해제!` : '';
+      this.showToast(`♨️ 진안홍삼스파 발동! 전체 ${dmg} 관통 피해 + 5초 공속 +30%${cleanseNote}`);
+      if (this.selectedTower) this.updateInspector();
       this.updateHUD();
     }
 
@@ -4050,11 +4150,13 @@
       }
 
       for (const e of this.enemies) {
-        e.slowFactor = Math.min(e.slowFactor, 0.42);
-        e.slowTimer = Math.max(e.slowTimer, 3.6);
+        e.hasteTimer = 0;
+        e.hasteMult = 1;
+        e.slowFactor = Math.min(e.slowFactor, 0.35);
+        e.slowTimer = Math.max(e.slowTimer, 4.5);
         this.spawnBurst(e.x, e.y, '#80d8ff', 6);
       }
-      if (this.enemies.length > 0) msg += ' & 전체 둔화!';
+      if (this.enemies.length > 0) msg += ' & 전체 강력 둔화(가속 해제)!';
       this.showToast(msg);
       this.updateHUD();
     }
@@ -4069,10 +4171,12 @@
     }
 
     applyArmorShred(enemy, amount) {
-      if (!enemy || enemy.dead || enemy.baseDefense <= 0 || !amount || amount <= 0) return false;
+      if (!enemy || enemy.dead || (enemy.baseDefense <= 0 && enemy.baseFlatArmor <= 0) || !amount || amount <= 0) return false;
       if (amount <= enemy.armorShredded) return false;
       enemy.armorShredded = amount;
       enemy.defense = Math.max(0, Math.round((enemy.baseDefense - enemy.armorShredded) * 100) / 100);
+      const shredRatio = enemy.baseDefense > 0 ? Math.min(1, enemy.armorShredded / enemy.baseDefense) : Math.min(1, amount * 2);
+      enemy.flatArmor = Math.max(0, Math.round((enemy.baseFlatArmor || 0) * (1 - shredRatio)));
       this.spawnBurst(enemy.x, enemy.y, '#ffbe55', 7);
       this.addFloatingText(enemy.x, enemy.y - enemy.radius - 8, `💔방어-${Math.round(amount * 100)}%`, '#ffd166', false);
       return true;
@@ -4085,7 +4189,7 @@
       if (enemy.lead && !leadPierce && !isDoT) {
         if (enemy.immunePopupCd <= 0) {
           enemy.immunePopupCd = 0.7;
-          this.addFloatingText(enemy.x, enemy.y - enemy.radius - 6, '⚙️면역!', '#d0d7e2', false);
+          this.addFloatingText(enemy.x, enemy.y - enemy.radius - 6, '⚙️면역! (C관통필수)', '#d0d7e2', false);
         }
         return;
       }
@@ -4094,8 +4198,49 @@
       if (this.activeWaveMods && this.activeWaveMods.has('fog') && killerTower && !killerTower.hasHiddenDetect() && !isDoT) {
         effectiveAmount = Math.max(1, Math.round(effectiveAmount * 0.70));
       }
-      if (enemy.defense > 0 && !armorPierce && !isDoT) {
+
+      // 고정 방어력(Flat Armor) & 일반 물리 연사 저항(-70%) 공식
+      const killerIsPiercer = Boolean(
+        armorPierce ||
+        leadPierce ||
+        isDoT ||
+        isSpecial ||
+        (killerTower && (
+          killerTower.getDef().family === 'C' ||
+          killerTower.hasArmorPierce() ||
+          killerTower.hasLeadPierce()
+        ))
+      );
+
+      if (enemy.armored && !killerIsPiercer) {
+        // 비관통 일반 물리 연사 공격(예: 사과 도배)은 피해량 70% 감소 + 고정 방어력 차감 -> 1~2 피해로 억제
+        const afterRes = effectiveAmount * 0.30;
+        const afterFlat = afterRes - (enemy.flatArmor || 0);
+        effectiveAmount = Math.max(1, Math.round(afterFlat));
+        if (effectiveAmount <= 2 && enemy.resistPopupCd <= 0) {
+          enemy.resistPopupCd = 1.1;
+          this.addFloatingText(enemy.x, enemy.y - enemy.radius - 6, '🛡️중장갑 저항', '#cbd5e1', false);
+        }
+      } else if (enemy.defense > 0 && !armorPierce && !isDoT) {
         effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 - enemy.defense)));
+      } else {
+        effectiveAmount = Math.max(1, Math.round(effectiveAmount));
+      }
+
+      // 보스 액티브 보호막 선흡수
+      if (enemy.shieldHp > 0) {
+        const absorbed = Math.min(enemy.shieldHp, effectiveAmount);
+        enemy.shieldHp -= absorbed;
+        effectiveAmount -= absorbed;
+        enemy.hitFlash = isDoT ? 0.05 : 0.1;
+        if (enemy.shieldHp <= 0) {
+          this.addFloatingText(enemy.x, enemy.y - enemy.radius - 14, '💥보호막 파괴!', '#74c0fc', true);
+          this.spawnBurst(enemy.x, enemy.y, '#74c0fc', 12);
+        }
+        if (effectiveAmount <= 0) {
+          if (enemy.isBoss) this.updateBossBar();
+          return;
+        }
       }
 
       const actualDmg = Math.max(0, Math.min(enemy.hp, effectiveAmount));
@@ -4567,7 +4712,7 @@
       }
 
       this.el.btnTargetMode.textContent = t.getTargetMode().label;
-      this.el.inspSellVal.textContent = t.getSellValue(this.getResearchBonuses().sellRateAdd);
+      this.el.inspSellVal.textContent = t.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
 
       if (upCost > 0) {
         this.el.btnUpgrade.disabled = this.coins < upCost;
@@ -4594,6 +4739,39 @@
       }
 
       this.el.wavePreviewList.innerHTML = '';
+
+      // 핵심 상성 위협 힌트 배지 (불합리함 방지 · 사전 카운터 안내)
+      let totalWaveCount = 0;
+      let hasArmorThreat = false;
+      let hasHiddenThreat = false;
+      let hasFlyingThreat = false;
+      let hasBreakerThreat = false;
+      let hasBossThreat = false;
+      for (const [type, count] of Object.entries(counts)) {
+        const def = ENEMIES[type];
+        if (!def) continue;
+        totalWaveCount += count;
+        if (def.armored || def.lead) hasArmorThreat = true;
+        if (def.hidden) hasHiddenThreat = true;
+        if (def.flying) hasFlyingThreat = true;
+        if (def.isBreaker) hasBreakerThreat = true;
+        if (def.isBoss) hasBossThreat = true;
+      }
+      const hasSwarmThreat = Boolean(nextWaveDef.isSwarm || hasBreakerThreat || totalWaveCount >= 22);
+      const hintBadges = [];
+      if (hasBossThreat) hintBadges.push({ cls: 'hint-boss', text: '👑 보스 포효 (스파 해제 대비)' });
+      if (hasArmorThreat) hintBadges.push({ cls: 'hint-armor', text: '🛡️ 중장갑 (C관통 필수)' });
+      if (hasHiddenThreat) hintBadges.push({ cls: 'hint-hidden', text: '👻 은신 (D감지 필수)' });
+      if (hasSwarmThreat) hintBadges.push({ cls: 'hint-swarm', text: '🐝 군집물량 (B광역 필수)' });
+      if (hasFlyingThreat) hintBadges.push({ cls: 'hint-flying', text: '✈️ 비행 (D대공 필수)' });
+
+      for (const hb of hintBadges) {
+        const hChip = document.createElement('span');
+        hChip.className = `preview-chip preview-hint-chip ${hb.cls}`;
+        hChip.textContent = hb.text;
+        this.el.wavePreviewList.appendChild(hChip);
+      }
+
       if (Array.isArray(nextWaveDef.mods) && nextWaveDef.mods.length > 0 && WAVE_MODS) {
         for (const mId of nextWaveDef.mods) {
           const m = WAVE_MODS[mId];
@@ -4649,8 +4827,10 @@
         return;
       }
       this.el.bossBarWrap.classList.remove('hidden');
-      this.el.bossName.textContent = `${boss.def.emoji} ${boss.def.name} [🛡️${Math.round(boss.defense * 100)}% · ⚡기절]`;
-      this.el.bossHpText.textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+      const shieldTag = boss.shieldHp > 0 ? ` · 🛡️보호막 ${Math.ceil(boss.shieldHp)}` : '';
+      const hasteTag = boss.hasteTimer > 0 ? ' · 💨가속' : '';
+      this.el.bossName.textContent = `${boss.def.emoji} ${boss.def.name} [🛡️${Math.round(boss.defense * 100)}% · ⚡포효기절${hasteTag}]`;
+      this.el.bossHpText.textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}${shieldTag}`;
       this.el.bossBarFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
 
       if (this._alertedBossRef !== boss) {
@@ -4673,9 +4853,10 @@
       const mapId = this.selectedMapId;
       const diffId = this.selectedDifficultyId;
 
-      // 별점 계산: ★1 클리어, ★2 생명 10+, ★3 누수 0 / 패배 ★0
+      // 별점 계산: ★1 클리어, ★2 체력 50% 이상 유지, ★3 누수 0 / 패배 ★0
       const isNoLeak = Boolean(isVictory && this.totalLeaks === 0);
-      const earnedStars = !isVictory ? 0 : isNoLeak ? 3 : this.lives >= 10 ? 2 : 1;
+      const twoStarLives = Math.min(10, Math.ceil((this.maxLives || 20) * 0.5));
+      const earnedStars = !isVictory ? 0 : isNoLeak ? 3 : this.lives >= twoStarLives ? 2 : 1;
       const elapsedSec = Math.round((this.runTimeSec || 0) * 10) / 10;
 
       if (!this.records[mapId]) this.records[mapId] = {};
@@ -5110,6 +5291,11 @@
           }
         }
 
+        if (e.resistPopupCd > 0) e.resistPopupCd -= simDt;
+        if (e.hasteTimer > 0) {
+          e.hasteTimer -= simDt;
+          if (e.hasteTimer <= 0) e.hasteMult = 1;
+        }
         if (e.slowTimer > 0) {
           e.slowTimer -= simDt;
           if (e.slowTimer <= 0) e.slowFactor = 1;
@@ -5135,7 +5321,8 @@
         }
 
         const ePath = e.pathPoints || this.pathPoints;
-        let moveDist = e.baseSpeed * e.slowFactor * simDt;
+        const speedBuff = e.hasteTimer > 0 ? (e.hasteMult || 1) : 1;
+        let moveDist = e.baseSpeed * e.slowFactor * speedBuff * simDt;
         while (moveDist > 0 && e.wpIndex < ePath.length) {
           const wp = ePath[e.wpIndex];
           const dx = wp.x - e.x;
@@ -5214,12 +5401,21 @@
         }
       }
 
+      // 액티브 홍삼스파 전체 공속 버프 타이머 & 지휘관 힙망이 근접 지휘 버프(+18% 공속 · 기절 2배 회복)
+      if (this.spaBuffTimer > 0) {
+        this.spaBuffTimer = Math.max(0, this.spaBuffTimer - simDt);
+      }
+      const spaActiveBuff = this.spaBuffTimer > 0 ? 0.30 : 0;
+
       let supportRecovered = false;
       for (const t of this.towers) {
         if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - simDt * 6);
+        const nearCommander = this.player && Math.hypot(t.x - this.player.x, t.y - this.player.y) <= 115;
+        t.commanderBuff = nearCommander ? 0.18 : 0;
+        t.spaBuff = spaActiveBuff;
 
         if (t.stunTimer > 0) {
-          t.stunTimer = Math.max(0, t.stunTimer - simDt);
+          t.stunTimer = Math.max(0, t.stunTimer - simDt * (nearCommander ? 2.0 : 1.0));
           if (t.stunTimer <= 0 && t.getDef().isSupport) {
             supportRecovered = true;
           }
