@@ -4096,3 +4096,529 @@ a.title-live-ticker:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== 5단계 성장형 업적 · 누적 별 마일스톤 패스 · 명예 칭호 ==================== */
+.lobby-subtab {
+  position: relative;
+}
+
+.ach-alert-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  margin-left: 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
+}
+
+.ach-alert-badge.hidden {
+  display: none;
+}
+
+.lobby-loadout-grid.ach-system-grid {
+  display: block;
+}
+
+.ach-system-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 마일스톤 패스 패널 */
+.ms-pass-panel {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fffdf4 0%, #f3fbe9 100%);
+  border: 2px solid #cbe4b4;
+  box-shadow: 0 4px 14px rgba(46, 92, 42, 0.08);
+}
+
+.ms-pass-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ms-pass-title {
+  margin: 0 0 3px;
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 17px;
+  color: #244d21;
+}
+
+.ms-pass-sub {
+  font-size: 12.5px;
+  color: #556b46;
+  font-weight: 700;
+}
+
+.ms-buff-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ms-buff-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #e6f7e0;
+  border: 1px solid #96d188;
+  color: #215e1d;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ms-buff-pill.empty {
+  background: #f5f2e8;
+  border-color: #dfd8c5;
+  color: #7a705e;
+}
+
+.ms-track-bar-wrap {
+  height: 10px;
+  border-radius: 999px;
+  background: #e7e1cf;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.ms-track-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b 0%, #eab308 50%, #34d399 100%);
+  transition: width 0.35s ease;
+}
+
+.ms-nodes-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ms-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 10px 7px;
+  border-radius: 13px;
+  border: 1.8px solid #e4dcc8;
+  background: #ffffff;
+}
+
+.ms-node.claimed {
+  border-color: #4ea84b;
+  background: #f2fcf0;
+}
+
+.ms-node.claimable {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
+}
+
+.ms-node-star {
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 15px;
+  color: #b45309;
+}
+
+.ms-node-reward {
+  font-size: 10.5px;
+  line-height: 1.32;
+  color: #4a3f2f;
+  font-weight: 700;
+}
+
+.ms-node-title {
+  margin-top: 1px;
+}
+
+.ms-claim-btn,
+.ach-claim-btn {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(180deg, #ffd859 0%, #f59e0b 100%);
+  color: #4a2500;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 7px rgba(245, 158, 11, 0.35);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.ms-claim-btn:hover,
+.ach-claim-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.ms-node-done {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #2b7a2b;
+}
+
+.ms-node-lock {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8f8574;
+}
+
+/* 명예 칭호 장착 패널 & 칭호 배지 스타일 */
+.honor-title-panel {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fffdf8;
+  border: 1.5px solid #e6decb;
+}
+
+.honor-title-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13.5px;
+  color: #362c1e;
+}
+
+.honor-title-hint {
+  font-size: 11.5px;
+  color: #706656;
+  font-weight: 600;
+}
+
+.honor-title-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.honor-title-empty {
+  font-size: 12px;
+  color: #857b6a;
+  font-weight: 600;
+}
+
+.honor-title-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1.5px solid #dfd7c4;
+  background: #faf7ef;
+  color: #544939;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.honor-title-pick.active {
+  border-color: #3ca346;
+  background: #ecfae8;
+  box-shadow: 0 0 0 2px rgba(60, 163, 70, 0.2);
+}
+
+.honor-title-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.honor-title-badge.mini {
+  font-size: 9.8px;
+  padding: 1.5px 6px;
+}
+
+.honor-title-badge.tier-bronze { background: #fdf2e9; color: #9a4d12; border: 1px solid #d99b66; }
+.honor-title-badge.tier-silver { background: #f1f5f9; color: #334155; border: 1px solid #94a3b8; }
+.honor-title-badge.tier-gold { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+.honor-title-badge.tier-crimson { background: #fee2e2; color: #991b1b; border: 1px solid #ef4444; }
+.honor-title-badge.tier-royal { background: linear-gradient(135deg, #fef08a 0%, #f59e0b 100%); color: #4a2500; border: 1px solid #b45309; }
+.honor-title-badge.tier-trans { background: linear-gradient(135deg, #4c1d95 0%, #be185d 100%); color: #ffffff; border: 1px solid #f472b6; }
+.honor-title-badge.tier-rainbow {
+  background: linear-gradient(90deg, #ff6b6b, #f59e0b, #10b981, #38bdf8, #a855f7, #ff6b6b);
+  background-size: 220% 100%;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  border: 1px solid #fde047;
+  animation: rainbowTitleShift 4s linear infinite;
+}
+
+@keyframes rainbowTitleShift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
+}
+
+/* 5단계 성장형 업적 카드 그리드 */
+.ach-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ach-section-head h3 {
+  margin: 0;
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 16px;
+  color: #2e4526;
+}
+
+.ach-section-head span {
+  font-size: 12px;
+  font-weight: 800;
+  color: #b45309;
+}
+
+.ach-tiered-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ach-tier-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1.8px solid #e5decb;
+  background: #ffffff;
+}
+
+.ach-tier-card.claimable {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffdf2 0%, #fef7db 100%);
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.16);
+}
+
+.ach-tier-card.mastered {
+  border-color: #7c3aed;
+  background: linear-gradient(180deg, #faf5ff 0%, #f3e8ff 100%);
+}
+
+.ach-tier-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ach-tier-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 2px solid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  flex-shrink: 0;
+}
+
+.ach-tier-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.ach-tier-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ach-tier-name-row strong {
+  font-size: 14px;
+  color: #2b2217;
+}
+
+.ach-tier-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.ach-star-row {
+  margin-top: 2px;
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+
+.ach-star-pip {
+  color: #dcd5c4;
+}
+
+.ach-star-pip.on {
+  color: #f59e0b;
+}
+
+.ach-tier-desc {
+  font-size: 12px;
+  color: #5b5040;
+  font-weight: 700;
+}
+
+.ach-prog-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ach-prog-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #ece5d5;
+  overflow: hidden;
+}
+
+.ach-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.ach-prog-num {
+  font-size: 11px;
+  font-weight: 800;
+  color: #5c5040;
+  white-space: nowrap;
+}
+
+.ach-tier-foot {
+  margin-top: 2px;
+}
+
+.ach-reward-preview {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7c6f5c;
+}
+
+.ach-done-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e9d5ff;
+  color: #5b21b6;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+/* 초월 업적 (2차 히든 챌린지) */
+.trans-ach-panel {
+  padding: 14px;
+  border-radius: 16px;
+  border: 2px solid #d8b4fe;
+  background: linear-gradient(135deg, #2b123f 0%, #4c1d4b 100%);
+  color: #fdf4ff;
+}
+
+.trans-locked-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.trans-locked-icon {
+  font-size: 30px;
+}
+
+.trans-locked-box h3 {
+  margin: 0 0 4px;
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 16px;
+  color: #fde047;
+}
+
+.trans-locked-box p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #f3e8ff;
+  line-height: 1.45;
+}
+
+.ach-section-head.trans h3 {
+  color: #fde047;
+}
+
+.ach-section-head.trans span {
+  color: #f9a8d4;
+}
+
+.trans-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.trans-card {
+  padding: 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+}
+
+.trans-card.claimable {
+  border-color: #fde047;
+  background: rgba(253, 224, 71, 0.14);
+}
+
+.trans-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.trans-emoji {
+  font-size: 24px;
+}
+
+.trans-desc {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #f5d0fe;
+}
+
+@media (max-width: 980px) {
+  .ms-nodes-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .ms-nodes-row,
+  .ach-tiered-grid,
+  .trans-grid {
+    grid-template-columns: 1fr;
+  }
+}

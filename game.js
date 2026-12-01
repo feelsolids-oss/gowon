@@ -37,6 +37,7 @@
     COMMANDERS,
     COMMANDER_ORDER,
     CommanderArt,
+    AchievementSystem,
   } = window.JinanTD;
 
   function renderTowerIcon(towerId, cls = 'tower-svg-icon', fallback = '') {
@@ -555,7 +556,24 @@
         noLeakWins: typeof rawStats.noLeakWins === 'number' ? rawStats.noLeakWins : 0,
         lv6Count: typeof rawStats.lv6Count === 'number' ? rawStats.lv6Count : 0,
         evolutionsCount: typeof rawStats.evolutionsCount === 'number' ? rawStats.evolutionsCount : 0,
+        bestWave: typeof rawStats.bestWave === 'number' ? rawStats.bestWave : 0,
+        dailyClears: typeof rawStats.dailyClears === 'number' ? rawStats.dailyClears : 0,
       };
+
+      // 5단계 성장형 업적 + 누적 별 마일스톤 + 초월 업적 + 장착 칭호 복원
+      const rawAchProg = profile && profile.achProgress && typeof profile.achProgress === 'object' ? profile.achProgress : {};
+      this.achProgress = {
+        claimedTiers: rawAchProg.claimedTiers && typeof rawAchProg.claimedTiers === 'object' ? { ...rawAchProg.claimedTiers } : {},
+        claimedMilestones: Array.isArray(rawAchProg.claimedMilestones) ? [...new Set(rawAchProg.claimedMilestones)] : [],
+        claimedTrans: Array.isArray(rawAchProg.claimedTrans) ? [...new Set(rawAchProg.claimedTrans)] : [],
+        equippedTitle: typeof rawAchProg.equippedTitle === 'string' ? rawAchProg.equippedTitle : '',
+        transFlags: rawAchProg.transFlags && typeof rawAchProg.transFlags === 'object' ? { ...rawAchProg.transFlags } : {},
+      };
+      try {
+        if (this.achProgress.equippedTitle) {
+          localStorage.setItem('gowon_equipped_title_v1', this.achProgress.equippedTitle);
+        }
+      } catch (_) {}
 
       // 일일 도전 상태 동기화 (날짜가 바뀌면 오늘 도전 정보 갱신, 연속 streak은 전일 클리어 시 유지)
       const todayKey = this.getActiveDailyDateKey();
@@ -681,6 +699,7 @@
         clearedModes: [...this.clearedModes],
         records: this.records || {},
         achievements: this.achievements || {},
+        achProgress: this.achProgress || { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} },
         research: this.research ? [...this.research] : [],
         stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0, lv6Count: 0, evolutionsCount: 0 },
         daily: this.daily || null,
@@ -784,24 +803,159 @@
         .catch(() => {});
     }
 
+    getAchievementContext() {
+      const kb = (this.stats && this.stats.killsByType) || {};
+      let stageStars = 0;
+      let maxRecWave = 0;
+      for (const diffMap of Object.values(this.records || {})) {
+        if (!diffMap || typeof diffMap !== 'object') continue;
+        for (const rec of Object.values(diffMap)) {
+          if (!rec) continue;
+          stageStars += Math.max(0, Math.min(3, Number(rec.stars) || 0));
+          if ((rec.bestWave || 0) > maxRecWave) maxRecWave = rec.bestWave;
+        }
+      }
+      const cloudWave = this.cloud && this.cloud.profile ? Number(this.cloud.profile.best_wave || 0) : 0;
+      const bestWave = Math.max(maxRecWave, (this.stats && this.stats.bestWave) || 0, cloudWave);
+      const dailyClears = Math.max(
+        (this.stats && this.stats.dailyClears) || 0,
+        (this.daily && this.daily.streak) || 0,
+        this.achievements && this.achievements.comp_daily_clear ? 1 : 0
+      );
+      return {
+        totalKills: kb.total || 0,
+        bossKills: kb.boss || 0,
+        specialKills: (kb.hidden || 0) + (kb.lead || 0) + (kb.flying || 0) + (kb.breaker || 0),
+        bestWave,
+        stageStars,
+        clearedMapsCount: this.clearedMaps ? this.clearedMaps.size : 0,
+        unlockedTowersCount: this.unlockedTowers ? this.unlockedTowers.size : 0,
+        unlockedCommandersCount: this.unlockedCommanders ? this.unlockedCommanders.size : 1,
+        lv6Count: (this.stats && this.stats.lv6Count) || 0,
+        evolutionsCount: (this.stats && this.stats.evolutionsCount) || 0,
+        dailyClears,
+        transFlags: (this.achProgress && this.achProgress.transFlags) || {},
+      };
+    }
+
+    getAchievementState() {
+      if (!AchievementSystem) return null;
+      return AchievementSystem.computeState(this.getAchievementContext(), this.achProgress || {});
+    }
+
+    claimTieredAchievement(trackId) {
+      const st = this.getAchievementState();
+      if (!st) return false;
+      const item = st.trackStates.find((x) => x.def.id === trackId);
+      if (!item || !item.canClaim) return false;
+
+      if (!this.achProgress) this.achProgress = { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} };
+      const newTier = item.claimedTier + 1;
+      this.achProgress.claimedTiers[trackId] = newTier;
+      this.lobbyCoins += item.nextReward;
+      this.saveProfile();
+      this.sound.upgrade();
+      this.showLobbyToast(`🏅 [${item.def.name}] ${item.displayTierMeta.name} 달성! 💰+${item.nextReward} & ★+1`);
+      this.renderLobby();
+      return true;
+    }
+
+    claimStarMilestone(msId) {
+      const st = this.getAchievementState();
+      if (!st) return false;
+      const item = st.milestoneStates.find((x) => x.def.id === msId);
+      if (!item || !item.canClaim) return false;
+
+      if (!this.achProgress) this.achProgress = { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} };
+      if (!this.achProgress.claimedMilestones.includes(msId)) {
+        this.achProgress.claimedMilestones.push(msId);
+      }
+      if (item.def.coins > 0) this.lobbyCoins += item.def.coins;
+      if (item.def.titleId && !this.achProgress.equippedTitle) {
+        this.achProgress.equippedTitle = item.def.titleId;
+        try { localStorage.setItem('gowon_equipped_title_v1', item.def.titleId); } catch (_) {}
+        if (this.cloud && this.cloud.isLoggedIn() && typeof this.cloud.syncHonorTitle === 'function') {
+          this.cloud.syncHonorTitle(item.def.titleId);
+        }
+      }
+      this.saveProfile();
+      this.sound.upgrade();
+      this.showLobbyToast(`🌟 누적 ★${item.def.stars} 마일스톤 수령! ${item.def.summary}`);
+      this.renderLobby();
+      return true;
+    }
+
+    claimTranscendentAchievement(transId) {
+      const st = this.getAchievementState();
+      if (!st) return false;
+      const item = st.transStates.find((x) => x.def.id === transId);
+      if (!item || !item.canClaim) return false;
+
+      if (!this.achProgress) this.achProgress = { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} };
+      if (!this.achProgress.claimedTrans.includes(transId)) {
+        this.achProgress.claimedTrans.push(transId);
+      }
+      this.lobbyCoins += item.def.reward;
+      this.saveProfile();
+      this.sound.upgrade();
+      this.showLobbyToast(`🔥 초월 업적 [${item.def.name}] 달성! 💰+${item.def.reward} & ★+${item.def.stars}`);
+      this.renderLobby();
+      return true;
+    }
+
+    equipHonorTitle(titleId) {
+      const st = this.getAchievementState();
+      if (!st) return false;
+      const cleanId = titleId && st.unlockedTitles.includes(titleId) ? titleId : '';
+      if (!this.achProgress) this.achProgress = { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} };
+      this.achProgress.equippedTitle = cleanId;
+      try {
+        if (cleanId) localStorage.setItem('gowon_equipped_title_v1', cleanId);
+        else localStorage.removeItem('gowon_equipped_title_v1');
+      } catch (_) {}
+      this.saveProfile();
+      if (this.cloud && this.cloud.isLoggedIn() && typeof this.cloud.syncHonorTitle === 'function') {
+        this.cloud.syncHonorTitle(cleanId);
+      }
+      const tDef = AchievementSystem && cleanId ? AchievementSystem.getTitleDef(cleanId) : null;
+      this.sound.upgrade();
+      this.showLobbyToast(tDef ? `🎖️ 명예 칭호 [${tDef.label}] 장착 완료!` : '🎖️ 명예 칭호를 해제했습니다.');
+      this.renderLobby();
+      if (this.inTitleScreen) this.renderTitleScreen();
+      return true;
+    }
+
     getResearchBonuses() {
       const zero = {
         startCashAdd: 0,
         sellRateAdd: 0,
         firstPlaceDiscount: 0,
         allFireRateMult: 0,
+        allDamageMult: 0,
         dotDamageMult: 0,
         pierceDamageMult: 0,
         maxLivesAdd: 0,
         supportRangeMult: 0,
         skillCooldownReduce: 0,
       };
-      if (this.simMode || !this.research || !Array.isArray(RESEARCH_NODES)) return zero;
-      for (const node of RESEARCH_NODES) {
-        if (!this.research.has(node.id) || !node.effect) continue;
-        for (const [k, v] of Object.entries(node.effect)) {
-          if (typeof zero[k] === 'number') zero[k] += v;
+      if (this.simMode) return zero;
+      if (this.research && Array.isArray(RESEARCH_NODES)) {
+        for (const node of RESEARCH_NODES) {
+          if (!this.research.has(node.id) || !node.effect) continue;
+          for (const [k, v] of Object.entries(node.effect)) {
+            if (typeof zero[k] === 'number') zero[k] += v;
+          }
         }
+      }
+      // 누적 별 마일스톤 영구 버프 합산 (AchievementSystem 내부에서 BUFF_CAPS 상한선 강제 클램핑)
+      const achSt = this.getAchievementState();
+      if (achSt && achSt.milestoneBuffs) {
+        const mb = achSt.milestoneBuffs;
+        zero.startCashAdd += mb.startCashAdd || 0;
+        zero.maxLivesAdd += mb.maxLivesAdd || 0;
+        zero.allDamageMult += mb.allDamageMult || 0;
+        zero.skillCooldownReduce += mb.skillCooldownReduce || 0;
+        zero.allFireRateMult += mb.allFireRateMult || 0;
       }
       return zero;
     }
@@ -812,7 +966,7 @@
         const def = t.getDef();
         t.researchFireRateMult = 1 + rb.allFireRateMult;
         const isPierceTag = def.family === 'C' || t.hasLeadPierce() || t.hasArmorPierce();
-        t.researchDamageMult = isPierceTag ? 1 + rb.pierceDamageMult : 1;
+        t.researchDamageMult = 1 + (rb.allDamageMult || 0) + (isPierceTag ? rb.pierceDamageMult : 0);
         t.researchSupportRangeMult = def.isSupport ? 1 + rb.supportRangeMult : 1;
       }
     }
@@ -933,6 +1087,7 @@
         lobbyDeckTags: document.getElementById('lobby-deck-tags'),
         lobbyFamilyFilters: document.getElementById('lobby-family-filters'),
         lobbyAchCount: document.getElementById('lobby-ach-count'),
+        lobbyAchAlert: document.getElementById('lobby-ach-alert'),
         lobbyResCount: document.getElementById('lobby-res-count'),
         lobbyToast: document.getElementById('lobby-toast'),
         lobbyLoadoutGrid: document.getElementById('lobby-loadout-grid'),
@@ -1463,13 +1618,15 @@
         }
       }
 
-      // 3-3. 계열 필터 칩 상태 갱신 (업적 탭에서는 숨김)
-      const totalAch = Array.isArray(ACHIEVEMENTS) ? ACHIEVEMENTS.length : 0;
-      const doneAch = Array.isArray(ACHIEVEMENTS)
-        ? ACHIEVEMENTS.filter((a) => Boolean(this.achievements && this.achievements[a.id])).length
-        : 0;
+      // 3-3. 계열 필터 칩 & 업적 알림 배지 갱신
+      const achSt = this.getAchievementState();
       if (this.el.lobbyAchCount) {
-        this.el.lobbyAchCount.textContent = `${doneAch}/${totalAch}`;
+        this.el.lobbyAchCount.textContent = achSt ? `★${achSt.totalStars}` : '★0';
+      }
+      if (this.el.lobbyAchAlert) {
+        const cnt = achSt ? achSt.claimableCount : 0;
+        this.el.lobbyAchAlert.textContent = String(cnt);
+        this.el.lobbyAchAlert.classList.toggle('hidden', cnt <= 0);
       }
       const totalRes = Array.isArray(RESEARCH_NODES) ? RESEARCH_NODES.length : 0;
       const doneRes = this.research ? this.research.size : 0;
@@ -1487,8 +1644,12 @@
           chip.classList.toggle('active', chip.dataset.family === this.activeFamily);
         });
       }
+      document.querySelectorAll('.lobby-subtab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.ltab === this.activeLobbyTab);
+      });
       this.el.lobbyLoadoutGrid.classList.toggle('research-tree-grid', this.activeLobbyTab === 'research');
       this.el.lobbyLoadoutGrid.classList.toggle('ranking-board-grid', this.activeLobbyTab === 'ranking');
+      this.el.lobbyLoadoutGrid.classList.toggle('ach-system-grid', this.activeLobbyTab === 'achievements');
       this.updateAuthButton();
 
       const filteredOrder = this.activeFamily === 'all'
@@ -1579,25 +1740,7 @@
           this.el.lobbyLoadoutGrid.appendChild(card);
         }
       } else if (this.activeLobbyTab === 'achievements') {
-        // 🏅 업적 탭
-        const list = Array.isArray(ACHIEVEMENTS) ? ACHIEVEMENTS : [];
-        for (const ach of list) {
-          const unlocked = Boolean(this.achievements && this.achievements[ach.id]);
-          const card = document.createElement('div');
-          card.className = `loadout-card ach-card${unlocked ? ' equipped' : ' locked'}`;
-          card.style.cursor = 'default';
-          card.innerHTML = `
-            <span class="loadout-slot-badge">${unlocked ? '✅ 달성' : `💰 +${ach.reward}`}</span>
-            <div class="loadout-avatar" style="background:${unlocked ? '#fff3cc' : '#efede6'}">${ach.emoji}</div>
-            <div class="loadout-info">
-              <div class="loadout-name">${ach.name}</div>
-              <div class="loadout-badges-row"><span class="card-family-badge">${ach.cat}</span></div>
-              <div class="loadout-desc">${ach.desc}</div>
-              <div class="loadout-meta">${unlocked ? `보상 💰+${ach.reward} 브루코인 지급 완료` : `보상 💰+${ach.reward} 브루코인`}</div>
-            </div>
-          `;
-          this.el.lobbyLoadoutGrid.appendChild(card);
-        }
+        this.renderAchievementsTab(achSt);
       } else if (this.activeLobbyTab === 'research') {
         // 🔬 진안 수호 연구소 (3개 분야 × 3단계 영구 패시브 특성 트리)
         const branches = Array.isArray(RESEARCH_BRANCHES) ? RESEARCH_BRANCHES : [];
@@ -1699,8 +1842,211 @@
         .replace(/"/g, '&quot;');
     }
 
+    renderAchievementsTab(st) {
+      const container = this.el.lobbyLoadoutGrid;
+      if (!container || !st || !AchievementSystem) return;
+
+      const shell = document.createElement('div');
+      shell.className = 'ach-system-shell';
+
+      // 1. 상단 [🌟 수호자 누적 별 마일스톤 패스] 트랙
+      const maxStars = 120;
+      const pct = Math.min(100, Math.round((st.totalStars / maxStars) * 100));
+      const mb = st.milestoneBuffs;
+      const activeBuffPills = [];
+      if (mb.startCashAdd > 0) activeBuffPills.push(`🪙 시작골드 +${mb.startCashAdd}`);
+      if (mb.maxLivesAdd > 0) activeBuffPills.push(`❤️ 최대체력 +${mb.maxLivesAdd}`);
+      if (mb.allDamageMult > 0) activeBuffPills.push(`⚡ 전타워공격 +${Math.round(mb.allDamageMult * 100)}%`);
+      if (mb.skillCooldownReduce > 0) activeBuffPills.push(`⏱️ 스킬쿨 -${Math.round(mb.skillCooldownReduce * 100)}%`);
+      if (mb.allFireRateMult > 0) activeBuffPills.push(`🌟 전타워공속 +${Math.round(mb.allFireRateMult * 100)}%`);
+
+      const msSection = document.createElement('section');
+      msSection.className = 'ms-pass-panel';
+      msSection.innerHTML = `
+        <div class="ms-pass-head">
+          <div>
+            <h3 class="ms-pass-title">🌟 수호자 누적 별(★) 마일스톤 패스</h3>
+            <div class="ms-pass-sub">스테이지 별 ★${st.stageStars} + 성장 업적 ★${st.tierStars}${st.transStars > 0 ? ` + 초월 ★${st.transStars}` : ''} = <strong>총 ★${st.totalStars}</strong></div>
+          </div>
+          <div class="ms-buff-pills">
+            ${activeBuffPills.length > 0 ? activeBuffPills.map((b) => `<span class="ms-buff-pill">${b}</span>`).join('') : '<span class="ms-buff-pill empty">★15부터 영구 전투 버프 해금!</span>'}
+          </div>
+        </div>
+        <div class="ms-track-bar-wrap">
+          <div class="ms-track-bar-fill" style="width:${pct}%"></div>
+        </div>
+        <div class="ms-nodes-row"></div>
+      `;
+      const nodesRow = msSection.querySelector('.ms-nodes-row');
+      for (const m of st.milestoneStates) {
+        const node = document.createElement('div');
+        node.className = `ms-node${m.claimed ? ' claimed' : m.canClaim ? ' claimable' : ' locked'}`;
+        node.dataset.milestone = m.def.id;
+        const titleHtml = m.def.titleId ? AchievementSystem.renderTitleBadgeHtml(m.def.titleId, 'mini') : '';
+        node.innerHTML = `
+          <div class="ms-node-star">★${m.def.stars}</div>
+          <div class="ms-node-reward">${m.def.buffText}</div>
+          <div class="ms-node-title">${titleHtml}</div>
+          ${
+            m.claimed
+              ? '<span class="ms-node-done">✅ 수령 완료</span>'
+              : m.canClaim
+                ? '<button type="button" class="ms-claim-btn">🎁 보상 받기</button>'
+                : `<span class="ms-node-lock">🔒 ★${m.def.stars - st.totalStars} 필요</span>`
+          }
+        `;
+        const cBtn = node.querySelector('.ms-claim-btn');
+        if (cBtn) {
+          cBtn.addEventListener('click', () => this.claimStarMilestone(m.def.id));
+        }
+        nodesRow.appendChild(node);
+      }
+      shell.appendChild(msSection);
+
+      // 2. 명예 칭호 장착 바
+      const equipped = (this.achProgress && this.achProgress.equippedTitle) || '';
+      const titleSection = document.createElement('section');
+      titleSection.className = 'honor-title-panel';
+      titleSection.innerHTML = `
+        <div class="honor-title-head">
+          <strong>🎖️ 명예 칭호 장착</strong>
+          <span class="honor-title-hint">장착한 칭호는 대기실 · 타이틀 화면 · 실시간 랭킹 게시판 닉네임 앞에 표시됩니다!</span>
+        </div>
+        <div class="honor-title-list"></div>
+      `;
+      const tList = titleSection.querySelector('.honor-title-list');
+      if (st.unlockedTitles.length === 0) {
+        tList.innerHTML = '<span class="honor-title-empty">누적 별 ★5 마일스톤을 수령하면 첫 명예 칭호 [🌱 수습 수호자]가 해금됩니다!</span>';
+      } else {
+        const noneBtn = document.createElement('button');
+        noneBtn.type = 'button';
+        noneBtn.className = `honor-title-pick${!equipped ? ' active' : ''}`;
+        noneBtn.textContent = '칭호 해제';
+        noneBtn.addEventListener('click', () => this.equipHonorTitle(''));
+        tList.appendChild(noneBtn);
+
+        for (const tId of st.unlockedTitles) {
+          const tDef = AchievementSystem.getTitleDef(tId);
+          if (!tDef) continue;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `honor-title-pick${equipped === tId ? ' active' : ''}`;
+          btn.dataset.titleId = tId;
+          btn.innerHTML = `${AchievementSystem.renderTitleBadgeHtml(tId)}${equipped === tId ? ' <small>✓ 장착</small>' : ''}`;
+          btn.addEventListener('click', () => this.equipHonorTitle(tId));
+          tList.appendChild(btn);
+        }
+      }
+      shell.appendChild(titleSection);
+
+      // 3. 5단계 성장형 업적 10종 카드 그리드
+      const tierHead = document.createElement('div');
+      tierHead.className = 'ach-section-head';
+      tierHead.innerHTML = `<h3>🏅 5단계 성장형 업적 (★1 브론즈 → ★5 진안 마스터)</h3><span>획득 별 ★${st.tierStars} / 50</span>`;
+      shell.appendChild(tierHead);
+
+      const tierGrid = document.createElement('div');
+      tierGrid.className = 'ach-tiered-grid';
+      for (const item of st.trackStates) {
+        const card = document.createElement('div');
+        card.className = `ach-tier-card${item.canClaim ? ' claimable' : ''}${item.isMastered ? ' mastered' : ''}`;
+        card.dataset.track = item.def.id;
+        const starsPips = [1, 2, 3, 4, 5]
+          .map((n) => `<span class="ach-star-pip${n <= item.claimedTier ? ' on' : ''}">★</span>`)
+          .join('');
+        card.innerHTML = `
+          <div class="ach-tier-top">
+            <div class="ach-tier-icon" style="background:${item.displayTierMeta.bg};border-color:${item.displayTierMeta.color}">${item.def.emoji}</div>
+            <div class="ach-tier-meta">
+              <div class="ach-tier-name-row">
+                <strong>${item.def.name}</strong>
+                <span class="ach-tier-badge" style="background:${item.displayTierMeta.color}">${item.isMastered ? '★5 마스터 완료' : item.displayTierMeta.name}</span>
+              </div>
+              <div class="ach-star-row">${starsPips}</div>
+            </div>
+          </div>
+          <div class="ach-tier-desc">${item.isMastered ? '모든 5단계 마스터 달성 완료!' : item.def.descFmt(item.nextTarget)}</div>
+          <div class="ach-prog-wrap">
+            <div class="ach-prog-bar"><div class="ach-prog-fill" style="width:${item.pct}%;background:${item.displayTierMeta.color}"></div></div>
+            <span class="ach-prog-num">${item.value.toLocaleString()} / ${item.nextTarget.toLocaleString()}${item.def.unit}</span>
+          </div>
+          <div class="ach-tier-foot">
+            ${
+              item.isMastered
+                ? '<span class="ach-done-pill">🏆 MAX 마스터</span>'
+                : item.canClaim
+                  ? `<button type="button" class="ach-claim-btn">🎁 보상 받기 (💰+${item.nextReward} · ★+1)</button>`
+                  : `<span class="ach-reward-preview">다음 보상: 💰+${item.nextReward} · ★+1</span>`
+            }
+          </div>
+        `;
+        const cBtn = card.querySelector('.ach-claim-btn');
+        if (cBtn) {
+          cBtn.addEventListener('click', () => this.claimTieredAchievement(item.def.id));
+        }
+        tierGrid.appendChild(card);
+      }
+      shell.appendChild(tierGrid);
+
+      // 4. [🔥 초월 도전자 업적 (2차 히든 챌린지)]
+      const transSection = document.createElement('section');
+      transSection.className = `trans-ach-panel${st.transcendentUnlocked ? ' unlocked' : ' locked'}`;
+      if (!st.transcendentUnlocked) {
+        transSection.innerHTML = `
+          <div class="trans-locked-box">
+            <div class="trans-locked-icon">🔥🔒</div>
+            <div>
+              <h3>초월 도전자 업적 (2차 히든 챌린지)</h3>
+              <p>누적 별 <strong>★${AchievementSystem.TRANSCENDENT_UNLOCK_STARS}</strong> 달성(또는 성장 업적 10종 모두 ★3 골드 달성) 시 극한의 초월 챌린지가 열립니다! (현재 <strong>★${st.totalStars} / ${AchievementSystem.TRANSCENDENT_UNLOCK_STARS}</strong>)</p>
+            </div>
+          </div>
+        `;
+      } else {
+        transSection.innerHTML = `
+          <div class="ach-section-head trans">
+            <h3>🔥 초월 도전자 업적 (2차 히든 챌린지 해금!)</h3>
+            <span>극한 도전 · 대량 브루코인 & 전용 칭호</span>
+          </div>
+          <div class="trans-grid"></div>
+        `;
+        const tGrid = transSection.querySelector('.trans-grid');
+        for (const ts of st.transStates) {
+          const card = document.createElement('div');
+          card.className = `trans-card${ts.claimed ? ' claimed' : ts.canClaim ? ' claimable' : ''}`;
+          card.innerHTML = `
+            <div class="trans-card-top">
+              <span class="trans-emoji">${ts.def.emoji}</span>
+              <div>
+                <strong>${ts.def.name}</strong>
+                <div>${AchievementSystem.renderTitleBadgeHtml(ts.def.titleId, 'mini')}</div>
+              </div>
+            </div>
+            <p class="trans-desc">${ts.def.desc}</p>
+            <div class="trans-foot">
+              ${
+                ts.claimed
+                  ? '<span class="ach-done-pill">✅ 초월 달성 완료</span>'
+                  : ts.canClaim
+                    ? `<button type="button" class="ach-claim-btn">🎁 초월 보상 받기 (💰+${ts.def.reward} · ★+${ts.def.stars})</button>`
+                    : `<span class="ach-reward-preview">보상: 💰+${ts.def.reward} · ★+${ts.def.stars}</span>`
+              }
+            </div>
+          `;
+          const btn = card.querySelector('.ach-claim-btn');
+          if (btn) btn.addEventListener('click', () => this.claimTranscendentAchievement(ts.def.id));
+          tGrid.appendChild(card);
+        }
+      }
+      shell.appendChild(transSection);
+
+      container.appendChild(shell);
+    }
+
     updateAuthButton() {
       if (!this.el || !this.el.btnAuthOpen) return;
+      const titleId = this.achProgress && this.achProgress.equippedTitle;
+      const titleDef = AchievementSystem && titleId ? AchievementSystem.getTitleDef(titleId) : null;
+      const titlePrefix = titleDef ? `[${titleDef.label}] ` : '';
       if (this.cloud && this.cloud.isLoggedIn()) {
         const p = this.cloud.profile;
         const nick = p && p.nickname ? p.nickname : (this.cloud.getDisplayId() || '수호자');
@@ -1708,10 +2054,10 @@
           ? p.school_name
           : this.getRegionLabel(p ? p.region_id : 'jinan_eup');
         this.el.btnAuthOpen.classList.add('logged-in');
-        this.el.btnAuthOpen.textContent = `👤 ${nick} · ${aff}`;
+        this.el.btnAuthOpen.textContent = `👤 ${titlePrefix}${nick} · ${aff}`;
       } else {
         this.el.btnAuthOpen.classList.remove('logged-in');
-        this.el.btnAuthOpen.textContent = '☁️ 로그인 · 대항전';
+        this.el.btnAuthOpen.textContent = titlePrefix ? `${titlePrefix}로그인` : '☁️ 로그인 · 대항전';
       }
     }
 
@@ -2072,6 +2418,12 @@
 
         if (this.el.titleMemberBadges) {
           this.el.titleMemberBadges.innerHTML = '';
+          const eqTitle = this.achProgress && this.achProgress.equippedTitle;
+          if (eqTitle && AchievementSystem && AchievementSystem.getTitleDef(eqTitle)) {
+            const tWrap = document.createElement('span');
+            tWrap.innerHTML = AchievementSystem.renderTitleBadgeHtml(eqTitle);
+            if (tWrap.firstElementChild) this.el.titleMemberBadges.appendChild(tWrap.firstElementChild);
+          }
           const rBadge = document.createElement('span');
           rBadge.className = 'title-affil-badge';
           rBadge.textContent = regionLabel;
@@ -5194,9 +5546,21 @@
 
       const totalRewardCoins = rewardCoins + dailyBonus;
       this.lobbyCoins += totalRewardCoins;
-      if (acCheck.ok && isVictory) {
-        this.clearedMaps.add(mapId);
-        this.clearedModes.add(`${mapId}:${diffId}`);
+      if (acCheck.ok) {
+        this.stats.bestWave = Math.max(this.stats.bestWave || 0, this.wave);
+        if (isVictory) {
+          this.clearedMaps.add(mapId);
+          this.clearedModes.add(`${mapId}:${diffId}`);
+          if (this.isDailyRun) this.stats.dailyClears = (this.stats.dailyClears || 0) + 1;
+          if (!this.achProgress) this.achProgress = { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} };
+          if (!this.achProgress.transFlags) this.achProgress.transFlags = {};
+          if (diffId === 'hell' && isNoLeak) this.achProgress.transFlags.hellNoLeak = true;
+          if ((diffId === 'normal' || diffId === 'hell') && this.runPlacedTypes && this.runPlacedTypes.size <= 3 && this.runPlacedTypes.size > 0) {
+            this.achProgress.transFlags.normal3Towers = true;
+          }
+          const usedSupp = [...(this.runPlacedTypes || [])].some((tid) => TOWERS[tid] && TOWERS[tid].isSupport);
+          if (diffId === 'hell' && !usedSupp) this.achProgress.transFlags.hellNoSupport = true;
+        }
       }
       const newAchs = acCheck.ok
         ? this.checkAchievements('result', {

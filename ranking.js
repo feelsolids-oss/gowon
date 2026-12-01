@@ -29,6 +29,18 @@
     return found ? `${found.emoji || '🚩'} ${found.name}` : '🚩 진안읍';
   }
 
+  function renderHonorTitle(row, myUid) {
+    const achSys = window.JinanTD && window.JinanTD.AchievementSystem;
+    if (!achSys) return '';
+    let tId = (row && row.honor_title) || '';
+    if (!tId && myUid && row && row.user_id === myUid) {
+      try {
+        tId = localStorage.getItem('gowon_equipped_title_v1') || '';
+      } catch (_) {}
+    }
+    return tId ? achSys.renderTitleBadgeHtml(tId, 'rk-title-badge') : '';
+  }
+
   function formatKstDateTime(iso) {
     if (!iso) return '-';
     const d = new Date(iso);
@@ -297,12 +309,13 @@
           r.school_id && r.school_id !== 'none'
             ? `<span class="aff-badge school">🏫 ${escapeHtml(r.school_name)}</span>`
             : '';
+        const titleHtml = renderHonorTitle(r, myUid);
         const cheerMsg = this.cheerByUser.get(r.user_id);
         const cheerHtml = cheerMsg
           ? `<div style="width:100%;margin-top:4px;"><span class="player-cheer-bubble">💬 ${escapeHtml(cheerMsg)}</span></div>`
           : '';
         return {
-          title: escapeHtml(r.nickname || '진안수호자'),
+          title: `${titleHtml ? `<div class="podium-honor-wrap">${titleHtml}</div>` : ''}${escapeHtml(r.nickname || '진안수호자')}`,
           score: `${Number(r.best_score || 0).toLocaleString()}점`,
           sub: `${reg}${sch}<span>최고 W${r.best_wave || 0}</span>${cheerHtml}`,
         };
@@ -324,6 +337,7 @@
             r.school_id && r.school_id !== 'none'
               ? `<span class="aff-badge school">🏫 ${escapeHtml(r.school_name)}</span>`
               : '';
+          const titleHtml = renderHonorTitle(r, myUid);
           const cheerMsg = this.cheerByUser.get(r.user_id);
           const cheerHtml = cheerMsg
             ? `<div><span class="player-cheer-bubble">💬 ${escapeHtml(cheerMsg)}</span></div>`
@@ -331,7 +345,7 @@
           return `
             <tr class="${isMine ? 'is-mine' : ''}">
               <td class="rank-num">${r._rank}위</td>
-              <td><strong>${escapeHtml(r.nickname || '진안수호자')}</strong>${isMine ? ' ⭐' : ''}${cheerHtml}</td>
+              <td>${titleHtml ? `${titleHtml} ` : ''}<strong>${escapeHtml(r.nickname || '진안수호자')}</strong>${isMine ? ' ⭐' : ''}${cheerHtml}</td>
               <td>${reg}${sch}</td>
               <td><strong>W${r.best_wave || 0}</strong></td>
               <td class="score-cell">${Number(r.best_score || 0).toLocaleString()}점</td>

@@ -2677,6 +2677,60 @@
 
         const outEl = document.getElementById('sim-output');
         if (outEl) outEl.style.zIndex = '500';
+      } else if (stage === 'achievements') {
+        const AS = window.JinanTD.AchievementSystem;
+
+        // A1: 5단계 성장형 업적 수령 & 다음 단계 즉시 전환
+        const ctx1 = { totalKills: 600, bossKills: 2, specialKills: 50, bestWave: 25, stageStars: 12, clearedMapsCount: 4, unlockedTowersCount: 8, unlockedCommandersCount: 1, lv6Count: 5, evolutionsCount: 1, dailyClears: 2, transFlags: {} };
+        const prog1 = { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} };
+        const stBefore = AS.computeState(ctx1, prog1);
+        const killTrackBefore = stBefore.trackStates.find((x) => x.def.id === 'kill_total');
+        prog1.claimedTiers.kill_total = 1; // ★1 수령 -> 즉시 ★2(목표 500)도 수령 가능 상태 전환
+        const stAfter = AS.computeState(ctx1, prog1);
+        const killTrackAfter = stAfter.trackStates.find((x) => x.def.id === 'kill_total');
+        assert(
+          'A1 5단계 성장형 업적 수령 및 다음 단계 즉시 진화',
+          killTrackBefore.canClaim && killTrackBefore.nextTarget === 100 && killTrackAfter.claimedTier === 1 && killTrackAfter.nextTarget === 500 && killTrackAfter.canClaim && stAfter.totalStars === stBefore.totalStars + 1,
+          `tier0 target=${killTrackBefore.nextTarget} -> tier1 target=${killTrackAfter.nextTarget}, stars=${stBefore.totalStars}->${stAfter.totalStars}, claimable=${stAfter.claimableCount}`
+        );
+
+        // A2: 마일스톤 ★100 전체 달성 영구 버프 + 무지개 칭호 + 초월 업적 해금
+        const ctxMax = { totalKills: 15000, bossKills: 90, specialKills: 4000, bestWave: 65, stageStars: 60, clearedMapsCount: 10, unlockedTowersCount: 30, unlockedCommandersCount: 4, lv6Count: 250, evolutionsCount: 80, dailyClears: 35, transFlags: { hellNoLeak: true, normal3Towers: true, hellNoSupport: true } };
+        const progMax = {
+          claimedTiers: Object.fromEntries(AS.TIERED_ACHIEVEMENTS.map((t) => [t.id, 5])),
+          claimedMilestones: AS.STAR_MILESTONES.map((m) => m.id),
+          claimedTrans: ['trans_hell_noleak'],
+          equippedTitle: 'title_legend',
+          transFlags: ctxMax.transFlags,
+        };
+        const stMax = AS.computeState(ctxMax, progMax);
+        const mb = stMax.milestoneBuffs;
+        assert(
+          'A2 누적 별 마일스톤 영구 버프 5종 + 초월 업적 해금 + 무지개 칭호',
+          stMax.totalStars >= 110 && stMax.transcendentUnlocked && mb.startCashAdd === 15 && mb.maxLivesAdd === 3 && mb.allDamageMult === 0.04 && mb.skillCooldownReduce === 0.08 && mb.allFireRateMult === 0.05 && stMax.unlockedTitles.includes('title_legend'),
+          `totalStars=${stMax.totalStars}, transOpen=${stMax.transcendentUnlocked}, buffs=${JSON.stringify(mb)}, titles=${stMax.unlockedTitles.length}`
+        );
+
+        // A3: 어뷰징 방지 — 실제 별 0개인데 claimedMilestones 조작 시 영구 버프 0 강제 차단
+        const ctxZero = { totalKills: 0, bossKills: 0, specialKills: 0, bestWave: 0, stageStars: 0, clearedMapsCount: 0, unlockedTowersCount: 5, unlockedCommandersCount: 1, lv6Count: 0, evolutionsCount: 0, dailyClears: 0, transFlags: {} };
+        const stSpoof = AS.computeState(ctxZero, { claimedTiers: {}, claimedMilestones: AS.STAR_MILESTONES.map((m) => m.id), claimedTrans: [], equippedTitle: 'title_legend', transFlags: {} });
+        const sb = stSpoof.milestoneBuffs;
+        assert(
+          'A3 어뷰징 방지 (별 미달 조작 시 영구 버프·칭호 원천 차단)',
+          sb.startCashAdd === 0 && sb.maxLivesAdd === 0 && sb.allDamageMult === 0 && sb.skillCooldownReduce === 0 && sb.allFireRateMult === 0 && stSpoof.unlockedTitles.length === 0,
+          `spoofBuffs=${JSON.stringify(sb)}, spoofTitles=${stSpoof.unlockedTitles.length}`
+        );
+
+        // A4: 명예 칭호 배지 HTML & 무지개 스타일 확인
+        const badgeHtml = AS.renderTitleBadgeHtml('title_legend');
+        assert(
+          'A4 명예 칭호 배지 렌더링 ([🐉 천지탑의 전설] 무지개 클래스)',
+          badgeHtml.includes('천지탑의 전설') && badgeHtml.includes('tier-rainbow'),
+          badgeHtml
+        );
+
+        const outEl = document.getElementById('sim-output');
+        if (outEl) outEl.style.zIndex = '500';
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));

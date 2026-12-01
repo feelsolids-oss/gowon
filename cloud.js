@@ -573,6 +573,27 @@
       }
     }
 
+    async syncHonorTitle(titleId) {
+      if (!(await this.ensureValidToken())) return { ok: false };
+      const { url } = getConfig();
+      const uid = this.getUserId();
+      const clean = String(titleId || '').trim().slice(0, 40);
+      try {
+        const res = await fetch(`${url}/rest/v1/player_profiles?user_id=eq.${encodeURIComponent(uid)}`, {
+          method: 'PATCH',
+          headers: this.buildHeaders(true, { Prefer: 'return=minimal' }),
+          body: JSON.stringify({ honor_title: clean }),
+        });
+        if (res.ok && this.profile) {
+          this.profile.honor_title = clean;
+          this.invalidateLeaderboards();
+        }
+        return { ok: res.ok };
+      } catch (_) {
+        return { ok: false };
+      }
+    }
+
     async setRecoveryPin(pin) {
       if (!(await this.ensureValidToken())) return { ok: false, error: '로그인이 필요합니다.' };
       const cleanPin = String(pin || '').trim();
@@ -943,6 +964,22 @@
         clearedMaps: unionArr(localObj.clearedMaps, cloudObj.clearedMaps),
         clearedModes: unionArr(localObj.clearedModes, cloudObj.clearedModes),
         achievements: mergedAchievements,
+        achProgress: (() => {
+          const lp = (localObj && localObj.achProgress) || {};
+          const cp = (cloudObj && cloudObj.achProgress) || {};
+          const mergedTiers = { ...(lp.claimedTiers || {}) };
+          for (const [k, v] of Object.entries(cp.claimedTiers || {})) {
+            mergedTiers[k] = Math.max(Number(mergedTiers[k]) || 0, Number(v) || 0);
+          }
+          const mergedFlags = { ...(lp.transFlags || {}), ...(cp.transFlags || {}) };
+          return {
+            claimedTiers: mergedTiers,
+            claimedMilestones: unionArr(lp.claimedMilestones, cp.claimedMilestones),
+            claimedTrans: unionArr(lp.claimedTrans, cp.claimedTrans),
+            equippedTitle: (primary.achProgress && primary.achProgress.equippedTitle) || lp.equippedTitle || cp.equippedTitle || '',
+            transFlags: mergedFlags,
+          };
+        })(),
         research: unionArr(localObj.research, cloudObj.research),
         records: mergedRecords,
         stats: {
