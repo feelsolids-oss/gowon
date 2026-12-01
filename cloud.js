@@ -273,16 +273,78 @@
       }
     }
 
+    async checkNicknameAvailable(nickname, excludeUserId = null) {
+      const cleanNick = String(nickname || '').trim().slice(0, 20);
+      if (!cleanNick) return { ok: true, available: false, error: '닉네임을 입력해 주세요.' };
+      if (cleanNick.length < 2) return { ok: true, available: false, error: '닉네임은 2자 이상 입력해 주세요.' };
+      if (!this.isConfigured()) return { ok: true, available: true };
+
+      const { url } = getConfig();
+      const targetLower = cleanNick.toLowerCase();
+
+      // 1) DB RPC (is_nickname_available) 우선 호출
+      try {
+        const rpcRes = await fetch(`${url}/rest/v1/rpc/is_nickname_available`, {
+          method: 'POST',
+          headers: this.buildHeaders(false),
+          body: JSON.stringify({
+            p_nickname: cleanNick,
+            p_exclude_user_id: excludeUserId || null,
+          }),
+        });
+        if (rpcRes.ok) {
+          const available = await rpcRes.json();
+          if (typeof available === 'boolean') {
+            return {
+              ok: true,
+              available,
+              error: available ? '' : '이미 사용 중인 닉네임입니다. 다른 수호자 닉네임을 입력해 주세요!',
+            };
+          }
+        }
+      } catch (_) {}
+
+      // 2) RPC 미설치 시 공개 player_profiles 직접 조회 폴백
+      try {
+        const hasWildcard = /[%_*\\]/.test(cleanNick);
+        const queryUrl = hasWildcard
+          ? `${url}/rest/v1/player_profiles?select=user_id,nickname&limit=2000`
+          : `${url}/rest/v1/player_profiles?select=user_id,nickname&nickname=ilike.${encodeURIComponent(cleanNick)}&limit=30`;
+        const res = await fetch(queryUrl, { headers: this.buildHeaders(false) });
+        if (!res.ok) return { ok: true, available: true };
+        const rows = await res.json();
+        const conflict = (Array.isArray(rows) ? rows : []).some(
+          (r) =>
+            String(r.nickname || '').trim().toLowerCase() === targetLower &&
+            (!excludeUserId || r.user_id !== excludeUserId)
+        );
+        return {
+          ok: true,
+          available: !conflict,
+          error: conflict ? '이미 사용 중인 닉네임입니다. 다른 수호자 닉네임을 입력해 주세요!' : '',
+        };
+      } catch (_) {
+        return { ok: true, available: true };
+      }
+    }
+
     async signUp({ username, email, password, recoveryPin, nickname, regionId, schoolId, customSchoolName }) {
       if (!this.isConfigured()) return { ok: false, error: '클라우드 설정이 비어 있습니다.' };
       const norm = normalizeUsernameToEmail(username !== undefined ? username : email);
       if (!norm.ok) return { ok: false, error: norm.error };
       const cleanNick = String(nickname || '').trim().slice(0, 20) || norm.username;
+      if (cleanNick.length < 2) return { ok: false, error: '닉네임은 2자 이상 입력해 주세요.' };
       if (!password || password.length < 6) return { ok: false, error: '비밀번호는 6자 이상이어야 합니다.' };
 
       const cleanPin = String(recoveryPin || '').trim();
       if (!/^\d{4}$/.test(cleanPin)) {
         return { ok: false, error: '비밀번호 분실 대비용 4자리 숫자 복구 PIN을 입력해 주세요.' };
+      }
+
+      // 계정 생성 전 닉네임 중복 사전 차단
+      const nickCheck = await this.checkNicknameAvailable(cleanNick, null);
+      if (!nickCheck.available) {
+        return { ok: false, error: nickCheck.error || '이미 사용 중인 닉네임입니다. 다른 수호자 닉네임을 입력해 주세요!' };
       }
 
       const sch = sanitizeSchoolId(schoolId, customSchoolName);
@@ -383,12 +445,21 @@
             norm.username ||
             '진안수호자'
           ).slice(0, 20);
-          const up = await this.upsertProfile({
+          let up = await this.upsertProfile({
             nickname: fallbackNick,
             regionId: (pending && pending.regionId) || meta.region_id || 'jinan_eup',
             schoolId: (pending && pending.schoolId) || meta.school_id || 'none',
             schoolName: (pending && pending.schoolName) || meta.school_name || '일반·직장인 (학교 미소속)',
           });
+          if (!up.ok && up.code === 'duplicate_nickname') {
+            const suffix = String(this.getUserId() || '').slice(0, 4) || String(Date.now()).slice(-4);
+            up = await this.upsertProfile({
+              nickname: `${fallbackNick.slice(0, 15)}_${suffix}`,
+              regionId: (pending && pending.regionId) || meta.region_id || 'jinan_eup',
+              schoolId: (pending && pending.schoolId) || meta.school_id || 'none',
+              schoolName: (pending && pending.schoolName) || meta.school_name || '일반·직장인 (학교 미소속)',
+            });
+          }
           prof = up.ok ? up.profile : null;
         }
         this.savePendingProfile(null);
@@ -445,6 +516,17 @@
       if (!(await this.ensureValidToken())) return { ok: false, error: '로그인이 필요합니다.' };
       const cleanNick = String(nickname || '').trim().slice(0, 20);
       if (!cleanNick) return { ok: false, error: '닉네임을 입력해 주세요.' };
+      if (cleanNick.length < 2) return { ok: false, error: '닉네임은 2자 이상 입력해 주세요.' };
+
+      const uid = this.getUserId();
+      const nickCheck = await this.checkNicknameAvailable(cleanNick, uid);
+      if (!nickCheck.available) {
+        return {
+          ok: false,
+          code: 'duplicate_nickname',
+          error: nickCheck.error || '이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요!',
+        };
+      }
 
       const sch = sanitizeSchoolId(schoolId, customSchoolName !== undefined ? customSchoolName : schoolName);
       const regId = (TD.JINAN_REGIONS || []).some((r) => r.id === regionId) ? regionId : 'jinan_eup';
@@ -457,7 +539,7 @@
             Prefer: 'resolution=merge-duplicates,return=representation',
           }),
           body: JSON.stringify({
-            user_id: this.getUserId(),
+            user_id: uid,
             nickname: cleanNick,
             region_id: regId,
             school_id: sch.schoolId,
@@ -468,6 +550,14 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
+          const errMsg = String(data.message || data.details || '');
+          if (data.code === '23505' || errMsg.includes('nickname') || errMsg.includes('duplicate key')) {
+            return {
+              ok: false,
+              code: 'duplicate_nickname',
+              error: '이미 사용 중인 닉네임입니다. 다른 닉네임을 입력해 주세요!',
+            };
+          }
           return { ok: false, error: data.message || '프로필 저장에 실패했습니다.' };
         }
         this.profile = Array.isArray(data) && data[0] ? data[0] : this.profile;
