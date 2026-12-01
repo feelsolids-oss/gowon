@@ -430,6 +430,11 @@
       this.keysHeld = new Set();
       this.dragState = null;
       this._lastDropAt = 0;
+      this._lastPanAt = 0;
+      this.portraitZoomEnabled = true;
+      this._isMapPanningMode = false;
+      this._dragEdgePanRaf = null;
+      this._mousePanState = null;
       if (this.simMode && document.body) {
         document.body.classList.add('sim-mode');
       }
@@ -1167,6 +1172,9 @@
         bottomDock: document.querySelector('.bottom-dock'),
         canvasStage: document.querySelector('.canvas-stage'),
         canvasFitWrap: document.querySelector('.canvas-fit-wrap'),
+        btnMapZoom: document.getElementById('btn-map-zoom'),
+        mapPanBar: document.getElementById('map-pan-bar'),
+        mapPanThumb: document.getElementById('map-pan-thumb'),
         towerDragGhost: document.getElementById('tower-drag-ghost'),
 
         exitConfirmOverlay: document.getElementById('exit-confirm-overlay'),
@@ -3121,8 +3129,8 @@
       this.updateInspector();
       this.updateWavePreview();
       this.startTutorialIfEligible();
-      this.fitCanvasToStage();
-      requestAnimationFrame(() => this.fitCanvasToStage());
+      this.fitCanvasToStage({ recenter: true });
+      requestAnimationFrame(() => this.fitCanvasToStage({ recenter: true }));
     }
 
     enterLobby() {
@@ -3937,6 +3945,7 @@
         if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
         if (this.dragState && this.dragState.active) return;
         if (performance.now() - (this._lastDropAt || 0) < 280) return;
+        if (performance.now() - (this._lastPanAt || 0) < 220) return;
         const pt = this.getCanvasCoords(e);
         const col = Math.floor(pt.x / CONST.TILE);
         const row = Math.floor(pt.y / CONST.TILE);
@@ -3999,7 +4008,48 @@
         if (this.el.canvasFitWrap) this._canvasResizeObserver.observe(this.el.canvasFitWrap);
         if (this.el.canvasStage) this._canvasResizeObserver.observe(this.el.canvasStage);
       }
-      this.fitCanvasToStage();
+
+      if (this.el.btnMapZoom) {
+        this.el.btnMapZoom.addEventListener('click', () => {
+          this.portraitZoomEnabled = !this.portraitZoomEnabled;
+          this.fitCanvasToStage({ recenter: true });
+        });
+      }
+
+      if (this.el.canvasFitWrap) {
+        this.el.canvasFitWrap.addEventListener('scroll', () => this.updateMapPanIndicator(), { passive: true });
+        // 마우스 환경(좁은 창 테스트 등)에서도 좌우 드래그 슬라이드 지원 (터치는 브라우저 네이티브 pan-x 처리)
+        this.el.canvasFitWrap.addEventListener('pointerdown', (e) => {
+          if (!this._isMapPanningMode || e.pointerType !== 'mouse' || e.button !== 0) return;
+          if (this.dragState && this.dragState.active) return;
+          if (this.placingType) return;
+          this._mousePanState = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startScroll: this.el.canvasFitWrap.scrollLeft,
+            moved: false,
+          };
+        });
+        window.addEventListener('pointermove', (e) => {
+          const mp = this._mousePanState;
+          if (!mp || e.pointerId !== mp.pointerId) return;
+          const dx = e.clientX - mp.startX;
+          if (!mp.moved && Math.abs(dx) >= 8) mp.moved = true;
+          if (mp.moved && this.el.canvasFitWrap) {
+            this.el.canvasFitWrap.scrollLeft = mp.startScroll - dx;
+          }
+        });
+        const endMousePan = (e) => {
+          const mp = this._mousePanState;
+          if (!mp || e.pointerId !== mp.pointerId) return;
+          if (mp.moved) this._lastPanAt = performance.now();
+          this._mousePanState = null;
+        };
+        window.addEventListener('pointerup', endMousePan);
+        window.addEventListener('pointercancel', endMousePan);
+      }
+
+      this.fitCanvasToStage({ recenter: true });
 
       window.addEventListener('keyup', (e) => {
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -4062,28 +4112,93 @@
       });
     }
 
-    fitCanvasToStage() {
+    fitCanvasToStage({ recenter = false } = {}) {
       if (!this.canvas || !this.el || !this.el.canvasFitWrap) return;
       const wrap = this.el.canvasFitWrap;
       const availW = wrap.clientWidth;
       const availH = wrap.clientHeight;
       if (availW <= 0 || availH <= 0) return;
 
-      // 900x600 (3:2) 비율을 유지하면서 컨테이너 안에 꽉 차게 스케일링
-      // canvas DOM 박스 자체가 정확히 3:2이므로 getBoundingClientRect() 좌표 변환 오차 0px 보장
-      const scale = Math.min(availW / CONST.WIDTH, availH / CONST.HEIGHT);
-      const targetW = Math.max(120, Math.floor(CONST.WIDTH * scale));
-      const targetH = Math.max(80, Math.floor(CONST.HEIGHT * scale));
+      const fitScale = Math.min(availW / CONST.WIDTH, availH / CONST.HEIGHT);
+      const fitH = Math.floor(CONST.HEIGHT * fitScale);
+
+      // 모바일 세로 화면에서 위아래 여백이 충분할 때 확대 + 좌우 슬라이드 맵 활성화
+      const isMobilePortrait = window.innerWidth < 768 && window.innerHeight > window.innerWidth;
+      const canZoomPan = isMobilePortrait && availH - 72 > fitH * 1.22;
+      const useZoomPan = canZoomPan && this.portraitZoomEnabled;
+      const wasPanMode = this._isMapPanningMode;
+      this._isMapPanningMode = useZoomPan;
+
+      if (this.el.btnMapZoom) {
+        this.el.btnMapZoom.classList.toggle('hidden', !canZoomPan);
+        if (canZoomPan) {
+          this.el.btnMapZoom.textContent = useZoomPan ? '🗺️ 전체 보기' : '🔍 확대 슬라이드';
+          this.el.btnMapZoom.classList.toggle('is-overview', !useZoomPan);
+        }
+      }
+
+      let targetW;
+      let targetH;
+      if (useZoomPan) {
+        // 상·하단 플로팅 배지(총 ~68px)를 가리지 않으면서 세로 공간을 꽉 채우고 최대 ~1.95배 폭으로 확대
+        const maxZoomH = Math.max(fitH, availH - 68);
+        const zoomScale = Math.min(maxZoomH / CONST.HEIGHT, (availW * 1.95) / CONST.WIDTH);
+        targetW = Math.max(availW + 40, Math.floor(CONST.WIDTH * zoomScale));
+        targetH = Math.max(fitH, Math.floor(CONST.HEIGHT * zoomScale));
+        wrap.classList.add('pan-enabled');
+      } else {
+        targetW = Math.max(120, Math.floor(CONST.WIDTH * fitScale));
+        targetH = Math.max(80, Math.floor(CONST.HEIGHT * fitScale));
+        wrap.classList.remove('pan-enabled');
+      }
+
       this.canvas.style.width = `${targetW}px`;
       this.canvas.style.height = `${targetH}px`;
+
+      if (useZoomPan) {
+        if (recenter || !wasPanMode) {
+          wrap.scrollLeft = Math.max(0, Math.round((targetW - availW) / 2));
+        }
+        if (this.el.mapPanBar) this.el.mapPanBar.classList.remove('hidden');
+        this.updateMapPanIndicator();
+      } else {
+        wrap.scrollLeft = 0;
+        if (this.el.mapPanBar) this.el.mapPanBar.classList.add('hidden');
+      }
     }
 
-    // 통합 입력 좌표 변환 유틸리티: 현재 스케일링된 3:2 캔버스의 getBoundingClientRect() 기준 1:1 논리 좌표 변환
+    updateMapPanIndicator() {
+      const wrap = this.el && this.el.canvasFitWrap;
+      const thumb = this.el && this.el.mapPanThumb;
+      if (!wrap || !thumb || !this._isMapPanningMode) return;
+      const totalW = wrap.scrollWidth;
+      const viewW = wrap.clientWidth;
+      const maxScroll = Math.max(0, totalW - viewW);
+      if (maxScroll <= 1 || totalW <= 0) {
+        thumb.style.width = '100%';
+        thumb.style.left = '0%';
+        return;
+      }
+      const thumbPct = Math.max(22, Math.min(90, (viewW / totalW) * 100));
+      const ratio = Math.max(0, Math.min(1, wrap.scrollLeft / maxScroll));
+      thumb.style.width = `${thumbPct.toFixed(1)}%`;
+      thumb.style.left = `${(ratio * (100 - thumbPct)).toFixed(1)}%`;
+    }
+
+    // 통합 입력 좌표 변환 유틸리티: 현재 스케일링·슬라이드된 3:2 캔버스의 getBoundingClientRect() 기준 1:1 논리 좌표 변환
     clientToCanvasPoint(clientX, clientY) {
       if (!this.canvas) return { x: -1, y: -1, inside: false };
       const rect = this.canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return { x: -1, y: -1, inside: false };
-      const inside =
+      // 확대 슬라이드 모드에서는 화면에 실제로 보이는 클립 영역(.canvas-fit-wrap) 안쪽만 유효 판정
+      const wrap = this.el && this.el.canvasFitWrap;
+      const wrapRect = wrap ? wrap.getBoundingClientRect() : rect;
+      const insideVisibleWrap =
+        clientX >= wrapRect.left &&
+        clientX <= wrapRect.right &&
+        clientY >= wrapRect.top &&
+        clientY <= wrapRect.bottom;
+      const insideCanvas =
         clientX >= rect.left &&
         clientX <= rect.right &&
         clientY >= rect.top &&
@@ -4091,7 +4206,7 @@
       return {
         x: ((clientX - rect.left) / rect.width) * CONST.WIDTH,
         y: ((clientY - rect.top) / rect.height) * CONST.HEIGHT,
-        inside,
+        inside: insideVisibleWrap && insideCanvas,
       };
     }
 
@@ -4174,6 +4289,49 @@
       this.updateShopHighlight();
       this.updateInspector();
       this.updateTowerDrag(e.clientX, e.clientY);
+      this.startDragEdgePan();
+    }
+
+    startDragEdgePan() {
+      this.stopDragEdgePan();
+      if (!this._isMapPanningMode || !this.el || !this.el.canvasFitWrap) return;
+      const tick = () => {
+        const ds = this.dragState;
+        const wrap = this.el && this.el.canvasFitWrap;
+        if (!ds || !ds.active || !this._isMapPanningMode || !wrap) {
+          this._dragEdgePanRaf = null;
+          return;
+        }
+        const rect = wrap.getBoundingClientRect();
+        const edgeZone = 44;
+        if (ds.curY >= rect.top - 20 && ds.curY <= rect.bottom + 24) {
+          let delta = 0;
+          if (ds.curX < rect.left + edgeZone) {
+            const t = Math.min(1, (rect.left + edgeZone - ds.curX) / edgeZone);
+            delta = -Math.max(2, Math.round(7 * t));
+          } else if (ds.curX > rect.right - edgeZone) {
+            const t = Math.min(1, (ds.curX - (rect.right - edgeZone)) / edgeZone);
+            delta = Math.max(2, Math.round(7 * t));
+          }
+          if (delta !== 0) {
+            const prev = wrap.scrollLeft;
+            wrap.scrollLeft += delta;
+            if (wrap.scrollLeft !== prev) {
+              this.updateMapPanIndicator();
+              this.updateTowerDrag(ds.curX, ds.curY);
+            }
+          }
+        }
+        this._dragEdgePanRaf = requestAnimationFrame(tick);
+      };
+      this._dragEdgePanRaf = requestAnimationFrame(tick);
+    }
+
+    stopDragEdgePan() {
+      if (this._dragEdgePanRaf) {
+        cancelAnimationFrame(this._dragEdgePanRaf);
+        this._dragEdgePanRaf = null;
+      }
     }
 
     updateTowerDrag(clientX, clientY) {
@@ -4267,6 +4425,7 @@
       const { towerId, tile, moved, pointerType } = ds;
 
       this._lastDropAt = performance.now();
+      this.stopDragEdgePan();
       this.dragState = null;
       document.body.classList.remove('is-dragging-tower');
       if (this.el && this.el.towerDragGhost) {
@@ -4325,6 +4484,7 @@
     }
 
     cancelTowerDrag(showMsg = false) {
+      this.stopDragEdgePan();
       if (this.dragState) {
         this.dragState = null;
       }

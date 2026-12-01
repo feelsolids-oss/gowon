@@ -5028,7 +5028,7 @@ body.sim-mode #app {
 
 #game-screen .hud-action-row {
   display: grid;
-  grid-template-columns: 1.18fr 0.68fr 0.78fr 1.24fr 0.96fr;
+  grid-template-columns: 1.02fr 0.78fr 0.9fr 1.16fr 0.9fr;
   gap: 4px;
   width: 100%;
 }
@@ -6082,4 +6082,119 @@ body.sim-mode #app {
   #game-screen .hud-skill-btn.cooldown .skill-label {
     display: inline !important;
   }
+}
+
+
+/* ============================================================================
+   모바일 세로 확대 좌우 슬라이드 맵 (Portrait Zoom-Pan Map Mode)
+   ============================================================================ */
+#game-screen .stage-top-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#game-screen .map-zoom-pill {
+  pointer-events: auto;
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1.5px solid #8bc978;
+  background: rgba(255, 253, 246, 0.94);
+  backdrop-filter: blur(4px);
+  color: #295c23;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(42, 72, 28, 0.14);
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+
+#game-screen .map-zoom-pill:active {
+  transform: scale(0.95);
+}
+
+#game-screen .map-zoom-pill.is-overview {
+  border-color: #d8a948;
+  background: rgba(255, 248, 224, 0.96);
+  color: #784b06;
+}
+
+#game-screen .canvas-fit-wrap.pan-enabled {
+  justify-content: flex-start;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 0 4px;
+}
+
+#game-screen .canvas-fit-wrap.pan-enabled::-webkit-scrollbar {
+  display: none;
+}
+
+#game-screen .canvas-fit-wrap.pan-enabled #game-canvas {
+  flex: 0 0 auto;
+  max-width: none !important;
+  max-height: none !important;
+  touch-action: pan-x;
+}
+
+body.is-dragging-tower #game-screen .canvas-fit-wrap.pan-enabled,
+body.is-dragging-tower #game-screen .canvas-fit-wrap.pan-enabled #game-canvas {
+  touch-action: none !important;
+}
+
+#game-screen .stage-bottom-strip {
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+#game-screen .map-pan-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(28, 46, 22, 0.62);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+#game-screen .map-pan-bar.hidden {
+  display: none;
+}
+
+#game-screen .map-pan-hint {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #f4fce8;
+  white-space: nowrap;
+}
+
+#game-screen .map-pan-track {
+  position: relative;
+  width: 72px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+}
+
+#game-screen .map-pan-thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  border-radius: 999px;
+  background: #c7f79a;
+  box-shadow: 0 0 6px rgba(199, 247, 154, 0.7);
 }

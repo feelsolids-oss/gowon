@@ -281,11 +281,16 @@
 
       <!-- 영역 3 (stage): 중앙/좌측 전장 맵 영역 (3:2 비율 유지 최대 스케일링) -->
       <section class="canvas-stage">
-        <!-- 맵 상단 플로팅 바 (맵 이름 · 보스 체력바 · 토스트) -->
+        <!-- 맵 상단 플로팅 바 (맵 이름 · 확대/전체 토글 · 보스 체력바 · 토스트) -->
         <div class="stage-info-strip stage-top-strip">
-          <button id="map-corner-badge" class="map-corner-badge" title="대기실로 이동">
-            ⛰️ 마이산 탑사 벚꽃길 · 이지
-          </button>
+          <div class="stage-top-bar">
+            <button id="map-corner-badge" class="map-corner-badge" title="대기실로 이동">
+              ⛰️ 마이산 탑사 벚꽃길 · 이지
+            </button>
+            <button type="button" id="btn-map-zoom" class="map-zoom-pill hidden" title="확대 슬라이드 / 전체 보기 전환">
+              🗺️ 전체 보기
+            </button>
+          </div>
 
           <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
             <div class="boss-bar-header">
@@ -305,8 +310,14 @@
           <canvas id="game-canvas" width="900" height="600"></canvas>
         </div>
 
-        <!-- 맵 하단 플로팅 바 (다음 침입자 프리뷰) -->
+        <!-- 맵 하단 플로팅 바 (좌우 슬라이드 위치 바 · 다음 침입자 프리뷰) -->
         <div class="stage-info-strip stage-bottom-strip">
+          <div id="map-pan-bar" class="map-pan-bar hidden" aria-hidden="true">
+            <span class="map-pan-hint">◀ 좌우 슬라이드 ▶</span>
+            <div class="map-pan-track">
+              <div id="map-pan-thumb" class="map-pan-thumb"></div>
+            </div>
+          </div>
           <div id="wave-preview" class="wave-preview hidden">
             <span class="preview-title">다음:</span>
             <div id="wave-preview-list" class="preview-list"></div>
