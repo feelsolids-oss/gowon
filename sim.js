@@ -1767,13 +1767,30 @@
           `legit=${vLegit.ok}, fast=${vFastWave.reason}, kills=${vFakeKills.reason}, coins=${vFakeCoins.reason}, exitBlocked=${cheatBlockedOnExit}`
         );
 
-        // C6: 로비 5번째 탭 진안 대항전 렌더링 검증
+        // C6: 로비 진안 대항전 정예 대표선수 합산제 UI (시즌 토글 · 안내 문구 · 3개 탭)
         game.activeLobbyTab = 'ranking';
+        game.activeRankSeason = 'alltime';
+        game.activeRankSubtab = 'schools';
         game.renderLobby();
-        const subtabCount = document.querySelectorAll('#lobby-loadout-grid .ranking-subtab').length;
-        const hasBanner = Boolean(document.querySelector('#lobby-loadout-grid .ranking-banner'));
+        const subtabTexts = [...document.querySelectorAll('#lobby-loadout-grid .ranking-subtab')].map((el) => el.textContent.trim());
+        const seasonBtns = document.querySelectorAll('#lobby-loadout-grid .season-btn').length;
+        const hasRuleNote = Boolean(document.querySelector('#lobby-loadout-grid .ranking-rule-note'));
+        game.activeRankSeason = 'weekly';
+        game.renderLobby();
+        const weeklyActive = Boolean(document.querySelector('#lobby-loadout-grid .season-btn[data-season="weekly"].active'));
+        game.activeRankSeason = 'alltime';
         game.activeLobbyTab = 'inventory';
-        assert('C6 로비 진안 대항전 탭 & 3개 랭킹 서브탭 렌더링', subtabCount === 3 && hasBanner, `subtabs=${subtabCount}, banner=${hasBanner}`);
+        assert(
+          'C6 진안 대항전 정예 대표선수제 (시즌 토글 · 초보 패널티 안내 · 3탭)',
+          subtabTexts.length === 3 &&
+            subtabTexts[0].includes('개인 랭킹') &&
+            subtabTexts[1].includes('Top 3') &&
+            subtabTexts[2].includes('Top 5') &&
+            seasonBtns === 2 &&
+            hasRuleNote &&
+            weeklyActive,
+          `tabs=${subtabTexts.join('|')}, seasons=${seasonBtns}, ruleNote=${hasRuleNote}, weekly=${weeklyActive}`
+        );
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));

@@ -126,16 +126,24 @@
     constructor() {
       this.session = null; // { access_token, refresh_token, expires_at, user }
       this.profile = null; // player_profiles row
-      this.leaderboards = {
-        schools: [],
-        regions: [],
-        players: [],
-        loadedAt: 0,
-        error: null,
+      this.leaderboardsBySeason = {
+        alltime: { schools: [], regions: [], players: [], loadedAt: 0, error: null },
+        weekly: { schools: [], regions: [], players: [], loadedAt: 0, error: null },
       };
+      this.leaderboards = this.leaderboardsBySeason.alltime;
       this.syncing = false;
       this.lastSyncAt = 0;
       this.loadStoredSession();
+    }
+
+    invalidateLeaderboards() {
+      this.leaderboardsBySeason.alltime.loadedAt = 0;
+      this.leaderboardsBySeason.weekly.loadedAt = 0;
+    }
+
+    getLeaderboardState(season = 'alltime') {
+      const key = season === 'weekly' ? 'weekly' : 'alltime';
+      return this.leaderboardsBySeason[key];
     }
 
     isConfigured() {
@@ -638,32 +646,36 @@
       }
     }
 
-    async fetchLeaderboards() {
+    async fetchLeaderboards(season = 'alltime') {
+      const key = season === 'weekly' ? 'weekly' : 'alltime';
+      const bucket = this.leaderboardsBySeason[key];
       if (!this.isConfigured()) {
         return { ok: false, schools: [], regions: [], players: [] };
       }
       const { url } = getConfig();
       const headers = this.buildHeaders(false);
+      const schoolView = key === 'weekly' ? 'leaderboard_schools_weekly' : 'leaderboard_schools_top3';
+      const regionView = key === 'weekly' ? 'leaderboard_regions_weekly' : 'leaderboard_regions_top5';
+      const playerView = key === 'weekly' ? 'leaderboard_players_weekly' : 'leaderboard_players_alltime';
       try {
         const [sRes, rRes, pRes] = await Promise.all([
-          fetch(`${url}/rest/v1/leaderboard_schools?select=*&limit=30`, { headers }),
-          fetch(`${url}/rest/v1/leaderboard_regions?select=*&limit=20`, { headers }),
-          fetch(`${url}/rest/v1/leaderboard_players?select=*&limit=50`, { headers }),
+          fetch(`${url}/rest/v1/${schoolView}?select=*&limit=40`, { headers }),
+          fetch(`${url}/rest/v1/${regionView}?select=*&limit=20`, { headers }),
+          fetch(`${url}/rest/v1/${playerView}?select=*&limit=200`, { headers }),
         ]);
         const schools = sRes.ok ? await sRes.json() : [];
         const regions = rRes.ok ? await rRes.json() : [];
         const players = pRes.ok ? await pRes.json() : [];
-        this.leaderboards = {
-          schools: Array.isArray(schools) ? schools : [],
-          regions: Array.isArray(regions) ? regions : [],
-          players: Array.isArray(players) ? players : [],
-          loadedAt: Date.now(),
-          error: sRes.ok && rRes.ok && pRes.ok ? null : '일부 랭킹을 불러오지 못했습니다.',
-        };
-        return { ok: true, ...this.leaderboards };
+        bucket.schools = Array.isArray(schools) ? schools : [];
+        bucket.regions = Array.isArray(regions) ? regions : [];
+        bucket.players = Array.isArray(players) ? players : [];
+        bucket.loadedAt = Date.now();
+        bucket.error = sRes.ok && rRes.ok && pRes.ok ? null : '일부 랭킹을 불러오지 못했습니다.';
+        this.leaderboards = bucket;
+        return { ok: true, ...bucket };
       } catch (_) {
-        this.leaderboards.error = '네트워크 연결을 확인해 주세요.';
-        return { ok: false, ...this.leaderboards };
+        bucket.error = '네트워크 연결을 확인해 주세요.';
+        return { ok: false, ...bucket };
       }
     }
 

@@ -354,7 +354,8 @@
       this.activeLobbyTab = 'inventory';
       this.activeFamily = 'all';
       this.activeBookTab = 'specialties';
-      this.activeRankSubtab = 'schools';
+      this.activeRankSubtab = 'players';
+      this.activeRankSeason = 'alltime';
       this.authMode = 'login';
       this.authOpen = false;
       this._cloudSaveTimer = null;
@@ -673,7 +674,7 @@
             return;
           }
           if (res && res.ok && res.result && typeof res.result.score === 'number') {
-            this.cloud.leaderboards.loadedAt = 0; // 다음 대항전 탭 진입 시 최신화
+            this.cloud.invalidateLeaderboards();
             if (this.inLobby) {
               this.renderLobby();
             }
@@ -1601,7 +1602,7 @@
           this.sound.upgrade();
           const pinNote = res.pinSaved ? ' (복구 PIN 등록 완료 🔒)' : ' (내 정보에서 복구 PIN을 다시 확인해 주세요)';
           this.showLobbyToast(`🎉 환영합니다, ${this.cloud.profile?.nickname || nickname}님!${pinNote}`);
-          this.cloud.leaderboards.loadedAt = 0;
+          this.cloud.invalidateLeaderboards();
           this.toggleAuthModal(false);
           this.renderLobby();
         } else {
@@ -1620,7 +1621,7 @@
             ? ' · 내 계정에서 4자리 복구 PIN을 등록해 두세요!'
             : '';
           this.showLobbyToast(`☁️ ${this.cloud.profile?.nickname || '수호자'}님 로그인 & 동기화 완료!${needPinHint}`);
-          this.cloud.leaderboards.loadedAt = 0;
+          this.cloud.invalidateLeaderboards();
           this.toggleAuthModal(false);
           this.renderLobby();
         }
@@ -1693,7 +1694,7 @@
           this.showAuthFeedback(this.el.profFeedback, res.error, false);
           return;
         }
-        this.cloud.leaderboards.loadedAt = 0;
+        this.cloud.invalidateLeaderboards();
         this.showAuthFeedback(this.el.profFeedback, '✅ 닉네임과 학교·읍면 소속이 저장되었습니다!', true);
         this.renderAuthModal();
         this.renderLobby();
@@ -1738,49 +1739,127 @@
 
       const loggedIn = Boolean(this.cloud && this.cloud.isLoggedIn());
       const myProf = loggedIn ? this.cloud.profile : null;
+      const myUid = loggedIn ? this.cloud.getUserId() : null;
+      const season = this.activeRankSeason === 'weekly' ? 'weekly' : 'alltime';
+      const lb = this.cloud
+        ? this.cloud.getLeaderboardState(season)
+        : { schools: [], regions: [], players: [], loadedAt: 0 };
 
-      // 상단 참가 배너
-      const banner = document.createElement('div');
-      banner.className = 'ranking-banner';
+      // 1. 상단 시즌 토글 + 참가/소속/새로고침 바
+      const topBar = document.createElement('div');
+      topBar.className = 'ranking-season-bar';
+      topBar.innerHTML = `
+        <div class="season-toggle-group" role="tablist" aria-label="랭킹 시즌 전환">
+          <button type="button" class="season-btn${season === 'alltime' ? ' active' : ''}" data-season="alltime">🏆 역대 최고 기록</button>
+          <button type="button" class="season-btn${season === 'weekly' ? ' active' : ''}" data-season="weekly">📅 이번 주 시즌 (월 00시 KST)</button>
+        </div>
+        <div class="ranking-banner-actions">
+          ${loggedIn
+            ? '<button type="button" class="action-btn secondary-btn" id="btn-rank-edit-prof">✏️ 소속 변경</button>'
+            : '<button type="button" class="action-btn primary-btn" id="btn-rank-join">✨ 아이디 만들고 참가</button>'}
+          <button type="button" class="action-btn secondary-btn" id="btn-rank-refresh">🔄 새로고침</button>
+        </div>
+      `;
+      shell.appendChild(topBar);
+
+      // 2. 초보자 패널티 없음 & 정예 대표선수 합산제 안내 문구
+      const ruleNote = document.createElement('div');
+      ruleNote.className = 'ranking-rule-note';
+      ruleNote.innerHTML = `
+        💡 <strong>우리 학교·읍면 상위 에이스들의 점수로 겨루며, 초보 수호자가 많이 참여할수록 응원 열기가 올라갑니다!</strong>
+        <span>(학교 Top 3 · 읍·면 Top 5 최고 단일 점수 합산 · 1~2명 소규모 학교도 즉시 등재)</span>
+      `;
+      shell.appendChild(ruleNote);
+
+      // 3. 로그인 유저 전용 내 소속 순위 요약 카드
       if (loggedIn && myProf) {
-        banner.innerHTML = `
-          <div>
-            <div class="ranking-banner-title">🏆 진안군 학교 · 읍면 수호 대항전 참가 중!</div>
-            <div class="ranking-banner-sub">
-              내 소속: <strong>${this.escapeHtml(myProf.nickname)}</strong> · ${this.escapeHtml(this.getRegionLabel(myProf.region_id))} · ${this.escapeHtml(myProf.school_name)} · 누적 <strong>${Number(myProf.total_score || 0).toLocaleString()}점</strong>
+        const playersArr = lb.players || [];
+        const schoolsArr = lb.schools || [];
+        const regionsArr = lb.regions || [];
+
+        const myPlayerIdx = playersArr.findIndex((p) => p.user_id === myUid);
+        const myPlayerRow = myPlayerIdx >= 0 ? playersArr[myPlayerIdx] : null;
+        const myBestScore = myPlayerRow
+          ? Number(myPlayerRow.best_score || 0)
+          : season === 'alltime'
+            ? Number(myProf.best_score || 0)
+            : 0;
+
+        const isJinanSchool = Boolean(myProf.school_id && myProf.school_id !== 'none' && myProf.school_id !== 'outside');
+        const mySchoolIdx = isJinanSchool ? schoolsArr.findIndex((s) => s.school_id === myProf.school_id) : -1;
+        const mySchoolRow = mySchoolIdx >= 0 ? schoolsArr[mySchoolIdx] : null;
+        const schoolRepPos = mySchoolRow && Array.isArray(mySchoolRow.rep_user_ids)
+          ? mySchoolRow.rep_user_ids.indexOf(myUid)
+          : -1;
+
+        const isJinanRegion = Boolean(myProf.region_id && myProf.region_id !== 'other');
+        const myRegionIdx = isJinanRegion ? regionsArr.findIndex((r) => r.region_id === myProf.region_id) : -1;
+        const myRegionRow = myRegionIdx >= 0 ? regionsArr[myRegionIdx] : null;
+        const regionRepPos = myRegionRow && Array.isArray(myRegionRow.rep_user_ids)
+          ? myRegionRow.rep_user_ids.indexOf(myUid)
+          : -1;
+
+        const summaryEl = document.createElement('div');
+        summaryEl.className = 'ranking-my-summary';
+        summaryEl.innerHTML = `
+          <div class="my-rank-card">
+            <div class="my-rank-label">👑 내 개인 순위 (${season === 'weekly' ? '이번 주' : '역대'})</div>
+            <div class="my-rank-main">${myPlayerIdx >= 0 ? `${myPlayerIdx + 1}위` : '미기록'}</div>
+            <div class="my-rank-sub">최고 단일 <strong>${myBestScore.toLocaleString()}점</strong> · ${this.escapeHtml(myProf.nickname)}</div>
+          </div>
+          <div class="my-rank-card">
+            <div class="my-rank-label">🏫 내 학교 (${this.escapeHtml(myProf.school_name || '미소속')})</div>
+            <div class="my-rank-main">
+              ${!isJinanSchool ? '제외 대상' : mySchoolIdx >= 0 ? `${mySchoolIdx + 1}위` : '미등재'}
+              ${schoolRepPos >= 0
+                ? `<span class="rep-badge is-ace">👑 대표선수 #${schoolRepPos + 1}</span>`
+                : isJinanSchool && mySchoolRow
+                  ? '<span class="rep-badge">🔥 응원 참여</span>'
+                  : ''}
+            </div>
+            <div class="my-rank-sub">
+              ${!isJinanSchool
+                ? '진안 관내 학교 소속 설정 시 학교 대표전 참가'
+                : mySchoolRow
+                  ? `대표 합산 <strong>${Number(mySchoolRow.rep_score || 0).toLocaleString()}점</strong> · 참여 ${mySchoolRow.member_count}명`
+                  : '첫 판을 기록해 학교 이름을 올려보세요!'}
             </div>
           </div>
-          <div class="ranking-banner-actions">
-            <button type="button" class="action-btn secondary-btn" id="btn-rank-edit-prof">✏️ 소속 변경</button>
-            <button type="button" class="action-btn primary-btn" id="btn-rank-refresh">🔄 랭킹 새로고침</button>
+          <div class="my-rank-card">
+            <div class="my-rank-label">🚩 내 읍·면 (${this.escapeHtml(this.getRegionLabel(myProf.region_id))})</div>
+            <div class="my-rank-main">
+              ${!isJinanRegion ? '타지역 응원단' : myRegionIdx >= 0 ? `${myRegionIdx + 1}위` : '미등재'}
+              ${regionRepPos >= 0
+                ? `<span class="rep-badge is-ace">👑 대표선수 #${regionRepPos + 1}</span>`
+                : isJinanRegion && myRegionRow
+                  ? '<span class="rep-badge">🔥 고장 응원</span>'
+                  : ''}
+            </div>
+            <div class="my-rank-sub">
+              ${!isJinanRegion
+                ? '진안군 11개 읍·면 선택 시 읍·면 대항전 참가'
+                : myRegionRow
+                  ? `대표 합산 <strong>${Number(myRegionRow.rep_score || 0).toLocaleString()}점</strong> · 참여 ${myRegionRow.member_count}명`
+                  : '첫 판을 기록해 내 고장 점수를 올려보세요!'}
+            </div>
           </div>
         `;
-      } else {
-        banner.innerHTML = `
-          <div>
-            <div class="ranking-banner-title">🏆 진안군 학교 · 읍면 점수 대항전</div>
-            <div class="ranking-banner-sub">계정을 만들고 내 학교와 진안 읍·면을 선택하면, 전투할 때마다 점수가 실시간 대항전에 합산되고 데이터도 영구 저장돼요!</div>
-          </div>
-          <div class="ranking-banner-actions">
-            <button type="button" class="action-btn primary-btn" id="btn-rank-join">✨ 계정 만들고 대항전 참가</button>
-            <button type="button" class="action-btn secondary-btn" id="btn-rank-refresh">🔄 새로고침</button>
-          </div>
-        `;
+        shell.appendChild(summaryEl);
       }
-      shell.appendChild(banner);
 
-      // 서브탭 (학교 / 읍면 / 개인)
+      // 4. 직관적인 3개 랭킹 탭
       const subtabs = document.createElement('div');
       subtabs.className = 'ranking-subtabs';
       const tabs = [
-        { id: 'schools', label: '🏫 학교 대항전' },
-        { id: 'regions', label: '🗺️ 읍·면 대항전' },
-        { id: 'players', label: '👑 개인 랭킹 Top 50' },
+        { id: 'players', label: '👑 개인 랭킹' },
+        { id: 'schools', label: '🏫 학교 대표전 (Top 3)' },
+        { id: 'regions', label: '🚩 읍·면 대항전 (Top 5)' },
       ];
       for (const tb of tabs) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `ranking-subtab${this.activeRankSubtab === tb.id ? ' active' : ''}`;
+        b.dataset.rtab = tb.id;
         b.textContent = tb.label;
         b.addEventListener('click', () => {
           this.activeRankSubtab = tb.id;
@@ -1790,8 +1869,7 @@
       }
       shell.appendChild(subtabs);
 
-      // 데이터 영역
-      const lb = this.cloud ? this.cloud.leaderboards : { schools: [], regions: [], players: [], loadedAt: 0 };
+      // 5. 랭킹 리스트 테이블
       const tableWrap = document.createElement('div');
       tableWrap.className = 'ranking-table-wrap';
 
@@ -1802,34 +1880,51 @@
         return `<span class="rank-medal${cls}">${icon}</span>`;
       };
 
+      const renderRepChips = (names = [], ids = [], scores = []) => {
+        if (!Array.isArray(names) || names.length === 0) return '<span class="rep-empty">-</span>';
+        return `<div class="rep-chip-list">${names
+          .map((nm, idx) => {
+            const isMe = myUid && Array.isArray(ids) && ids[idx] === myUid;
+            const sc = Array.isArray(scores) && scores[idx] ? ` ${Number(scores[idx]).toLocaleString()}` : '';
+            return `<span class="rep-chip${isMe ? ' is-me' : ''}">👑 ${this.escapeHtml(nm)}${sc ? `<small>${sc}</small>` : ''}</span>`;
+          })
+          .join('')}</div>`;
+      };
+
       if (!lb.loadedAt && this.cloud && !this._fetchingLeaderboards) {
-        tableWrap.innerHTML = `<div class="ranking-empty">⏳ 진안 대항전 실시간 순위를 불러오는 중...</div>`;
+        tableWrap.innerHTML = `<div class="ranking-empty">⏳ ${season === 'weekly' ? '이번 주 시즌' : '역대 최고'} 진안 대항전 순위를 불러오는 중...</div>`;
         this._fetchingLeaderboards = true;
-        this.cloud.fetchLeaderboards().finally(() => {
+        this.cloud.fetchLeaderboards(season).finally(() => {
           this._fetchingLeaderboards = false;
           if (this.inLobby && this.activeLobbyTab === 'ranking') {
             this.renderLobby();
           }
         });
-      } else if (this.activeRankSubtab === 'schools') {
-        const rows = lb.schools || [];
+      } else if (this.activeRankSubtab === 'players') {
+        const rows = (lb.players || []).slice(0, 100);
         if (rows.length === 0) {
-          tableWrap.innerHTML = `<div class="ranking-empty">🏫 아직 등록된 학교 대항전 기록이 없어요! 첫 번째 대표 수호자가 되어 학교 이름을 올려보세요!</div>`;
+          tableWrap.innerHTML = `<div class="ranking-empty">👑 ${season === 'weekly' ? '이번 주 시즌 첫 기록을 남겨보세요!' : '아직 등록된 수호자가 없어요! 로그인 후 한 판만 클리어해도 1위에 오릅니다!'}</div>`;
         } else {
           tableWrap.innerHTML = `
             <table class="ranking-table">
-              <thead><tr><th>순위</th><th>학교명</th><th>누적 총점</th><th>1인 평균</th><th>참여 인원</th><th>최고 웨이브</th></tr></thead>
+              <thead><tr><th>순위</th><th>수호자 · 소속</th><th>최고 단일 점수</th><th>최고 웨이브</th><th>별점</th></tr></thead>
               <tbody>
                 ${rows
                   .map((r, i) => {
-                    const mine = myProf && myProf.school_id === r.school_id;
+                    const mine = myUid && r.user_id === myUid;
+                    const regBadge = `<span class="aff-badge region">${this.escapeHtml(this.getRegionLabel(r.region_id))}</span>`;
+                    const schBadge = r.school_id && r.school_id !== 'none'
+                      ? `<span class="aff-badge school">🏫 ${this.escapeHtml(r.school_name)}</span>`
+                      : '';
                     return `<tr class="${mine ? 'is-mine' : ''}">
                       <td>${medalHtml(i)}</td>
-                      <td>🏫 ${this.escapeHtml(r.school_name)}${mine ? ' ⭐' : ''}</td>
-                      <td class="ranking-score-cell">${Number(r.total_score || 0).toLocaleString()}</td>
-                      <td>${Number(r.avg_score || 0).toLocaleString()}</td>
-                      <td>${r.member_count || 0}명</td>
-                      <td>W${r.top_wave || 0}</td>
+                      <td class="ranking-player-cell">
+                        <strong>${this.escapeHtml(r.nickname)}${mine ? ' ⭐' : ''}</strong>
+                        <span class="aff-badges-inline">${regBadge}${schBadge}</span>
+                      </td>
+                      <td class="ranking-score-cell">${Number(r.best_score || 0).toLocaleString()}</td>
+                      <td>W${r.best_wave || 0}</td>
+                      <td>★${r.total_stars || 0}</td>
                     </tr>`;
                   })
                   .join('')}
@@ -1837,25 +1932,24 @@
             </table>
           `;
         }
-      } else if (this.activeRankSubtab === 'regions') {
-        const rows = lb.regions || [];
+      } else if (this.activeRankSubtab === 'schools') {
+        const rows = lb.schools || [];
         if (rows.length === 0) {
-          tableWrap.innerHTML = `<div class="ranking-empty">🗺️ 아직 등록된 읍·면 대항전 기록이 없어요! 내 고장의 첫 점수를 기록해 보세요!</div>`;
+          tableWrap.innerHTML = `<div class="ranking-empty">🏫 ${season === 'weekly' ? '이번 주 학교 대표전 기록이 아직 없어요!' : '아직 등록된 진안 관내 학교 기록이 없어요!'} 1명만 참여해도 즉시 학교 순위에 등재됩니다!</div>`;
         } else {
           tableWrap.innerHTML = `
             <table class="ranking-table">
-              <thead><tr><th>순위</th><th>진안군 읍·면</th><th>누적 총점</th><th>1인 평균</th><th>참여 인원</th><th>최고 웨이브</th></tr></thead>
+              <thead><tr><th>순위</th><th>학교명</th><th>대표 합산 점수 (Top 3)</th><th>👑 대표 수호자</th><th>총 참여 인원</th></tr></thead>
               <tbody>
                 ${rows
                   .map((r, i) => {
-                    const mine = myProf && myProf.region_id === r.region_id;
+                    const mine = myProf && myProf.school_id === r.school_id;
                     return `<tr class="${mine ? 'is-mine' : ''}">
                       <td>${medalHtml(i)}</td>
-                      <td>${this.escapeHtml(this.getRegionLabel(r.region_id))}${mine ? ' ⭐' : ''}</td>
-                      <td class="ranking-score-cell">${Number(r.total_score || 0).toLocaleString()}</td>
-                      <td>${Number(r.avg_score || 0).toLocaleString()}</td>
-                      <td>${r.member_count || 0}명</td>
-                      <td>W${r.top_wave || 0}</td>
+                      <td><strong>🏫 ${this.escapeHtml(r.school_name)}</strong>${mine ? ' ⭐' : ''}</td>
+                      <td class="ranking-score-cell">${Number(r.rep_score || 0).toLocaleString()}</td>
+                      <td class="ranking-reps-cell">${renderRepChips(r.rep_names, r.rep_user_ids, r.rep_scores)}</td>
+                      <td><span class="cheer-count">🔥 ${r.member_count || 0}명</span> <small class="rep-slot-hint">(대표 ${r.rep_count || 0}/3)</small></td>
                     </tr>`;
                   })
                   .join('')}
@@ -1864,28 +1958,23 @@
           `;
         }
       } else {
-        const rows = lb.players || [];
+        const rows = lb.regions || [];
         if (rows.length === 0) {
-          tableWrap.innerHTML = `<div class="ranking-empty">👑 아직 등록된 수호자가 없어요! 로그인 후 한 판만 클리어해도 명예의 전당 1위에 오릅니다!</div>`;
+          tableWrap.innerHTML = `<div class="ranking-empty">🚩 ${season === 'weekly' ? '이번 주 읍·면 대항전 기록이 아직 없어요!' : '아직 등록된 읍·면 기록이 없어요!'} 내 고장의 첫 대표 수호자가 되어보세요!</div>`;
         } else {
           tableWrap.innerHTML = `
             <table class="ranking-table">
-              <thead><tr><th>순위</th><th>수호자</th><th>읍·면 / 학교</th><th>누적 점수</th><th>최고 점수</th><th>최고 웨이브</th><th>별점</th></tr></thead>
+              <thead><tr><th>순위</th><th>진안군 읍·면</th><th>대표 합산 점수 (Top 5)</th><th>👑 대표 수호자</th><th>총 참여 인원</th></tr></thead>
               <tbody>
                 ${rows
                   .map((r, i) => {
-                    const mine = myProf && myProf.user_id === r.user_id;
-                    const aff = r.school_id && r.school_id !== 'none'
-                      ? `${this.getRegionLabel(r.region_id)} · ${r.school_name}`
-                      : this.getRegionLabel(r.region_id);
+                    const mine = myProf && myProf.region_id === r.region_id;
                     return `<tr class="${mine ? 'is-mine' : ''}">
                       <td>${medalHtml(i)}</td>
-                      <td>${this.escapeHtml(r.nickname)}${mine ? ' ⭐' : ''}</td>
-                      <td>${this.escapeHtml(aff)}</td>
-                      <td class="ranking-score-cell">${Number(r.total_score || 0).toLocaleString()}</td>
-                      <td>${Number(r.best_score || 0).toLocaleString()}</td>
-                      <td>W${r.best_wave || 0}</td>
-                      <td>★${r.total_stars || 0}</td>
+                      <td><strong>${this.escapeHtml(this.getRegionLabel(r.region_id))}</strong>${mine ? ' ⭐' : ''}</td>
+                      <td class="ranking-score-cell">${Number(r.rep_score || 0).toLocaleString()}</td>
+                      <td class="ranking-reps-cell">${renderRepChips(r.rep_names, r.rep_user_ids, r.rep_scores)}</td>
+                      <td><span class="cheer-count">🔥 ${r.member_count || 0}명</span> <small class="rep-slot-hint">(대표 ${r.rep_count || 0}/5)</small></td>
                     </tr>`;
                   })
                   .join('')}
@@ -1897,6 +1986,17 @@
       shell.appendChild(tableWrap);
       container.appendChild(shell);
 
+      // 이벤트 바인딩
+      shell.querySelectorAll('.season-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextSeason = btn.dataset.season === 'weekly' ? 'weekly' : 'alltime';
+          if (this.activeRankSeason !== nextSeason) {
+            this.activeRankSeason = nextSeason;
+            this.renderLobby();
+          }
+        });
+      });
+
       const joinBtn = shell.querySelector('#btn-rank-join');
       if (joinBtn) joinBtn.addEventListener('click', () => this.toggleAuthModal(true, 'signup'));
       const editBtn = shell.querySelector('#btn-rank-edit-prof');
@@ -1906,7 +2006,7 @@
         refBtn.addEventListener('click', async () => {
           refBtn.disabled = true;
           refBtn.textContent = '⏳ 불러오는 중...';
-          await this.cloud.fetchLeaderboards();
+          await this.cloud.fetchLeaderboards(this.activeRankSeason);
           if (this.inLobby && this.activeLobbyTab === 'ranking') this.renderLobby();
         });
       }
