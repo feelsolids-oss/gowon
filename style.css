@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --bg-cream: #f8f4e8;
   --panel-bg: #fffdf6;
   --panel-border: #d8e5c7;
@@ -4776,31 +4776,30 @@ body.is-dragging-tower #game-canvas {
 }
 
 
+
 /* ============================================================================
-   MOBILE PORTRAIT FULLSCREEN REFACTOR (100dvh, 0-Scroll, 430px Centered Frame)
+   RESPONSIVE FULLSCREEN ARCHITECTURE (100vw x 100dvh, 0-Scroll, Multi-Device)
+   - Mobile Portrait (<768px or aspect-ratio < 1): 3-tier vertical + bottom overlay
+   - Foldable / Small Tablet (768px~1023px or near-square): full-width scaled 3-tier
+   - PC Desktop / Wide Landscape (>=1024px & aspect-ratio >= 1.1): 2-col war room
    ============================================================================ */
 html,
 body {
   margin: 0;
   padding: 0;
-  width: 100%;
+  width: 100vw;
   height: 100dvh;
   min-height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
-}
-
-@media (min-width: 460px) {
-  body:not(.sim-mode) {
-    background: radial-gradient(circle at top center, #2d4728 0%, #1a2c19 55%, #111d11 100%);
-  }
+  background: radial-gradient(circle at top left, #eef8e2 0%, #faf4e6 55%, #f3ead3 100%);
 }
 
 #app {
-  width: 100%;
-  max-width: 430px;
+  width: 100vw;
+  max-width: none;
   height: 100dvh;
-  margin: 0 auto;
+  margin: 0;
   padding: 0;
   overflow: hidden;
   position: relative;
@@ -4808,32 +4807,26 @@ body {
   flex-direction: column;
   gap: 0;
   background: radial-gradient(circle at top left, #eef8e2 0%, #faf4e6 55%, #f3ead3 100%);
-  box-shadow: 0 0 42px rgba(0, 0, 0, 0.42);
-}
-
-@media (max-width: 459px) {
-  #app {
-    width: 100vw;
-    max-width: 100vw;
-    box-shadow: none;
-  }
 }
 
 /* 시뮬레이션 / 자동 검증 모드 예외 */
 body.sim-mode,
 html:has(body.sim-mode) {
+  width: 100%;
   height: auto;
   overflow: auto;
 }
 
 body.sim-mode #app {
+  width: 100%;
   max-width: 1100px;
   height: auto;
+  margin: 0 auto;
   overflow: visible;
   padding: 12px;
 }
 
-/* 타이틀 & 로비: 동일한 430px 모바일 프레임 내부 스크롤 */
+/* ==================== 타이틀 & 대기실 (전 기기 적응형 내부 스크롤) ==================== */
 #app .title-screen {
   position: absolute;
   inset: 0;
@@ -4841,20 +4834,7 @@ body.sim-mode #app {
   height: 100%;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: max(14px, env(safe-area-inset-top)) 12px max(18px, env(safe-area-inset-bottom));
-}
-
-#app .title-shell {
-  max-width: 100%;
-  padding: 0;
-  gap: 12px;
-}
-
-#app .title-hero {
-  flex-direction: column;
-  text-align: center;
-  gap: 10px;
-  padding: 14px 12px;
+  padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 
 #app .lobby-screen {
@@ -4864,68 +4844,72 @@ body.sim-mode #app {
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: max(10px, env(safe-area-inset-top)) 10px max(18px, env(safe-area-inset-bottom));
-  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  gap: 12px;
 }
 
-#app .lobby-header,
-#app .lobby-panel,
-#app .lobby-footer {
-  padding: 11px 10px;
-  border-radius: 16px;
+#app .lobby-screen > * {
+  width: 100%;
+  max-width: 1240px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
-#app .lobby-title {
-  font-size: 19px;
+@media (max-width: 767px) {
+  #app .title-shell {
+    max-width: 100%;
+    padding: 0;
+    gap: 12px;
+  }
+  #app .title-hero {
+    flex-direction: column;
+    text-align: center;
+    gap: 10px;
+    padding: 14px 12px;
+  }
+  #app .lobby-header,
+  #app .lobby-panel,
+  #app .lobby-footer {
+    padding: 11px 10px;
+    border-radius: 16px;
+  }
+  #app .lobby-title {
+    font-size: 19px;
+  }
+  #app .lobby-map-grid,
+  #app .lobby-commander-grid,
+  #app .lobby-loadout-grid,
+  #app .ms-nodes-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  #app .lobby-slots-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  #app .ach-tiered-grid,
+  #app .trans-grid,
+  #app .ranking-my-summary {
+    grid-template-columns: 1fr;
+  }
 }
 
-#app .lobby-map-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-}
-
-#app .lobby-commander-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-#app .lobby-loadout-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-}
-
-#app .lobby-slots-bar {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
-}
-
-#app .ms-nodes-row {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-}
-
-#app .ach-tiered-grid,
-#app .trans-grid,
-#app .ranking-my-summary {
-  grid-template-columns: 1fr;
-}
-
-/* 모달(도감 / 인증): 430px 모바일 프레임 내부 잘림 방지 */
 .global-overlay {
-  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
 }
 
 .global-overlay .modal-card,
 .global-overlay .auth-card,
 .global-overlay .book-card {
-  width: min(100%, 410px);
-  max-width: min(100%, 410px);
   max-height: calc(100dvh - 28px);
   overflow-y: auto;
 }
 
-/* ==================== 인게임 3단 세로 전체화면 (노스크롤 고정) ==================== */
+/* ============================================================================
+   전투 화면 (#game-screen) — 단일 CSS Grid 5영역 기반 (기본: 모바일 세로 3단)
+   ============================================================================ */
 #game-screen.game-screen {
+  position: relative;
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -4934,27 +4918,35 @@ body.sim-mode #app {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "stats"
+    "actions"
+    "stage"
+    "dock";
+  gap: 5px;
+
   padding-top: max(6px, env(safe-area-inset-top));
   padding-bottom: max(6px, env(safe-area-inset-bottom));
   padding-left: max(6px, env(safe-area-inset-left));
   padding-right: max(6px, env(safe-area-inset-right));
 }
 
-/* ① 상단 슬림 고정 HUD (2줄 압축) */
-#game-screen .hud-bar {
-  flex-shrink: 0;
+/* 영역 1: 상단 상태 수치 바 (stats) */
+#game-screen .hud-stats-bar {
+  grid-area: stats;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
-  padding: 6px 7px;
-  border-radius: 14px;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 13px;
   border: 2px solid var(--panel-border);
   background: rgba(255, 253, 246, 0.96);
-  box-shadow: 0 3px 10px rgba(62, 88, 40, 0.1);
+  box-shadow: 0 3px 10px rgba(62, 88, 40, 0.08);
+  min-width: 0;
 }
 
 #game-screen .hud-top-row {
@@ -5002,6 +4994,7 @@ body.sim-mode #app {
 }
 
 #game-screen #btn-pause.hud-pause-btn {
+  grid-column: auto !important;
   width: 30px;
   height: 30px;
   min-width: 30px;
@@ -5022,6 +5015,17 @@ body.sim-mode #app {
   font-size: 10px;
 }
 
+/* 영역 2: 전투 컨트롤 바 (actions) */
+#game-screen .hud-action-bar {
+  grid-area: actions;
+  padding: 4px 6px;
+  border-radius: 13px;
+  border: 2px solid var(--panel-border);
+  background: rgba(255, 253, 246, 0.96);
+  box-shadow: 0 3px 10px rgba(62, 88, 40, 0.08);
+  min-width: 0;
+}
+
 #game-screen .hud-action-row {
   display: grid;
   grid-template-columns: 1.18fr 0.68fr 0.78fr 1.24fr 0.96fr;
@@ -5033,7 +5037,6 @@ body.sim-mode #app {
 #game-screen #btn-skip,
 #game-screen #btn-auto,
 #game-screen #btn-speed,
-#game-screen #btn-pause,
 #game-screen #btn-skill-spa,
 #game-screen #btn-skill-pagoda {
   grid-column: auto !important;
@@ -5070,7 +5073,7 @@ body.sim-mode #app {
 
 #game-screen .hud-skill-btn {
   flex-direction: row;
-  padding: 2px 3px;
+  padding: 2px 4px;
 }
 
 #game-screen .hud-skill-btn .skill-label {
@@ -5094,31 +5097,13 @@ body.sim-mode #app {
   display: none;
 }
 
-/* ② 중앙 맵 영역 (flex: 1, 비율 깨짐 없이 꽉 채움) */
-#game-screen .battle-layout {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  overflow: hidden;
-}
-
-#game-screen .battle-main {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  overflow: hidden;
-}
-
+/* 영역 3: 전장 맵 영역 (stage) */
 #game-screen .canvas-stage {
-  flex: 1;
-  min-height: 0;
+  grid-area: stage;
   width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   aspect-ratio: auto !important;
   position: relative;
   display: flex;
@@ -5137,6 +5122,7 @@ body.sim-mode #app {
 #game-screen .canvas-fit-wrap {
   width: 100%;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -5157,7 +5143,7 @@ body.sim-mode #app {
   box-shadow: 0 4px 16px rgba(34, 62, 22, 0.16);
 }
 
-/* 맵 상/하단 반투명 플로팅 정보 바 (세로 공간 0px 점유) */
+/* 맵 상/하단 반투명 플로팅 바 (보스 체력바 35px 슬림 고정 + 경고 토스트 슬림화) */
 #game-screen .stage-top-strip {
   position: absolute;
   top: 6px;
@@ -5175,10 +5161,10 @@ body.sim-mode #app {
 
 #game-screen .map-corner-badge {
   pointer-events: auto;
-  padding: 3px 9px;
-  font-size: 10.5px;
+  padding: 3px 10px;
+  font-size: 11px;
   border-width: 1.5px;
-  background: rgba(255, 253, 246, 0.9);
+  background: rgba(255, 253, 246, 0.92);
   backdrop-filter: blur(4px);
 }
 
@@ -5186,7 +5172,8 @@ body.sim-mode #app {
   flex: 0 0 auto !important;
   height: auto !important;
   width: 100%;
-  max-width: 100%;
+  max-width: 420px;
+  align-self: center;
   padding: 4px 9px 5px;
   border-radius: 11px;
   border-width: 1.5px;
@@ -5209,7 +5196,7 @@ body.sim-mode #app {
   flex: 0 0 auto;
   align-self: center;
   margin: 0 auto;
-  max-width: 96%;
+  max-width: min(96%, 480px);
   font-size: 11px;
   line-height: 1.3;
   padding: 4px 10px;
@@ -5253,17 +5240,17 @@ body.sim-mode #app {
   pointer-events: auto;
   background: rgba(255, 253, 246, 0.92);
   backdrop-filter: blur(4px);
-  padding: 3px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11px;
   max-width: 100%;
   flex-wrap: nowrap;
   overflow-x: auto;
-  gap: 4px;
+  gap: 5px;
 }
 
 #game-screen .preview-title {
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -5273,8 +5260,8 @@ body.sim-mode #app {
 }
 
 #game-screen .preview-chip {
-  font-size: 10px;
-  padding: 1px 6px;
+  font-size: 10.5px;
+  padding: 1px 7px;
   white-space: nowrap;
 }
 
@@ -5284,8 +5271,9 @@ body.sim-mode #app {
   right: 8px;
   bottom: 8px;
   z-index: 18;
-  margin: 0;
-  padding: 8px 10px;
+  margin: 0 auto;
+  max-width: 520px;
+  padding: 8px 11px;
   border-radius: 14px;
   box-shadow: 0 8px 20px rgba(32, 58, 22, 0.25);
 }
@@ -5295,6 +5283,8 @@ body.sim-mode #app {
 }
 
 #game-screen .canvas-overlay {
+  position: absolute;
+  inset: 0;
   z-index: 25;
   padding: 10px;
   overflow-y: auto;
@@ -5304,27 +5294,23 @@ body.sim-mode #app {
 
 #game-screen .canvas-overlay .modal-card {
   width: 100%;
-  max-width: 360px;
+  max-width: 420px;
   max-height: 100%;
   overflow-y: auto;
-  padding: 14px 14px;
+  padding: 14px 16px;
   border-radius: 18px;
 }
 
-/* ③ 하단 1줄 컴팩트 출격 덱 독 + 즉시 업그레이드 오버레이 래퍼 */
-#game-screen .dock-overlay-shell {
-  position: relative;
-  flex-shrink: 0;
-  width: 100%;
-}
-
+/* 영역 4: 하단 출격 덱 독 (dock) — 모바일 기본 1줄 5슬롯 */
 #game-screen .bottom-dock {
+  grid-area: dock;
   background: var(--panel-bg);
   border: 2px solid var(--panel-border);
   border-radius: 15px;
   padding: 5px 6px 6px;
   box-shadow: 0 -2px 12px rgba(62, 88, 40, 0.08);
   touch-action: none;
+  min-width: 0;
 }
 
 #game-screen .bottom-dock-head {
@@ -5349,7 +5335,6 @@ body.sim-mode #app {
   padding: 1px 7px;
 }
 
-/* 5슬롯 무조건 가로 1줄 컴팩트 배열 */
 #game-screen .bottom-tower-bar {
   display: grid !important;
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
@@ -5431,14 +5416,13 @@ body.sim-mode #app {
   border-radius: 11px;
 }
 
-/* ④ 구조물 선택 시 하단 덱 바 위에만 겹쳐 올라오는 즉시 업그레이드 오버레이 (방식 B) */
+/* 영역 5: 선택 타워 즉시 업그레이드 패널 (모바일/태블릿: 하단 덱 위 오버레이) */
 #game-screen #inspector-box.inspector-dock-overlay {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100% !important;
-  min-height: 100%;
+  left: max(6px, env(safe-area-inset-left));
+  right: max(6px, env(safe-area-inset-right));
+  bottom: max(6px, env(safe-area-inset-bottom));
+  width: auto !important;
   max-height: 54dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -5452,6 +5436,10 @@ body.sim-mode #app {
   animation: dockOverlaySlideUp 0.14s ease-out;
 }
 
+#game-screen #inspector-box .inspector-empty {
+  display: none;
+}
+
 @keyframes dockOverlaySlideUp {
   from {
     opacity: 0;
@@ -5463,13 +5451,13 @@ body.sim-mode #app {
   }
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .inspector-detail {
+#game-screen #inspector-box .inspector-detail {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-head {
+#game-screen #inspector-box .insp-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5477,7 +5465,7 @@ body.sim-mode #app {
   margin-bottom: 0;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-title-wrap {
+#game-screen #inspector-box .insp-title-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -5485,37 +5473,37 @@ body.sim-mode #app {
   flex: 1;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-emoji {
+#game-screen #inspector-box .insp-emoji {
   width: 34px;
   height: 34px;
   border-radius: 10px;
   flex-shrink: 0;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-title-text {
+#game-screen #inspector-box .insp-title-text {
   min-width: 0;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-name-row {
+#game-screen #inspector-box .insp-name-row {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay #insp-name {
+#game-screen #inspector-box #insp-name {
   font-size: 13.5px;
   line-height: 1.2;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .level-badge {
+#game-screen #inspector-box .level-badge {
   font-size: 10px;
   padding: 1px 6px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-role {
+#game-screen #inspector-box .insp-role {
   display: block;
   font-size: 10.5px;
   color: #5b724c;
@@ -5523,46 +5511,46 @@ body.sim-mode #app {
   margin-top: 1px;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-head-right {
+#game-screen #inspector-box .insp-head-right {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .target-mode-row {
+#game-screen #inspector-box .target-mode-row {
   margin: 0;
   padding: 0;
   background: transparent;
   border: none;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .mini-pill-btn {
+#game-screen #inspector-box .mini-pill-btn {
   padding: 3px 8px;
   font-size: 10.5px;
   border-radius: 999px;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .close-mini {
+#game-screen #inspector-box .close-mini {
   width: 28px;
   height: 28px;
   font-size: 13px;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-compact-meta {
+#game-screen #inspector-box .insp-compact-meta {
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-stats {
+#game-screen #inspector-box .insp-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
   margin: 0;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .stat-item {
+#game-screen #inspector-box .stat-item {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5573,29 +5561,29 @@ body.sim-mode #app {
   text-align: center;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .stat-item span {
+#game-screen #inspector-box .stat-item span {
   font-size: 9.5px;
   line-height: 1.15;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .stat-item strong {
+#game-screen #inspector-box .stat-item strong {
   font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-badges {
+#game-screen #inspector-box .insp-badges {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin: 0;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-badges.hidden {
+#game-screen #inspector-box .insp-badges.hidden {
   display: none;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .trait-chip {
+#game-screen #inspector-box .trait-chip {
   font-size: 10.5px;
   font-weight: 800;
   padding: 2px 7px;
@@ -5610,7 +5598,7 @@ body.sim-mode #app {
   color: #be123c;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-special {
+#game-screen #inspector-box .insp-special {
   display: block;
   margin: 0;
   padding: 4px 8px;
@@ -5624,7 +5612,7 @@ body.sim-mode #app {
   word-break: keep-all;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-next {
+#game-screen #inspector-box .insp-next {
   margin: 0;
   padding: 5px 8px;
   font-size: 11px;
@@ -5641,7 +5629,7 @@ body.sim-mode #app {
   gap: 3px;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-next.hidden {
+#game-screen #inspector-box .insp-next.hidden {
   display: none;
 }
 
@@ -5665,20 +5653,20 @@ body.sim-mode #app {
   word-break: keep-all;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-evo-box {
+#game-screen #inspector-box .insp-evo-box {
   margin: 0;
   padding: 6px;
   border-radius: 10px;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-actions {
+#game-screen #inspector-box .insp-actions {
   display: grid;
   grid-template-columns: 1.7fr 1fr;
   gap: 6px;
   margin-top: 2px;
 }
 
-#game-screen #inspector-box.inspector-dock-overlay .insp-actions .action-btn {
+#game-screen #inspector-box .insp-actions .action-btn {
   min-height: 40px;
   height: 40px;
   padding: 4px 8px;
@@ -5689,4 +5677,409 @@ body.sim-mode #app {
   justify-content: center;
   gap: 4px;
   white-space: nowrap;
+}
+
+/* ============================================================================
+   ② 폴더블 펼침 화면 / 소형 태블릿 (폭 768px 이상, 정사각/세로 비율 포함)
+   ============================================================================ */
+@media (min-width: 768px) {
+  #game-screen.game-screen {
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  #game-screen .hud-stats-bar {
+    padding: 7px 12px;
+    border-radius: 16px;
+  }
+
+  #game-screen .hud-stats-group {
+    gap: 8px;
+  }
+
+  #game-screen .stat-pill {
+    padding: 4px 11px;
+    font-size: 13px;
+    gap: 5px;
+  }
+
+  #game-screen .stat-pill .pill-icon {
+    font-size: 13px;
+  }
+
+  #game-screen #btn-pause.hud-pause-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    font-size: 15px;
+  }
+
+  #game-screen .hud-action-bar {
+    padding: 6px 10px;
+    border-radius: 16px;
+  }
+
+  #game-screen .hud-action-row {
+    gap: 8px;
+  }
+
+  #game-screen .hud-act-btn {
+    height: 42px;
+    min-height: 42px;
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    gap: 5px;
+  }
+
+  #game-screen .hud-skill-btn .skill-label {
+    font-size: 12.5px;
+  }
+
+  #game-screen .hud-skill-btn .skill-cd {
+    font-size: 11px;
+  }
+
+  #game-screen .bottom-dock {
+    padding: 8px 12px 10px;
+    border-radius: 18px;
+  }
+
+  #game-screen .dock-title {
+    font-size: 14px;
+  }
+
+  #game-screen .dock-drag-hint {
+    font-size: 11.5px;
+    padding: 2px 9px;
+  }
+
+  #game-screen .bottom-tower-bar {
+    gap: 8px !important;
+  }
+
+  #game-screen .bottom-tower-bar .shop-item {
+    min-height: 94px;
+    padding: 8px 6px 7px;
+    gap: 4px;
+    border-radius: 14px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-name {
+    font-size: 12px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-cost {
+    font-size: 11.5px;
+    padding: 2px 7px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-count {
+    top: 4px;
+    right: 5px;
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  #game-screen .bottom-slot-empty {
+    min-height: 94px;
+    font-size: 11px;
+  }
+
+  #game-screen #inspector-box.inspector-dock-overlay {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(calc(100vw - 24px), 680px) !important;
+    padding: 12px 14px;
+    border-radius: 18px;
+    animation: dockOverlayFadeUp 0.14s ease-out;
+  }
+
+  @keyframes dockOverlayFadeUp {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 10px);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  }
+}
+
+/* ============================================================================
+   ③ PC 데스크톱 & 가로 와이드 화면 (폭 1024px 이상 AND 가로 비율 >= 1.1)
+      좌측 메인 전장(stats + stage) + 우측 고정 컨트롤 사이드바(320~360px)
+   ============================================================================ */
+@media (min-width: 1024px) and (min-aspect-ratio: 11/10) {
+  #game-screen.game-screen {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 360px);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "stats   inspector"
+      "stage   inspector"
+      "stage   dock"
+      "stage   actions";
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  /* 좌측 상단 상태 바 */
+  #game-screen .hud-stats-bar {
+    padding: 7px 14px;
+  }
+
+  /* 우측 상단 고정 인스펙터 사이드바 (항시 표시) */
+  #game-screen #inspector-box.inspector-dock-overlay {
+    grid-area: inspector;
+    position: static !important;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none !important;
+    width: 100% !important;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    display: flex !important;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 12px 13px;
+    border-radius: 18px;
+    border: 2px solid var(--panel-border);
+    background: var(--panel-bg);
+    box-shadow: var(--shadow-soft);
+    animation: none;
+    z-index: 5;
+  }
+
+  #game-screen #inspector-box.inspector-dock-overlay:not(.is-empty) {
+    border-color: #4ba847;
+    background: linear-gradient(180deg, #ffffff 0%, #f5fced 100%);
+  }
+
+  /* PC 미선택 상태: 지휘관 정보 & 조작 안내 카드 표시 */
+  #game-screen #inspector-box.is-empty .inspector-detail {
+    display: none;
+  }
+
+  #game-screen #inspector-box.is-empty .inspector-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+  }
+
+  #game-screen #inspector-box:not(.is-empty) .inspector-empty {
+    display: none;
+  }
+
+  #game-screen #inspector-box:not(.is-empty) .inspector-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: 100%;
+  }
+
+  #game-screen #inspector-box .insp-actions {
+    margin-top: auto;
+    padding-top: 4px;
+  }
+
+  /* 미선택 상태 지휘관 카드 스타일 */
+  .insp-empty-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #f1fae8 0%, #fff8e6 100%);
+    border: 1.5px solid #cfe3b8;
+  }
+
+  .insp-cmd-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    background: #ffffff;
+    border: 2px solid #b5d694;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .insp-cmd-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .insp-empty-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .insp-empty-eyebrow {
+    font-size: 10px;
+    font-weight: 800;
+    color: #5a7a47;
+  }
+
+  #insp-cmd-name {
+    font-family: 'Jua', 'Noto Sans KR', sans-serif;
+    font-size: 16px;
+    color: #2c4a21;
+    line-height: 1.15;
+  }
+
+  .insp-cmd-role {
+    font-size: 11px;
+    font-weight: 700;
+    color: #7c5c26;
+  }
+
+  .insp-cmd-info-box {
+    padding: 8px 10px;
+    border-radius: 11px;
+    background: #f8fcf4;
+    border: 1.5px solid #dbe9cb;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #364d2d;
+  }
+
+  .insp-cmd-info-box.ult {
+    background: #fff8eb;
+    border-color: #f3d28c;
+    color: #6b4108;
+  }
+
+  .insp-empty-tips {
+    margin-top: auto;
+    padding: 9px 10px;
+    border-radius: 11px;
+    background: #f6f4ec;
+    border: 1px dashed #d4ccb6;
+    font-size: 11px;
+    line-height: 1.6;
+    color: #5b5345;
+  }
+
+  .insp-empty-tips code {
+    background: #ffffff;
+    border: 1px solid #d9d2bf;
+    border-radius: 5px;
+    padding: 0 4px;
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #355427;
+  }
+
+  /* 우측 사이드바 하단: 5슬롯 출격 덱 (3+2 컴팩트 그리드) */
+  #game-screen .bottom-dock {
+    padding: 8px 9px 9px;
+    border-radius: 16px;
+    box-shadow: var(--shadow-soft);
+  }
+
+  #game-screen .bottom-dock-head {
+    margin-bottom: 6px;
+  }
+
+  #game-screen .bottom-tower-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  #game-screen .bottom-tower-bar .shop-item {
+    min-height: 68px;
+    padding: 5px 4px;
+    gap: 2px;
+    border-radius: 11px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-hotkey {
+    display: inline-flex;
+  }
+
+  #game-screen .bottom-tower-bar .shop-name {
+    font-size: 10.5px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-cost {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  #game-screen .bottom-slot-empty {
+    min-height: 68px;
+    font-size: 10px;
+  }
+
+  /* 우측 사이드바 최하단: 전투 컨트롤 + 지휘관 스킬 (2줄 정돈) */
+  #game-screen .hud-action-bar {
+    padding: 8px 9px;
+    border-radius: 16px;
+    box-shadow: var(--shadow-soft);
+  }
+
+  #game-screen .hud-action-row {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  #game-screen .hud-wave-slot {
+    grid-column: span 2 !important;
+  }
+
+  #game-screen #btn-speed,
+  #game-screen #btn-auto {
+    grid-column: span 2 !important;
+  }
+
+  #game-screen #btn-skill-spa,
+  #game-screen #btn-skill-pagoda {
+    grid-column: span 3 !important;
+  }
+
+  #game-screen .hud-act-btn {
+    height: 38px;
+    min-height: 38px;
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 11px;
+  }
+
+  #game-screen .hud-skill-btn .skill-label {
+    font-size: 11.5px;
+  }
+
+  #game-screen .hud-skill-btn .skill-cd {
+    display: inline-flex !important;
+    font-size: 10px;
+  }
+
+  #game-screen .hud-skill-btn.cooldown .skill-label {
+    display: inline !important;
+  }
 }

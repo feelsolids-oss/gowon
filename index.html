@@ -213,8 +213,8 @@
 
     <!-- ==================== 인게임 (BATTLE) 화면 ==================== -->
     <section id="game-screen" class="game-screen hidden">
-      <!-- ① 상단 슬림 고정 HUD (2줄 압축) -->
-      <header class="hud-bar">
+      <!-- 영역 1 (stats): 상단 상태 수치 바 (체력 · 골드 · 웨이브 · 타이머 · 설치 수 · 메뉴) -->
+      <header class="hud-stats-bar">
         <div class="hud-top-row">
           <div class="hud-stats-group">
             <div class="stat-pill heart-pill" title="진안 명소 생명력">
@@ -242,9 +242,11 @@
             ⏸️
           </button>
         </div>
-
         <div id="hud-wave-mods" class="hud-wave-mods hidden"></div>
+      </header>
 
+      <!-- 영역 2 (actions): 전투 컨트롤 바 (웨이브 시작/스킵 · 배속 · 자동 · 지휘관 궁극기 · 돌탑수호) -->
+      <div class="hud-action-bar">
         <div class="hud-action-row">
           <div class="hud-wave-slot">
             <button id="btn-wave" class="action-btn primary-btn hud-act-btn" title="다음 웨이브 시작 (Enter)">
@@ -275,222 +277,236 @@
             <span id="skill-pagoda-cd" class="skill-cd">준비</span>
           </button>
         </div>
-      </header>
+      </div>
 
-      <!-- ② 중앙 맵 영역 (flex: 1, 스크롤 없는 단일 뷰포트) -->
-      <main class="battle-layout">
-        <div class="battle-main">
-          <section class="canvas-stage">
-            <!-- 맵 상단 플로팅 바 (맵 이름 · 보스 체력바 · 토스트) -->
-            <div class="stage-info-strip stage-top-strip">
-              <button id="map-corner-badge" class="map-corner-badge" title="대기실로 이동">
-                ⛰️ 마이산 탑사 벚꽃길 · 이지
-              </button>
+      <!-- 영역 3 (stage): 중앙/좌측 전장 맵 영역 (3:2 비율 유지 최대 스케일링) -->
+      <section class="canvas-stage">
+        <!-- 맵 상단 플로팅 바 (맵 이름 · 보스 체력바 · 토스트) -->
+        <div class="stage-info-strip stage-top-strip">
+          <button id="map-corner-badge" class="map-corner-badge" title="대기실로 이동">
+            ⛰️ 마이산 탑사 벚꽃길 · 이지
+          </button>
 
-              <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
-                <div class="boss-bar-header">
-                  <span id="boss-name">🌪️ 보스</span>
-                  <span id="boss-hp-text">0 / 0</span>
-                </div>
-                <div class="boss-bar-track">
-                  <div id="boss-bar-fill" class="boss-bar-fill"></div>
-                </div>
-              </div>
-
-              <div id="toast" class="toast hidden"></div>
+          <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+            <div class="boss-bar-header">
+              <span id="boss-name">🌪️ 보스</span>
+              <span id="boss-hp-text">0 / 0</span>
             </div>
-
-            <!-- 중앙 3:2 캔버스 (ResizeObserver로 비율/좌표 1:1 정밀 맞춤) -->
-            <div class="canvas-fit-wrap">
-              <canvas id="game-canvas" width="900" height="600"></canvas>
+            <div class="boss-bar-track">
+              <div id="boss-bar-fill" class="boss-bar-fill"></div>
             </div>
+          </div>
 
-            <!-- 맵 하단 플로팅 바 (다음 침입자 프리뷰) -->
-            <div class="stage-info-strip stage-bottom-strip">
-              <div id="wave-preview" class="wave-preview hidden">
-                <span class="preview-title">다음:</span>
-                <div id="wave-preview-list" class="preview-list"></div>
-              </div>
-            </div>
+          <div id="toast" class="toast hidden"></div>
+        </div>
 
-            <!-- 첫 판 30초 초간단 온보딩 말풍선 가이드 (플로팅) -->
-            <div id="tutorial-guide" class="tutorial-guide hidden" role="status" aria-live="polite">
-              <img id="tutorial-hipmangi" class="hipmangi-portrait hidden" alt="지휘관 힙망이" />
-              <div class="tutorial-guide-body">
-                <div class="tutorial-guide-top">
-                  <span id="tutorial-step-badge" class="tutorial-step-badge">STEP 1 / 3</span>
-                  <strong id="tutorial-title" class="tutorial-title">타워 카드 끌기</strong>
-                  <button type="button" id="btn-tutorial-skip" class="tutorial-skip-btn">건너뛰기 ✕</button>
-                </div>
-                <p id="tutorial-desc" class="tutorial-desc">아래 출격 덱에서 타워 카드를 누른 채 맵 위로 끌어보세요!</p>
-              </div>
-            </div>
+        <!-- 중앙 3:2 캔버스 (ResizeObserver로 비율/좌표 1:1 정밀 맞춤) -->
+        <div class="canvas-fit-wrap">
+          <canvas id="game-canvas" width="900" height="600"></canvas>
+        </div>
 
-            <!-- 일시정지 오버레이 (도감 · 사운드 · 대기실 통합 메뉴) -->
-            <div id="pause-overlay" class="canvas-overlay hidden">
-              <div class="modal-card compact pause-menu-card">
-                <div class="modal-emoji hipmangi-modal-art">
-                  <img id="pause-hipmangi" class="hipmangi-modal-img hidden" alt="힙망이 티타임" />
-                  <span id="pause-emoji-fallback">🍵</span>
-                </div>
-                <h2>일시정지</h2>
-                <p>지휘관 힙망이와 수호자들이 잠시 차 한 잔 쉬고 있어요.</p>
-                <div class="pause-utility-row">
-                  <button id="btn-encyclopedia" class="icon-toggle-btn book-btn pause-util-btn" title="진안군 특산물·관광지 도감">
-                    📖 진안 도감
-                  </button>
-                  <button id="btn-sound" class="icon-toggle-btn active pause-util-btn" title="효과음 켜기/끄기">
-                    🔊 효과음 ON
-                  </button>
-                </div>
-                <div class="modal-actions pause-primary-actions">
-                  <button id="btn-resume" class="action-btn primary-btn large">▶ 계속하기</button>
-                  <button id="btn-restart-pause" class="action-btn secondary-btn large">🔄 다시 시작</button>
-                  <button id="btn-lobby-pause" class="action-btn secondary-btn large">🏠 대기실 (정산)</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- 승리 / 패배 모달 -->
-            <div id="result-overlay" class="canvas-overlay hidden">
-              <div class="modal-card">
-                <div class="modal-emoji hipmangi-modal-art">
-                  <img id="result-hipmangi" class="hipmangi-result-img hidden" alt="힙망이 전투 결과" />
-                  <span id="result-emoji">🎉</span>
-                </div>
-                <div id="result-stars" class="result-stars" aria-label="별점">☆☆☆</div>
-                <div id="result-star-note" class="result-star-note"></div>
-                <h2 id="result-title">진안의 명소를 지켜냈어요!</h2>
-                <p id="result-desc">마이산 천지탑이 무사합니다!</p>
-                <div class="result-stats">
-                  <div class="r-stat">
-                    <span>도달 웨이브</span>
-                    <strong id="res-wave">25</strong>
-                  </div>
-                  <div class="r-stat">
-                    <span>막아낸 침입자</span>
-                    <strong id="res-kills">0</strong>
-                  </div>
-                  <div class="r-stat">
-                    <span>획득 브루코인</span>
-                    <strong id="res-reward">+350 💰</strong>
-                  </div>
-                </div>
-                <div class="modal-actions">
-                  <button id="btn-endless" class="action-btn skill-btn large hidden">♾️ 무한 모드 도전!</button>
-                  <a href="ranking.html" id="btn-result-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
-                  <button id="btn-share-result" class="action-btn skip-btn large">📤 기록·순위 공유하기</button>
-                  <button id="btn-retry" class="action-btn primary-btn large">다시 도전</button>
-                  <button id="btn-to-lobby" class="action-btn secondary-btn large">🏠 대기실(상점)</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- 대기실로 나가기 성적 정산 확인 모달 -->
-            <div id="exit-confirm-overlay" class="canvas-overlay hidden">
-              <div class="modal-card compact exit-confirm-card">
-                <div class="modal-emoji">🏠💰</div>
-                <h2 id="exit-confirm-title">대기실로 나가시겠어요?</h2>
-                <p id="exit-confirm-desc">지금까지 방어한 성적을 브루코인으로 정산해 드려요!</p>
-                <div class="result-stats exit-stats">
-                  <div class="r-stat">
-                    <span>돌파 웨이브</span>
-                    <strong id="exit-stat-wave">W0</strong>
-                  </div>
-                  <div class="r-stat">
-                    <span>전투 기록</span>
-                    <strong id="exit-stat-combat">0초 · 0처치</strong>
-                  </div>
-                  <div class="r-stat">
-                    <span>획득 브루코인</span>
-                    <strong id="exit-stat-reward" class="exit-reward-val">+0 💰</strong>
-                  </div>
-                </div>
-                <div id="exit-breakdown" class="exit-breakdown"></div>
-                <div class="modal-actions">
-                  <button id="btn-exit-confirm" class="action-btn primary-btn large">✅ 확인 (정산 후 나가기)</button>
-                  <a href="ranking.html" id="btn-exit-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
-                  <button id="btn-share-exit" class="action-btn skip-btn large">📤 기록·순위 공유하기</button>
-                  <button id="btn-exit-cancel" class="action-btn secondary-btn large">취소 (계속 방어)</button>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <!-- ③ 하단 1줄 컴팩트 출격 덱 독 + 즉시 업그레이드 오버레이 (방식 B) -->
-          <div class="dock-overlay-shell">
-            <section class="bottom-dock">
-              <div class="bottom-dock-head">
-                <div class="dock-title-wrap">
-                  <span class="dock-title">🎒 출격 덱</span>
-                  <span class="dock-drag-hint">✋ 끌어서 배치</span>
-                </div>
-                <span id="shop-total-limit" class="limit-tag">0 / 25</span>
-              </div>
-              <div id="tower-shop" class="bottom-tower-bar"></div>
-            </section>
-
-            <!-- 선택 타워 즉시 업그레이드 오버레이 바 (하단 덱 위에만 겹쳐서 표시 · 맵 가림 없음) -->
-            <aside id="inspector-box" class="panel-box inspector-dock-overlay hidden">
-              <div id="inspector-detail" class="inspector-detail">
-                <div class="insp-head">
-                  <div class="insp-title-wrap">
-                    <span id="insp-emoji" class="insp-emoji">🍎</span>
-                    <div class="insp-title-text">
-                      <div class="insp-name-row">
-                        <strong id="insp-name">진안 고랭지 사과</strong>
-                        <span id="insp-level" class="level-badge">Lv.1/6</span>
-                      </div>
-                      <div id="insp-role" class="insp-role">만능 연사</div>
-                    </div>
-                  </div>
-                  <div class="insp-head-right">
-                    <div id="target-mode-row" class="target-mode-row">
-                      <button id="btn-target-mode" class="mini-pill-btn" title="공격 우선순위 전환">선두</button>
-                    </div>
-                    <button id="btn-close-insp" class="close-mini" title="닫기">✕</button>
-                  </div>
-                </div>
-
-                <div class="insp-compact-meta">
-                  <div class="insp-stats">
-                    <div class="stat-item">
-                      <span id="insp-stat1-label">공격력</span>
-                      <strong id="insp-dmg">11</strong>
-                    </div>
-                    <div class="stat-item">
-                      <span id="insp-stat2-label">사거리</span>
-                      <strong id="insp-range">135</strong>
-                    </div>
-                    <div class="stat-item">
-                      <span id="insp-stat3-label">공속</span>
-                      <strong id="insp-rate">1.45/s</strong>
-                    </div>
-                    <div class="stat-item">
-                      <span id="insp-stat4-label">처치</span>
-                      <strong id="insp-kills">0</strong>
-                    </div>
-                  </div>
-                  <div id="insp-badges" class="insp-badges hidden"></div>
-                  <div id="insp-next" class="insp-next hidden"></div>
-                  <div id="insp-special" class="insp-special"></div>
-                </div>
-
-                <div id="insp-evo-box" class="insp-evo-box hidden"></div>
-
-                <div class="insp-actions">
-                  <button id="btn-upgrade" class="action-btn upgrade-btn">
-                    ⬆️ Lv.2 <span>🪙 45</span>
-                  </button>
-                  <button id="btn-sell" class="action-btn sell-btn">
-                    💰 판매 (+<span id="insp-sell-val">28</span>)
-                  </button>
-                </div>
-              </div>
-            </aside>
+        <!-- 맵 하단 플로팅 바 (다음 침입자 프리뷰) -->
+        <div class="stage-info-strip stage-bottom-strip">
+          <div id="wave-preview" class="wave-preview hidden">
+            <span class="preview-title">다음:</span>
+            <div id="wave-preview-list" class="preview-list"></div>
           </div>
         </div>
-      </main>
+
+        <!-- 첫 판 30초 초간단 온보딩 말풍선 가이드 (플로팅) -->
+        <div id="tutorial-guide" class="tutorial-guide hidden" role="status" aria-live="polite">
+          <img id="tutorial-hipmangi" class="hipmangi-portrait hidden" alt="지휘관 힙망이" />
+          <div class="tutorial-guide-body">
+            <div class="tutorial-guide-top">
+              <span id="tutorial-step-badge" class="tutorial-step-badge">STEP 1 / 3</span>
+              <strong id="tutorial-title" class="tutorial-title">타워 카드 끌기</strong>
+              <button type="button" id="btn-tutorial-skip" class="tutorial-skip-btn">건너뛰기 ✕</button>
+            </div>
+            <p id="tutorial-desc" class="tutorial-desc">아래 출격 덱에서 타워 카드를 누른 채 맵 위로 끌어보세요!</p>
+          </div>
+        </div>
+
+        <!-- 일시정지 오버레이 (도감 · 사운드 · 대기실 통합 메뉴) -->
+        <div id="pause-overlay" class="canvas-overlay hidden">
+          <div class="modal-card compact pause-menu-card">
+            <div class="modal-emoji hipmangi-modal-art">
+              <img id="pause-hipmangi" class="hipmangi-modal-img hidden" alt="힙망이 티타임" />
+              <span id="pause-emoji-fallback">🍵</span>
+            </div>
+            <h2>일시정지</h2>
+            <p>지휘관 힙망이와 수호자들이 잠시 차 한 잔 쉬고 있어요.</p>
+            <div class="pause-utility-row">
+              <button id="btn-encyclopedia" class="icon-toggle-btn book-btn pause-util-btn" title="진안군 특산물·관광지 도감">
+                📖 진안 도감
+              </button>
+              <button id="btn-sound" class="icon-toggle-btn active pause-util-btn" title="효과음 켜기/끄기">
+                🔊 효과음 ON
+              </button>
+            </div>
+            <div class="modal-actions pause-primary-actions">
+              <button id="btn-resume" class="action-btn primary-btn large">▶ 계속하기</button>
+              <button id="btn-restart-pause" class="action-btn secondary-btn large">🔄 다시 시작</button>
+              <button id="btn-lobby-pause" class="action-btn secondary-btn large">🏠 대기실 (정산)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 승리 / 패배 모달 -->
+        <div id="result-overlay" class="canvas-overlay hidden">
+          <div class="modal-card">
+            <div class="modal-emoji hipmangi-modal-art">
+              <img id="result-hipmangi" class="hipmangi-result-img hidden" alt="힙망이 전투 결과" />
+              <span id="result-emoji">🎉</span>
+            </div>
+            <div id="result-stars" class="result-stars" aria-label="별점">☆☆☆</div>
+            <div id="result-star-note" class="result-star-note"></div>
+            <h2 id="result-title">진안의 명소를 지켜냈어요!</h2>
+            <p id="result-desc">마이산 천지탑이 무사합니다!</p>
+            <div class="result-stats">
+              <div class="r-stat">
+                <span>도달 웨이브</span>
+                <strong id="res-wave">25</strong>
+              </div>
+              <div class="r-stat">
+                <span>막아낸 침입자</span>
+                <strong id="res-kills">0</strong>
+              </div>
+              <div class="r-stat">
+                <span>획득 브루코인</span>
+                <strong id="res-reward">+350 💰</strong>
+              </div>
+            </div>
+            <div class="modal-actions">
+              <button id="btn-endless" class="action-btn skill-btn large hidden">♾️ 무한 모드 도전!</button>
+              <a href="ranking.html" id="btn-result-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
+              <button id="btn-share-result" class="action-btn skip-btn large">📤 기록·순위 공유하기</button>
+              <button id="btn-retry" class="action-btn primary-btn large">다시 도전</button>
+              <button id="btn-to-lobby" class="action-btn secondary-btn large">🏠 대기실(상점)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 대기실로 나가기 성적 정산 확인 모달 -->
+        <div id="exit-confirm-overlay" class="canvas-overlay hidden">
+          <div class="modal-card compact exit-confirm-card">
+            <div class="modal-emoji">🏠💰</div>
+            <h2 id="exit-confirm-title">대기실로 나가시겠어요?</h2>
+            <p id="exit-confirm-desc">지금까지 방어한 성적을 브루코인으로 정산해 드려요!</p>
+            <div class="result-stats exit-stats">
+              <div class="r-stat">
+                <span>돌파 웨이브</span>
+                <strong id="exit-stat-wave">W0</strong>
+              </div>
+              <div class="r-stat">
+                <span>전투 기록</span>
+                <strong id="exit-stat-combat">0초 · 0처치</strong>
+              </div>
+              <div class="r-stat">
+                <span>획득 브루코인</span>
+                <strong id="exit-stat-reward" class="exit-reward-val">+0 💰</strong>
+              </div>
+            </div>
+            <div id="exit-breakdown" class="exit-breakdown"></div>
+            <div class="modal-actions">
+              <button id="btn-exit-confirm" class="action-btn primary-btn large">✅ 확인 (정산 후 나가기)</button>
+              <a href="ranking.html" id="btn-exit-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
+              <button id="btn-share-exit" class="action-btn skip-btn large">📤 기록·순위 공유하기</button>
+              <button id="btn-exit-cancel" class="action-btn secondary-btn large">취소 (계속 방어)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 영역 4 (dock): 출격 덱 바 (모바일·태블릿 하단 1줄 / PC 우측 사이드바 하단) -->
+      <section class="bottom-dock">
+        <div class="bottom-dock-head">
+          <div class="dock-title-wrap">
+            <span class="dock-title">🎒 출격 덱</span>
+            <span class="dock-drag-hint">✋ 끌어서 배치</span>
+          </div>
+          <span id="shop-total-limit" class="limit-tag">0 / 25</span>
+        </div>
+        <div id="tower-shop" class="bottom-tower-bar"></div>
+      </section>
+
+      <!-- 영역 5 (inspector): 모바일·태블릿 하단 오버레이 / PC 우측 상단 고정 컨트롤 패널 -->
+      <aside id="inspector-box" class="panel-box inspector-dock-overlay is-empty hidden">
+        <!-- PC 와이드 미선택 상태: 현재 출격 지휘관 & 전술 조작 안내 -->
+        <div id="inspector-empty" class="inspector-empty">
+          <div class="insp-empty-head">
+            <div id="insp-cmd-avatar" class="insp-cmd-avatar">📣</div>
+            <div class="insp-empty-titles">
+              <div class="insp-empty-eyebrow">출격 수호 지휘관</div>
+              <strong id="insp-cmd-name">힙망이</strong>
+              <span id="insp-cmd-role" class="insp-cmd-role">군중제어형</span>
+            </div>
+          </div>
+          <div id="insp-cmd-passive" class="insp-cmd-info-box"></div>
+          <div id="insp-cmd-ult" class="insp-cmd-info-box ult"></div>
+          <div class="insp-empty-tips">
+            <div>🖱️ <strong>드래그&드롭</strong>: 아래 덱에서 맵으로 끌어 배치</div>
+            <div>👆 <strong>타워 클릭</strong>: 사거리·취약 속성·업그레이드/판매</div>
+            <div>⌨️ <strong>단축키</strong>: <code>1~5</code> 배치 · <code>WASD</code> 지휘관 이동 · <code>Space</code> 궁극기</div>
+          </div>
+        </div>
+
+        <!-- 선택 타워 상세 정보 & 즉시 업그레이드/판매 -->
+        <div id="inspector-detail" class="inspector-detail">
+          <div class="insp-head">
+            <div class="insp-title-wrap">
+              <span id="insp-emoji" class="insp-emoji">🍎</span>
+              <div class="insp-title-text">
+                <div class="insp-name-row">
+                  <strong id="insp-name">진안 고랭지 사과</strong>
+                  <span id="insp-level" class="level-badge">Lv.1/6</span>
+                </div>
+                <div id="insp-role" class="insp-role">만능 연사</div>
+              </div>
+            </div>
+            <div class="insp-head-right">
+              <div id="target-mode-row" class="target-mode-row">
+                <button id="btn-target-mode" class="mini-pill-btn" title="공격 우선순위 전환">선두</button>
+              </div>
+              <button id="btn-close-insp" class="close-mini" title="닫기">✕</button>
+            </div>
+          </div>
+
+          <div class="insp-compact-meta">
+            <div class="insp-stats">
+              <div class="stat-item">
+                <span id="insp-stat1-label">공격력</span>
+                <strong id="insp-dmg">11</strong>
+              </div>
+              <div class="stat-item">
+                <span id="insp-stat2-label">사거리</span>
+                <strong id="insp-range">135</strong>
+              </div>
+              <div class="stat-item">
+                <span id="insp-stat3-label">공격속도</span>
+                <strong id="insp-rate">1.45/s</strong>
+              </div>
+              <div class="stat-item">
+                <span id="insp-stat4-label">처치 수</span>
+                <strong id="insp-kills">0</strong>
+              </div>
+            </div>
+            <div id="insp-badges" class="insp-badges hidden"></div>
+            <div id="insp-next" class="insp-next hidden"></div>
+            <div id="insp-special" class="insp-special"></div>
+          </div>
+
+          <div id="insp-evo-box" class="insp-evo-box hidden"></div>
+
+          <div class="insp-actions">
+            <button id="btn-upgrade" class="action-btn upgrade-btn">
+              ⬆️ Lv.2 <span>🪙 45</span>
+            </button>
+            <button id="btn-sell" class="action-btn sell-btn">
+              💰 판매 (+<span id="insp-sell-val">28</span>)
+            </button>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <!-- 전역 진안군 자원 도감 모달 -->

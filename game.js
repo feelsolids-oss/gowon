@@ -1194,6 +1194,12 @@
 
         towerShop: document.getElementById('tower-shop'),
         inspBox: document.getElementById('inspector-box'),
+        inspEmpty: document.getElementById('inspector-empty'),
+        inspCmdAvatar: document.getElementById('insp-cmd-avatar'),
+        inspCmdName: document.getElementById('insp-cmd-name'),
+        inspCmdRole: document.getElementById('insp-cmd-role'),
+        inspCmdPassive: document.getElementById('insp-cmd-passive'),
+        inspCmdUlt: document.getElementById('insp-cmd-ult'),
         inspDetail: document.getElementById('inspector-detail'),
         inspEmoji: document.getElementById('insp-emoji'),
         inspName: document.getElementById('insp-name'),
@@ -3988,9 +3994,10 @@
       window.addEventListener('orientationchange', () => {
         setTimeout(() => this.fitCanvasToStage(), 120);
       });
-      if (typeof ResizeObserver !== 'undefined' && this.el && this.el.canvasFitWrap) {
+      if (typeof ResizeObserver !== 'undefined' && this.el) {
         this._canvasResizeObserver = new ResizeObserver(() => this.fitCanvasToStage());
-        this._canvasResizeObserver.observe(this.el.canvasFitWrap);
+        if (this.el.canvasFitWrap) this._canvasResizeObserver.observe(this.el.canvasFitWrap);
+        if (this.el.canvasStage) this._canvasResizeObserver.observe(this.el.canvasStage);
       }
       this.fitCanvasToStage();
 
@@ -4071,30 +4078,33 @@
       this.canvas.style.height = `${targetH}px`;
     }
 
-    getCanvasCoords(e) {
+    // 통합 입력 좌표 변환 유틸리티: 현재 스케일링된 3:2 캔버스의 getBoundingClientRect() 기준 1:1 논리 좌표 변환
+    clientToCanvasPoint(clientX, clientY) {
+      if (!this.canvas) return { x: -1, y: -1, inside: false };
       const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return { x: -1, y: -1, inside: false };
+      const inside =
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom;
       return {
-        x: ((e.clientX - rect.left) / rect.width) * CONST.WIDTH,
-        y: ((e.clientY - rect.top) / rect.height) * CONST.HEIGHT,
+        x: ((clientX - rect.left) / rect.width) * CONST.WIDTH,
+        y: ((clientY - rect.top) / rect.height) * CONST.HEIGHT,
+        inside,
       };
     }
 
+    getCanvasCoords(e) {
+      const pt = this.clientToCanvasPoint(e.clientX, e.clientY);
+      return { x: pt.x, y: pt.y };
+    }
+
     getCanvasTileFromClient(clientX, clientY) {
-      if (!this.canvas) return null;
-      const rect = this.canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return null;
-      if (
-        clientX < rect.left ||
-        clientX > rect.right ||
-        clientY < rect.top ||
-        clientY > rect.bottom
-      ) {
-        return null;
-      }
-      const x = ((clientX - rect.left) / rect.width) * CONST.WIDTH;
-      const y = ((clientY - rect.top) / rect.height) * CONST.HEIGHT;
-      const col = Math.floor(x / CONST.TILE);
-      const row = Math.floor(y / CONST.TILE);
+      const pt = this.clientToCanvasPoint(clientX, clientY);
+      if (!pt.inside) return null;
+      const col = Math.floor(pt.x / CONST.TILE);
+      const row = Math.floor(pt.y / CONST.TILE);
       if (col < 0 || col >= CONST.COLS || row < 0 || row >= CONST.ROWS) return null;
       return { col, row };
     }
@@ -5485,14 +5495,43 @@
       }
     }
 
+    renderInspectorCommanderInfo() {
+      if (!this.el || !this.el.inspEmpty) return;
+      const cmd = this.getCommander();
+      if (!cmd) return;
+      if (this.el.inspCmdName) this.el.inspCmdName.textContent = cmd.name;
+      if (this.el.inspCmdRole) this.el.inspCmdRole.textContent = cmd.role || '';
+      if (this.el.inspCmdAvatar) {
+        let portraitUrl = null;
+        if (cmd.id === 'hipmangi') {
+          const sheet = this.renderer && this.renderer.hipmangi;
+          if (sheet && sheet.ready) portraitUrl = sheet.getDataURL('portrait_confident') || sheet.getDataURL('front_idle');
+        } else if (CommanderArt && typeof CommanderArt.getPortraitUrl === 'function') {
+          portraitUrl = CommanderArt.getPortraitUrl(cmd.id);
+        }
+        this.el.inspCmdAvatar.innerHTML = portraitUrl
+          ? `<img src="${portraitUrl}" alt="${cmd.name}" />`
+          : `<span>${cmd.emoji || '📣'}</span>`;
+      }
+      if (this.el.inspCmdPassive) {
+        this.el.inspCmdPassive.innerHTML = `<strong>✨ 지휘 오라</strong><br/>${cmd.passiveDesc || ''}`;
+      }
+      if (this.el.inspCmdUlt && cmd.ultimate) {
+        const u = cmd.ultimate;
+        const limitTxt = u.maxUses ? ` · 판당 ${u.maxUses}회` : '';
+        this.el.inspCmdUlt.innerHTML = `<strong>${u.icon} [${u.name}]</strong> (쿨 ${u.cooldown}초${limitTxt})<br/>${u.desc || ''}`;
+      }
+    }
+
     updateInspector() {
       const t = this.selectedTower;
       if (!t) {
-        this.el.inspBox.classList.add('hidden');
+        this.el.inspBox.classList.add('is-empty', 'hidden');
+        this.renderInspectorCommanderInfo();
         return;
       }
 
-      this.el.inspBox.classList.remove('hidden');
+      this.el.inspBox.classList.remove('is-empty', 'hidden');
 
       const def = t.getDef();
       const stats = t.getStats();
