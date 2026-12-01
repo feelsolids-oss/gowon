@@ -430,6 +430,9 @@
       this.keysHeld = new Set();
       this.dragState = null;
       this._lastDropAt = 0;
+      if (this.simMode && document.body) {
+        document.body.classList.add('sim-mode');
+      }
 
       this.resetState(this.selectedMapId);
       this.cacheDOM();
@@ -1163,6 +1166,7 @@
         btnTutorialSkip: document.getElementById('btn-tutorial-skip'),
         bottomDock: document.querySelector('.bottom-dock'),
         canvasStage: document.querySelector('.canvas-stage'),
+        canvasFitWrap: document.querySelector('.canvas-fit-wrap'),
         towerDragGhost: document.getElementById('tower-drag-ghost'),
 
         exitConfirmOverlay: document.getElementById('exit-confirm-overlay'),
@@ -3111,6 +3115,8 @@
       this.updateInspector();
       this.updateWavePreview();
       this.startTutorialIfEligible();
+      this.fitCanvasToStage();
+      requestAnimationFrame(() => this.fitCanvasToStage());
     }
 
     enterLobby() {
@@ -3598,6 +3604,8 @@
         btn.dataset.tower = id;
         const effCost = this.getEffectiveTowerCost(id);
         const isFirstDisc = effCost < def.cost;
+        const shortDockName = def.name.replace(/^진안\s+/, '');
+        btn.title = `${def.name} (🪙${effCost})`;
         btn.innerHTML = `
           <div class="shop-avatar" style="background:${def.bgColor}">
             <span class="shop-hotkey">${i + 1}</span>
@@ -3605,10 +3613,10 @@
           </div>
           <div class="shop-info">
             <div class="shop-top">
-              <span class="shop-name">${def.name}</span>
+              <span class="shop-name">${shortDockName}</span>
               <span class="shop-badges">
                 <span class="shop-count">0/${def.maxCount}</span>
-                <span class="shop-cost">${isFirstDisc ? `🏷️🪙${effCost}` : `🪙 ${effCost}`}</span>
+                <span class="shop-cost">${isFirstDisc ? `🏷️${effCost}` : `🪙${effCost}`}</span>
               </span>
             </div>
             <div class="shop-desc">${def.shortDesc}</div>
@@ -3976,6 +3984,16 @@
         }
       });
 
+      window.addEventListener('resize', () => this.fitCanvasToStage());
+      window.addEventListener('orientationchange', () => {
+        setTimeout(() => this.fitCanvasToStage(), 120);
+      });
+      if (typeof ResizeObserver !== 'undefined' && this.el && this.el.canvasFitWrap) {
+        this._canvasResizeObserver = new ResizeObserver(() => this.fitCanvasToStage());
+        this._canvasResizeObserver.observe(this.el.canvasFitWrap);
+      }
+      this.fitCanvasToStage();
+
       window.addEventListener('keyup', (e) => {
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         if (this.keysHeld) this.keysHeld.delete(k);
@@ -4035,6 +4053,22 @@
           this.upgradeSelectedTower();
         }
       });
+    }
+
+    fitCanvasToStage() {
+      if (!this.canvas || !this.el || !this.el.canvasFitWrap) return;
+      const wrap = this.el.canvasFitWrap;
+      const availW = wrap.clientWidth;
+      const availH = wrap.clientHeight;
+      if (availW <= 0 || availH <= 0) return;
+
+      // 900x600 (3:2) 비율을 유지하면서 컨테이너 안에 꽉 차게 스케일링
+      // canvas DOM 박스 자체가 정확히 3:2이므로 getBoundingClientRect() 좌표 변환 오차 0px 보장
+      const scale = Math.min(availW / CONST.WIDTH, availH / CONST.HEIGHT);
+      const targetW = Math.max(120, Math.floor(CONST.WIDTH * scale));
+      const targetH = Math.max(80, Math.floor(CONST.HEIGHT * scale));
+      this.canvas.style.width = `${targetW}px`;
+      this.canvas.style.height = `${targetH}px`;
     }
 
     getCanvasCoords(e) {
@@ -4142,8 +4176,11 @@
         ds.moved = true;
       }
 
-      // 스마트폰 터치 시 손가락에 가리지 않도록 타겟/프리뷰를 손가락 위로 살짝 띄움
-      const touchOffsetY = ds.pointerType === 'touch' ? 52 : 0;
+      // 스마트폰 터치 시 손가락에 가리지 않도록 타겟/프리뷰를 캔버스 높이에 비례해 손가락 위로 띄움
+      const canvasRect = this.canvas ? this.canvas.getBoundingClientRect() : null;
+      const touchOffsetY = ds.pointerType === 'touch'
+        ? Math.round(Math.max(36, Math.min(52, (canvasRect && canvasRect.height > 0 ? canvasRect.height : 280) * 0.16)))
+        : 0;
       const sampleX = clientX;
       const sampleY = clientY - touchOffsetY;
 
@@ -4253,7 +4290,8 @@
           return;
         }
 
-        this.selectedTower = res.tower;
+        // 드래그 배치 직후에는 연속 배치가 편하도록 하단 출격 덱을 유지 (배치된 구조물 탭 시 즉시 업그레이드 오버레이 표시)
+        this.selectedTower = null;
         this.selectedByProximity = false;
         this.updateHUD();
         this.updateShopHighlight();
@@ -4478,7 +4516,8 @@
         ) {
           this.placingType = null;
         }
-        this.selectedTower = res.tower;
+        // 드래그 배치 직후에는 연속 배치가 편하도록 하단 출격 덱을 유지 (배치된 구조물 탭 시 즉시 업그레이드 오버레이 표시)
+        this.selectedTower = null;
         this.selectedByProximity = false;
         this.updateHUD();
         this.updateShopHighlight();
@@ -5294,14 +5333,14 @@
       this.el.lives.textContent = this.lives;
       this.el.coins.textContent = this.coins;
       this.el.wave.textContent = this.wave;
-      this.el.waveMax.textContent = this.endlessMode ? ' / ∞' : ` / ${this.getMaxWaves()}`;
+      this.el.waveMax.textContent = this.endlessMode ? '/∞' : `/${this.getMaxWaves()}`;
       this.el.mapCornerBadge.textContent = `${this.mapDef.icon} ${this.mapDef.name} · ${diff.name}`;
 
       const totalTowers = this.towers.length;
       const atGlobalLimit = totalTowers >= CONST.MAX_TOTAL_TOWERS;
-      this.el.towerCount.textContent = `${totalTowers} / ${CONST.MAX_TOTAL_TOWERS}`;
+      this.el.towerCount.textContent = `${totalTowers}/${CONST.MAX_TOTAL_TOWERS}`;
       this.el.limitPill.classList.toggle('at-limit', atGlobalLimit);
-      this.el.shopTotalLimit.textContent = `배치 ${totalTowers} / ${CONST.MAX_TOTAL_TOWERS}`;
+      this.el.shopTotalLimit.textContent = `${totalTowers} / ${CONST.MAX_TOTAL_TOWERS}`;
       this.el.shopTotalLimit.classList.toggle('at-limit', atGlobalLimit);
 
       if (this.el.hudWaveMods && WAVE_MODS) {
@@ -5323,31 +5362,35 @@
 
       let urgent = false;
       if (this.wave === 0) {
-        this.el.timer.textContent = '대기 중';
+        this.el.timer.textContent = '대기';
       } else if (this.waveActive) {
         if (this.hasNextWave()) {
           this.el.timer.textContent = formatTimer(this.waveTimer);
           urgent = this.waveTimer <= 5;
         } else {
-          this.el.timer.textContent = '최종 웨이브';
+          this.el.timer.textContent = '최종';
         }
       } else if (this.hasNextWave() && this.intermissionTimer > 0) {
-        this.el.timer.textContent = `다음 ${formatTimer(this.intermissionTimer)}`;
+        this.el.timer.textContent = formatTimer(this.intermissionTimer);
         urgent = this.intermissionTimer <= 3;
       } else {
         this.el.timer.textContent = '완료';
       }
       this.el.timerPill.classList.toggle('urgent', urgent);
 
+      const showSkipInSlot = this.waveActive && this.hasNextWave();
+      this.el.btnWave.classList.toggle('hidden', showSkipInSlot);
+      this.el.btnSkip.classList.toggle('hidden', !showSkipInSlot);
+
       if (this.waveActive) {
         this.el.btnWave.disabled = true;
-        this.el.btnWave.textContent = '⚔️ 방어 중';
+        this.el.btnWave.textContent = '⚔️ 방어중';
       } else if (!this.hasNextWave()) {
         this.el.btnWave.disabled = true;
         this.el.btnWave.textContent = '🏁 완료';
       } else {
         this.el.btnWave.disabled = false;
-        this.el.btnWave.textContent = this.wave === 0 ? '▶ 웨이브 시작' : `▶ 웨이브 ${this.wave + 1}`;
+        this.el.btnWave.textContent = this.wave === 0 ? '▶ 시작' : `▶ W${this.wave + 1}`;
       }
 
       if (!this.waveActive || !this.hasNextWave()) {
@@ -5356,11 +5399,11 @@
       } else if (this.canSkipWave()) {
         const bonus = this.getCurrentSkipBonus();
         this.el.btnSkip.disabled = false;
-        this.el.btnSkip.textContent = `⏭️ 스킵 (+${bonus}🪙)`;
+        this.el.btnSkip.textContent = `⏭️ +${bonus}🪙`;
       } else {
         const waitSec = Math.max(1, Math.ceil(this.skipUnlockDelay - this.waveElapsed));
         this.el.btnSkip.disabled = true;
-        this.el.btnSkip.textContent = `⏭️ 스킵 (${waitSec}초)`;
+        this.el.btnSkip.textContent = `⏭️ ${waitSec}초`;
       }
 
       // 첫 번째 메인 스킬 슬롯: 선택된 지휘관 고유 궁극기 동적 표시
@@ -5368,8 +5411,8 @@
       const curUlt = curCmd.ultimate;
       if (this.el.skillSpaIcon) this.el.skillSpaIcon.textContent = curUlt.icon;
       if (this.el.skillSpaLabel) {
-        const usesTag = curUlt.maxUses ? ` (${this.ultUsesLeft ?? curUlt.maxUses}/${curUlt.maxUses})` : '';
-        this.el.skillSpaLabel.textContent = `${curUlt.name}${usesTag}`;
+        const usesTag = curUlt.maxUses ? `(${this.ultUsesLeft ?? curUlt.maxUses})` : '';
+        this.el.skillSpaLabel.textContent = `${curUlt.name.replace(/\s+/g, '')}${usesTag}`;
       }
       if (this.el.btnSkillSpa) {
         if (curUlt.btnGradient) this.el.btnSkillSpa.style.background = curUlt.btnGradient;
@@ -5382,24 +5425,24 @@
       this.el.btnSkillSpa.classList.toggle('ult-active', ultRunning);
       if (ultExhausted) {
         this.el.btnSkillSpa.classList.add('cooldown');
-        this.el.skillSpaCd.textContent = `소진 (0/${curUlt.maxUses})`;
+        this.el.skillSpaCd.textContent = '0회';
       } else if (ultRunning) {
         this.el.btnSkillSpa.classList.add('cooldown');
-        this.el.skillSpaCd.textContent = `발동 ${Math.ceil(this.ultActiveTimer)}초`;
+        this.el.skillSpaCd.textContent = `${Math.ceil(this.ultActiveTimer)}s`;
       } else if (this.spaCooldown > 0) {
         this.el.btnSkillSpa.classList.add('cooldown');
-        this.el.skillSpaCd.textContent = `${Math.ceil(this.spaCooldown)}초`;
+        this.el.skillSpaCd.textContent = `${Math.ceil(this.spaCooldown)}s`;
       } else {
         this.el.btnSkillSpa.classList.remove('cooldown');
-        this.el.skillSpaCd.textContent = '준비됨';
+        this.el.skillSpaCd.textContent = '준비';
       }
 
       if (this.pagodaCooldown > 0) {
         this.el.btnSkillPagoda.classList.add('cooldown');
-        this.el.skillPagodaCd.textContent = `${Math.ceil(this.pagodaCooldown)}초`;
+        this.el.skillPagodaCd.textContent = `${Math.ceil(this.pagodaCooldown)}s`;
       } else {
         this.el.btnSkillPagoda.classList.remove('cooldown');
-        this.el.skillPagodaCd.textContent = '준비됨';
+        this.el.skillPagodaCd.textContent = '준비';
       }
 
       this.updateShopHighlight();
@@ -5432,7 +5475,7 @@
         if (countEl) countEl.textContent = `${curCount}/${def.maxCount}`;
         const costEl = btn.querySelector('.shop-cost');
         if (costEl) {
-          costEl.textContent = effCost < def.cost ? `🏷️🪙${effCost}` : `🪙 ${effCost}`;
+          costEl.textContent = effCost < def.cost ? `🏷️${effCost}` : `🪙${effCost}`;
         }
         const isDraggingThis = Boolean(this.dragState && this.dragState.active && this.dragState.towerId === id);
         btn.classList.toggle('selected', this.placingType === id);
