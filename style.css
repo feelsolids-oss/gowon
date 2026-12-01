@@ -2635,6 +2635,77 @@ html, body {
   margin-top: 2px;
 }
 
+.auth-link-btn {
+  background: none;
+  border: none;
+  color: #4f7240;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 2px 0 0;
+  align-self: center;
+}
+
+.auth-pin-notice {
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: #f2f9eb;
+  border: 1.5px solid #cde4ba;
+  color: #365928;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.auth-pin-box {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: #fff9e6;
+  border: 1.5px solid #ecd084;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-pin-box.registered {
+  background: #effae9;
+  border-color: #a9d999;
+}
+
+.auth-pin-status {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #7c540a;
+}
+
+.auth-pin-box.registered .auth-pin-status {
+  color: #256422;
+}
+
+.auth-pin-inline {
+  display: flex;
+  gap: 8px;
+}
+
+.auth-pin-inline input {
+  flex: 1;
+  border: 2px solid #d9e5c7;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  background: #fff;
+}
+
+.auth-pin-inline .action-btn {
+  padding: 6px 12px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 .auth-member-summary {
   background: #f5faee;
   border: 2px solid #d5e6c2;

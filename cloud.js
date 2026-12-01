@@ -37,22 +37,70 @@
   }
 
   function sanitizeSchoolId(schoolId, customName) {
-    if (schoolId === 'custom') {
-      const cleaned = String(customName || '')
-        .trim()
-        .replace(/\s+/g, ' ')
-        .slice(0, 28);
-      if (!cleaned) return { schoolId: 'none', schoolName: '일반·직장인 (학교 미소속)' };
-      return {
-        schoolId: `custom:${cleaned.toLowerCase().replace(/[^a-z0-9가-힣]/g, '').slice(0, 48) || 'etc'}`,
-        schoolName: cleaned,
-      };
+    if (typeof TD.normalizeJinanSchool === 'function') {
+      return TD.normalizeJinanSchool(schoolId, customName);
     }
-    const found = (TD.JINAN_SCHOOLS || []).find((s) => s.id === schoolId);
-    if (!found || found.id === 'none') {
-      return { schoolId: 'none', schoolName: '일반·직장인 (학교 미소속)' };
+    return { schoolId: 'none', schoolName: '일반 주민 (학교 미소속)', outsideSchoolNote: '' };
+  }
+
+  function validateBattleResult({
+    diffId = 'easy',
+    wave = 0,
+    kills = 0,
+    stars = 0,
+    isVictory = false,
+    playTimeSec = 0,
+    wallTimeSec = null,
+    brewCoinsReward = 0,
+  }) {
+    const lim = TD.ANTICHEAT_LIMITS || {
+      maxWave: 200,
+      minSimSecPerWave: 4.0,
+      minWallSecPerWave: 1.8,
+      maxKillsPerWave: 150,
+      baseKillSlack: 200,
+      maxSingleScore: { easy: 30000, molten: 65000, fallen: 120000 },
+      maxSingleBrewCoins: { easy: 1800, molten: 2800, fallen: 4500 },
+    };
+    const dId = diffId === 'fallen' || diffId === 'molten' ? diffId : 'easy';
+    const diffMult = dId === 'fallen' ? 3 : dId === 'molten' ? 2 : 1;
+    const w = Math.floor(Number(wave) || 0);
+    const k = Math.floor(Number(kills) || 0);
+    const st = Math.max(0, Math.min(3, Math.floor(Number(stars) || 0)));
+    const pSec = Math.floor(Number(playTimeSec) || 0);
+    const rCoins = Math.floor(Number(brewCoinsReward) || 0);
+
+    if (w < 1 || w > lim.maxWave) {
+      return { ok: false, reason: 'abnormal_wave', detail: `wave=${w}` };
     }
-    return { schoolId: found.id, schoolName: found.name };
+    if (k < 0 || k > w * lim.maxKillsPerWave + lim.baseKillSlack) {
+      return { ok: false, reason: 'abnormal_kills', detail: `kills=${k}, wave=${w}` };
+    }
+    const minSimSec = w <= 1 ? 3 : Math.floor(w * lim.minSimSecPerWave);
+    if (pSec < minSimSec || pSec > 86400) {
+      return { ok: false, reason: 'abnormal_play_time', detail: `playSec=${pSec} < min=${minSimSec}` };
+    }
+    if (wallTimeSec !== null && wallTimeSec !== undefined) {
+      const wSec = Number(wallTimeSec) || 0;
+      const minWall = w <= 1 ? 1.2 : w * lim.minWallSecPerWave;
+      if (wSec < minWall) {
+        return { ok: false, reason: 'abnormal_wall_time', detail: `wallSec=${wSec.toFixed(1)} < min=${minWall.toFixed(1)}` };
+      }
+    }
+    const maxCoins = (lim.maxSingleBrewCoins && lim.maxSingleBrewCoins[dId]) || 1800;
+    if (rCoins < 0 || rCoins > maxCoins) {
+      return { ok: false, reason: 'abnormal_brew_coins', detail: `coins=${rCoins} > cap=${maxCoins}` };
+    }
+    const computedScore =
+      w * 40 * diffMult +
+      k * 2 +
+      (isVictory ? 300 * diffMult : 0) +
+      st * 150 * diffMult;
+    const maxScore = (lim.maxSingleScore && lim.maxSingleScore[dId]) || 30000;
+    if (computedScore < 1 || computedScore > maxScore) {
+      return { ok: false, reason: 'abnormal_score', detail: `score=${computedScore} > cap=${maxScore}` };
+    }
+    return { ok: true, score: computedScore };
   }
 
   function translateAuthError(msg) {
@@ -117,6 +165,10 @@
 
     static formatDisplayId(emailOrId) {
       return formatDisplayId(emailOrId);
+    }
+
+    static validateBattleResult(params) {
+      return validateBattleResult(params);
     }
 
     loadStoredSession() {
@@ -213,12 +265,17 @@
       }
     }
 
-    async signUp({ username, email, password, nickname, regionId, schoolId, customSchoolName }) {
+    async signUp({ username, email, password, recoveryPin, nickname, regionId, schoolId, customSchoolName }) {
       if (!this.isConfigured()) return { ok: false, error: '클라우드 설정이 비어 있습니다.' };
       const norm = normalizeUsernameToEmail(username !== undefined ? username : email);
       if (!norm.ok) return { ok: false, error: norm.error };
       const cleanNick = String(nickname || '').trim().slice(0, 20) || norm.username;
       if (!password || password.length < 6) return { ok: false, error: '비밀번호는 6자 이상이어야 합니다.' };
+
+      const cleanPin = String(recoveryPin || '').trim();
+      if (!/^\d{4}$/.test(cleanPin)) {
+        return { ok: false, error: '비밀번호 분실 대비용 4자리 숫자 복구 PIN을 입력해 주세요.' };
+      }
 
       const sch = sanitizeSchoolId(schoolId, customSchoolName);
       const regId = (TD.JINAN_REGIONS || []).some((r) => r.id === regionId) ? regionId : 'jinan_eup';
@@ -237,6 +294,7 @@
               region_id: regId,
               school_id: sch.schoolId,
               school_name: sch.schoolName,
+              outside_school_note: sch.outsideSchoolNote || '',
             },
           }),
         });
@@ -253,6 +311,7 @@
           regionId: regId,
           schoolId: sch.schoolId,
           schoolName: sch.schoolName,
+          customSchoolName: sch.outsideSchoolNote || '',
         };
 
         if (data.access_token && data.user) {
@@ -262,7 +321,13 @@
           if (!upRes.ok) {
             return { ok: false, error: upRes.error || '프로필 생성에 실패했습니다.' };
           }
-          return { ok: true, needsEmailConfirm: false, profile: this.profile };
+          const pinRes = await this.setRecoveryPin(cleanPin);
+          return {
+            ok: true,
+            needsEmailConfirm: false,
+            profile: this.profile,
+            pinSaved: Boolean(pinRes && pinRes.ok),
+          };
         }
 
         // Email confirmation is still ON in Supabase Dashboard
@@ -373,12 +438,7 @@
       const cleanNick = String(nickname || '').trim().slice(0, 20);
       if (!cleanNick) return { ok: false, error: '닉네임을 입력해 주세요.' };
 
-      let sch;
-      if (schoolName && schoolId && schoolId !== 'custom') {
-        sch = { schoolId, schoolName: String(schoolName).trim().slice(0, 32) };
-      } else {
-        sch = sanitizeSchoolId(schoolId, customSchoolName);
-      }
+      const sch = sanitizeSchoolId(schoolId, customSchoolName !== undefined ? customSchoolName : schoolName);
       const regId = (TD.JINAN_REGIONS || []).some((r) => r.id === regionId) ? regionId : 'jinan_eup';
 
       const { url } = getConfig();
@@ -394,6 +454,7 @@
             region_id: regId,
             school_id: sch.schoolId,
             school_name: sch.schoolName,
+            outside_school_note: sch.outsideSchoolNote || '',
             updated_at: new Date().toISOString(),
           }),
         });
@@ -405,6 +466,63 @@
         return { ok: true, profile: this.profile };
       } catch (_) {
         return { ok: false, error: '프로필 저장 중 네트워크 오류가 발생했습니다.' };
+      }
+    }
+
+    async setRecoveryPin(pin) {
+      if (!(await this.ensureValidToken())) return { ok: false, error: '로그인이 필요합니다.' };
+      const cleanPin = String(pin || '').trim();
+      if (!/^\d{4}$/.test(cleanPin)) {
+        return { ok: false, error: '복구 PIN은 숫자 4자리(0000~9999)로 입력해 주세요.' };
+      }
+      const { url } = getConfig();
+      try {
+        const res = await fetch(`${url}/functions/v1/recovery-pin`, {
+          method: 'POST',
+          headers: this.buildHeaders(true),
+          body: JSON.stringify({ action: 'set_pin', pin: cleanPin }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || '복구 PIN 저장에 실패했습니다.' };
+        }
+        if (this.profile) this.profile.has_recovery_pin = true;
+        return { ok: true };
+      } catch (_) {
+        return { ok: false, error: '네트워크 오류로 복구 PIN을 저장하지 못했습니다.' };
+      }
+    }
+
+    async resetPasswordWithPin({ username, pin, newPassword }) {
+      if (!this.isConfigured()) return { ok: false, error: '클라우드 설정이 비어 있습니다.' };
+      const norm = normalizeUsernameToEmail(username);
+      if (!norm.ok) return { ok: false, error: norm.error };
+      const cleanPin = String(pin || '').trim();
+      if (!/^\d{4}$/.test(cleanPin)) {
+        return { ok: false, error: '4자리 숫자 복구 PIN을 입력해 주세요.' };
+      }
+      if (!newPassword || newPassword.length < 6) {
+        return { ok: false, error: '새 비밀번호는 6자 이상으로 입력해 주세요.' };
+      }
+      const { url } = getConfig();
+      try {
+        const res = await fetch(`${url}/functions/v1/recovery-pin`, {
+          method: 'POST',
+          headers: this.buildHeaders(false),
+          body: JSON.stringify({
+            action: 'reset_password',
+            username: norm.username,
+            pin: cleanPin,
+            newPassword,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || '비밀번호 재설정에 실패했습니다.' };
+        }
+        return { ok: true, message: data.message || '비밀번호가 변경되었습니다! 새 비밀번호로 로그인해 주세요.' };
+      } catch (_) {
+        return { ok: false, error: '네트워크 연결을 확인해 주세요.' };
       }
     }
 
@@ -430,6 +548,10 @@
 
     async pushCloudSave(saveData) {
       if (!saveData || !(await this.ensureValidToken())) return { ok: false };
+      const maxTotalCoins = (TD.ANTICHEAT_LIMITS && TD.ANTICHEAT_LIMITS.maxTotalBrewCoins) || 5000000;
+      if (typeof saveData.lobbyCoins === 'number' && (saveData.lobbyCoins < 0 || saveData.lobbyCoins > maxTotalCoins)) {
+        return { ok: false, reason: 'abnormal_brew_coins' };
+      }
       const { url } = getConfig();
       this.syncing = true;
       try {
@@ -453,12 +575,37 @@
       }
     }
 
-    async submitBattleScore({ mapId, diffId, wave, kills, stars, isVictory, isEndless, totalStars, clearedMaps }) {
-      if (!(await this.ensureValidToken())) return { ok: false };
-      if (!wave || wave < 1) return { ok: false };
+    async submitBattleScore({
+      mapId,
+      diffId,
+      wave,
+      kills,
+      stars,
+      isVictory,
+      isEndless,
+      totalStars,
+      clearedMaps,
+      playTimeSec,
+      wallTimeSec,
+      brewCoinsReward,
+    }) {
+      if (!(await this.ensureValidToken())) return { ok: false, reason: 'not_logged_in' };
+      const check = validateBattleResult({
+        diffId,
+        wave,
+        kills,
+        stars,
+        isVictory,
+        playTimeSec,
+        wallTimeSec,
+        brewCoinsReward,
+      });
+      if (!check.ok) {
+        return { ok: false, blocked: true, reason: check.reason, detail: check.detail };
+      }
       const { url } = getConfig();
       try {
-        const res = await fetch(`${url}/rest/v1/rpc/record_battle_score`, {
+        const res = await fetch(`${url}/rest/v1/rpc/record_battle_score_v2`, {
           method: 'POST',
           headers: this.buildHeaders(true),
           body: JSON.stringify({
@@ -471,9 +618,13 @@
             p_is_endless: Boolean(isEndless),
             p_total_stars: Math.max(0, Math.floor(totalStars || 0)),
             p_cleared_maps: Math.max(0, Math.floor(clearedMaps || 0)),
+            p_play_time_sec: Math.max(0, Math.floor(playTimeSec || 0)),
           }),
         });
-        if (!res.ok) return { ok: false };
+        if (!res.ok) {
+          const errObj = await res.json().catch(() => ({}));
+          return { ok: false, blocked: true, reason: errObj.message || 'server_rejected' };
+        }
         const data = await res.json().catch(() => null);
         if (data && this.profile) {
           this.profile.total_score = data.total_score ?? this.profile.total_score;
@@ -483,7 +634,7 @@
         }
         return { ok: true, result: data };
       } catch (_) {
-        return { ok: false };
+        return { ok: false, reason: 'network_error' };
       }
     }
 

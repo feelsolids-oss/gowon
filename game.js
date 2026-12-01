@@ -20,6 +20,8 @@
     RESEARCH_NODES,
     JINAN_REGIONS,
     JINAN_SCHOOLS,
+    normalizeJinanSchool,
+    ANTICHEAT_LIMITS,
     CloudClient,
     getWaveDef,
     getWaveClearBonus,
@@ -635,7 +637,18 @@
       } catch (_) {}
     }
 
-    submitCloudBattleScore({ mapId, diffId, wave, kills, stars, isVictory, isEndless }) {
+    submitCloudBattleScore({
+      mapId,
+      diffId,
+      wave,
+      kills,
+      stars,
+      isVictory,
+      isEndless,
+      playTimeSec,
+      wallTimeSec,
+      brewCoinsReward,
+    }) {
       if (this.simMode || !this.cloud || !this.cloud.isLoggedIn() || !wave || wave < 1) return;
       const totalStars = this.getTotalStars();
       const clearedMaps = this.clearedMaps ? this.clearedMaps.size : 0;
@@ -650,8 +663,15 @@
           isEndless,
           totalStars,
           clearedMaps,
+          playTimeSec,
+          wallTimeSec,
+          brewCoinsReward,
         })
         .then((res) => {
+          if (res && res.blocked) {
+            this.showLobbyToast('⚠️ 비정상적인 전투 기록이 감지되어 대항전 랭킹 등록이 차단되었습니다.');
+            return;
+          }
           if (res && res.ok && res.result && typeof res.result.score === 'number') {
             this.cloud.leaderboards.loadedAt = 0; // 다음 대항전 탭 진입 시 최신화
             if (this.inLobby) {
@@ -744,22 +764,35 @@
         authMemberView: document.getElementById('auth-member-view'),
         authTabLogin: document.getElementById('auth-tab-login'),
         authTabSignup: document.getElementById('auth-tab-signup'),
+        authTabReset: document.getElementById('auth-tab-reset'),
         authForm: document.getElementById('auth-form'),
         authEmail: document.getElementById('auth-email'),
         authPassword: document.getElementById('auth-password'),
         authSignupFields: document.getElementById('auth-signup-fields'),
         authNickname: document.getElementById('auth-nickname'),
+        authPin: document.getElementById('auth-pin'),
         authRegion: document.getElementById('auth-region'),
         authSchool: document.getElementById('auth-school'),
         authCustomSchoolWrap: document.getElementById('auth-custom-school-wrap'),
         authCustomSchool: document.getElementById('auth-custom-school'),
         authFeedback: document.getElementById('auth-feedback'),
         btnAuthSubmit: document.getElementById('btn-auth-submit'),
+        btnGotoReset: document.getElementById('btn-goto-reset'),
+        authResetForm: document.getElementById('auth-reset-form'),
+        resetUsername: document.getElementById('reset-username'),
+        resetPin: document.getElementById('reset-pin'),
+        resetNewPassword: document.getElementById('reset-new-password'),
+        resetFeedback: document.getElementById('reset-feedback'),
+        btnResetSubmit: document.getElementById('btn-reset-submit'),
         authMemberNick: document.getElementById('auth-member-nick'),
         authMemberEmail: document.getElementById('auth-member-email'),
         authMemberTotal: document.getElementById('auth-member-total'),
         authMemberBest: document.getElementById('auth-member-best'),
         authMemberWave: document.getElementById('auth-member-wave'),
+        profPinBox: document.getElementById('prof-pin-box'),
+        profPinStatus: document.getElementById('prof-pin-status'),
+        profPinInput: document.getElementById('prof-pin-input'),
+        btnProfPinSave: document.getElementById('btn-prof-pin-save'),
         authProfileForm: document.getElementById('auth-profile-form'),
         profNickname: document.getElementById('prof-nickname'),
         profRegion: document.getElementById('prof-region'),
@@ -972,6 +1005,8 @@
       this.endlessMode = false;
       this.endlessStartKills = 0;
       this.endlessCombatSec = 0;
+      this.runStartedWallMs = 0;
+      this.endlessStartedWallMs = 0;
       this.exitModalOpen = false;
       this.exitRewardSettled = false;
       this._pausedBeforeExitModal = false;
@@ -1412,12 +1447,12 @@
       const fillSchool = (sel) => {
         if (!sel) return;
         sel.innerHTML = '';
-        const groups = ['일반', '초등학교', '중학교', '고등학교', '기타'];
+        const groups = ['초등', '중등', '고등', '기타'];
         for (const g of groups) {
           const items = schools.filter((s) => s.group === g);
           if (items.length === 0) continue;
           const og = document.createElement('optgroup');
-          og.label = g;
+          og.label = g === '기타' ? '기타' : `${g}학교`;
           for (const s of items) {
             const opt = document.createElement('option');
             opt.value = s.id;
@@ -1426,6 +1461,7 @@
           }
           sel.appendChild(og);
         }
+        sel.value = 'none';
       };
       fillRegion(this.el.authRegion);
       fillRegion(this.el.profRegion);
@@ -1445,19 +1481,30 @@
     }
 
     setAuthMode(mode) {
-      this.authMode = mode === 'signup' ? 'signup' : 'login';
+      this.authMode = mode === 'signup' ? 'signup' : mode === 'reset' ? 'reset' : 'login';
       if (this.el.authTabLogin) this.el.authTabLogin.classList.toggle('active', this.authMode === 'login');
       if (this.el.authTabSignup) this.el.authTabSignup.classList.toggle('active', this.authMode === 'signup');
+      if (this.el.authTabReset) this.el.authTabReset.classList.toggle('active', this.authMode === 'reset');
+
+      const isReset = this.authMode === 'reset';
+      if (this.el.authForm) this.el.authForm.classList.toggle('hidden', isReset);
+      if (this.el.authResetForm) this.el.authResetForm.classList.toggle('hidden', !isReset);
+      if (this.el.btnGotoReset) this.el.btnGotoReset.classList.toggle('hidden', this.authMode !== 'login');
+
       if (this.el.authSignupFields) {
         this.el.authSignupFields.classList.toggle('hidden', this.authMode !== 'signup');
       }
       if (this.el.authNickname) {
         this.el.authNickname.required = this.authMode === 'signup';
       }
+      if (this.el.authPin) {
+        this.el.authPin.required = this.authMode === 'signup';
+      }
       if (this.el.btnAuthSubmit) {
         this.el.btnAuthSubmit.textContent = this.authMode === 'signup' ? '✨ 아이디 만들고 대항전 참가' : '🔑 로그인하기';
       }
-      this.showAuthFeedback(null, '');
+      this.showAuthFeedback(this.el.authFeedback, '');
+      this.showAuthFeedback(this.el.resetFeedback, '');
     }
 
     showAuthFeedback(el, msg, isSuccess = false) {
@@ -1491,23 +1538,29 @@
       if (this.el.authMemberBest) this.el.authMemberBest.textContent = Number(p.best_score || 0).toLocaleString();
       if (this.el.authMemberWave) this.el.authMemberWave.textContent = `W${p.best_wave || 0}`;
 
+      // 복구 PIN 등록 여부 안내
+      const hasPin = Boolean(p.has_recovery_pin);
+      if (this.el.profPinBox) this.el.profPinBox.classList.toggle('registered', hasPin);
+      if (this.el.profPinStatus) {
+        this.el.profPinStatus.textContent = hasPin
+          ? '🔒 4자리 복구 PIN 등록 완료 (원할 때 새 4자리 숫자로 변경 가능)'
+          : '⚠️ 복구 PIN 미등록 · 비밀번호 분실 대비 4자리 숫자를 지금 등록해 주세요!';
+      }
+      if (this.el.btnProfPinSave) {
+        this.el.btnProfPinSave.textContent = hasPin ? '🔒 PIN 변경' : '🔒 PIN 등록';
+      }
+
       if (this.el.profNickname) this.el.profNickname.value = p.nickname || '';
       if (this.el.profRegion) this.el.profRegion.value = p.region_id || 'jinan_eup';
 
       if (this.el.profSchool) {
-        const knownSchool = (JINAN_SCHOOLS || []).some((s) => s.id === p.school_id && s.id !== 'custom');
-        if (knownSchool) {
-          this.el.profSchool.value = p.school_id;
-          if (this.el.profCustomSchoolWrap) this.el.profCustomSchoolWrap.classList.add('hidden');
-          if (this.el.profCustomSchool) this.el.profCustomSchool.value = '';
-        } else if (p.school_id && String(p.school_id).startsWith('custom:')) {
-          this.el.profSchool.value = 'custom';
-          if (this.el.profCustomSchoolWrap) this.el.profCustomSchoolWrap.classList.remove('hidden');
-          if (this.el.profCustomSchool) this.el.profCustomSchool.value = p.school_name || '';
-        } else {
-          this.el.profSchool.value = 'none';
-          if (this.el.profCustomSchoolWrap) this.el.profCustomSchoolWrap.classList.add('hidden');
-        }
+        const norm = typeof normalizeJinanSchool === 'function'
+          ? normalizeJinanSchool(p.school_id, p.outside_school_note || p.school_name)
+          : { schoolId: p.school_id || 'none', outsideSchoolNote: p.outside_school_note || '' };
+        this.el.profSchool.value = norm.schoolId;
+        const isOutside = norm.schoolId === 'outside';
+        if (this.el.profCustomSchoolWrap) this.el.profCustomSchoolWrap.classList.toggle('hidden', !isOutside);
+        if (this.el.profCustomSchool) this.el.profCustomSchool.value = isOutside ? (p.outside_school_note || norm.outsideSchoolNote || '') : '';
       }
       this.showAuthFeedback(this.el.profFeedback, '');
     }
@@ -1523,10 +1576,19 @@
       try {
         if (this.authMode === 'signup') {
           const nickname = this.el.authNickname ? this.el.authNickname.value.trim() : '';
+          const recoveryPin = this.el.authPin ? this.el.authPin.value.trim() : '';
           const regionId = this.el.authRegion ? this.el.authRegion.value : 'jinan_eup';
           const schoolId = this.el.authSchool ? this.el.authSchool.value : 'none';
           const customSchoolName = this.el.authCustomSchool ? this.el.authCustomSchool.value.trim() : '';
-          const res = await this.cloud.signUp({ username, password, nickname, regionId, schoolId, customSchoolName });
+          const res = await this.cloud.signUp({
+            username,
+            password,
+            recoveryPin,
+            nickname,
+            regionId,
+            schoolId,
+            customSchoolName,
+          });
           if (!res.ok) {
             this.showAuthFeedback(this.el.authFeedback, res.error, false);
             return;
@@ -1537,7 +1599,8 @@
           }
           await this.cloud.pushCloudSave(this.serializeProfile());
           this.sound.upgrade();
-          this.showLobbyToast(`🎉 환영합니다, ${this.cloud.profile?.nickname || nickname}님! 클라우드 저장이 활성화됐어요.`);
+          const pinNote = res.pinSaved ? ' (복구 PIN 등록 완료 🔒)' : ' (내 정보에서 복구 PIN을 다시 확인해 주세요)';
+          this.showLobbyToast(`🎉 환영합니다, ${this.cloud.profile?.nickname || nickname}님!${pinNote}`);
           this.cloud.leaderboards.loadedAt = 0;
           this.toggleAuthModal(false);
           this.renderLobby();
@@ -1553,13 +1616,66 @@
             await this.cloud.pushCloudSave(this.serializeProfile());
           }
           this.sound.upgrade();
-          this.showLobbyToast(`☁️ ${this.cloud.profile?.nickname || '수호자'}님 로그인 & 데이터 동기화 완료!`);
+          const needPinHint = this.cloud.profile && !this.cloud.profile.has_recovery_pin
+            ? ' · 내 계정에서 4자리 복구 PIN을 등록해 두세요!'
+            : '';
+          this.showLobbyToast(`☁️ ${this.cloud.profile?.nickname || '수호자'}님 로그인 & 동기화 완료!${needPinHint}`);
           this.cloud.leaderboards.loadedAt = 0;
           this.toggleAuthModal(false);
           this.renderLobby();
         }
       } finally {
         if (this.el.btnAuthSubmit) this.el.btnAuthSubmit.disabled = false;
+      }
+    }
+
+    async handlePasswordReset(e) {
+      e.preventDefault();
+      if (!this.cloud) return;
+      const username = this.el.resetUsername ? this.el.resetUsername.value.trim() : '';
+      const pin = this.el.resetPin ? this.el.resetPin.value.trim() : '';
+      const newPassword = this.el.resetNewPassword ? this.el.resetNewPassword.value : '';
+      if (this.el.btnResetSubmit) this.el.btnResetSubmit.disabled = true;
+      this.showAuthFeedback(this.el.resetFeedback, '⏳ 복구 PIN 확인 중...', true);
+
+      try {
+        const res = await this.cloud.resetPasswordWithPin({ username, pin, newPassword });
+        if (!res.ok) {
+          this.showAuthFeedback(this.el.resetFeedback, res.error, false);
+          return;
+        }
+        this.sound.upgrade();
+        if (this.el.resetPin) this.el.resetPin.value = '';
+        if (this.el.resetNewPassword) this.el.resetNewPassword.value = '';
+        if (this.el.authEmail) this.el.authEmail.value = username;
+        if (this.el.authPassword) this.el.authPassword.value = '';
+        this.setAuthMode('login');
+        this.showAuthFeedback(this.el.authFeedback, `✅ ${res.message}`, true);
+      } finally {
+        if (this.el.btnResetSubmit) this.el.btnResetSubmit.disabled = false;
+      }
+    }
+
+    async handleSaveRecoveryPin() {
+      if (!this.cloud || !this.cloud.isLoggedIn()) return;
+      const pin = this.el.profPinInput ? this.el.profPinInput.value.trim() : '';
+      if (!/^\d{4}$/.test(pin)) {
+        this.showAuthFeedback(this.el.profFeedback, '복구 PIN은 숫자 4자리(0000~9999)로 입력해 주세요.', false);
+        return;
+      }
+      if (this.el.btnProfPinSave) this.el.btnProfPinSave.disabled = true;
+      try {
+        const res = await this.cloud.setRecoveryPin(pin);
+        if (!res.ok) {
+          this.showAuthFeedback(this.el.profFeedback, res.error, false);
+          return;
+        }
+        if (this.el.profPinInput) this.el.profPinInput.value = '';
+        this.sound.upgrade();
+        this.renderAuthModal();
+        this.showAuthFeedback(this.el.profFeedback, '🔒 4자리 복구 PIN이 안전하게 저장되었습니다!', true);
+      } finally {
+        if (this.el.btnProfPinSave) this.el.btnProfPinSave.disabled = false;
       }
     }
 
@@ -2159,6 +2275,31 @@
 
       const mapId = this.selectedMapId;
       const diffId = this.selectedDifficultyId;
+      const submitWave = r.isEndless ? r.extraWaves : r.completedWaves;
+      const wallTimeSec = r.isEndless
+        ? (this.endlessStartedWallMs ? (Date.now() - this.endlessStartedWallMs) / 1000 : null)
+        : (this.runStartedWallMs ? (Date.now() - this.runStartedWallMs) / 1000 : null);
+
+      let acCheck = { ok: true };
+      if (submitWave >= 1 && CloudClient) {
+        acCheck = CloudClient.validateBattleResult({
+          diffId,
+          wave: submitWave,
+          kills: r.kills,
+          stars: 0,
+          isVictory: false,
+          playTimeSec: r.combatSec,
+          wallTimeSec,
+          brewCoinsReward: r.total,
+        });
+      }
+
+      if (!acCheck.ok) {
+        this.enterLobby();
+        this.showLobbyToast('⚠️ 비정상적인 전투 수치가 감지되어 브루코인 정산 및 랭킹 등록이 무효 처리되었습니다.');
+        return;
+      }
+
       if (!this.records[mapId]) this.records[mapId] = {};
       const prevRec = this.records[mapId][diffId] || {
         stars: 0,
@@ -2178,19 +2319,19 @@
         this.lobbyCoins += r.total;
       }
       this.saveProfile();
-      if (r.completedWaves >= 1) {
-        const submitWave = r.isEndless ? r.extraWaves : r.completedWaves;
-        if (submitWave >= 1) {
-          this.submitCloudBattleScore({
-            mapId,
-            diffId,
-            wave: submitWave,
-            kills: r.kills,
-            stars: 0,
-            isVictory: false,
-            isEndless: r.isEndless,
-          });
-        }
+      if (submitWave >= 1) {
+        this.submitCloudBattleScore({
+          mapId,
+          diffId,
+          wave: submitWave,
+          kills: r.kills,
+          stars: 0,
+          isVictory: false,
+          isEndless: r.isEndless,
+          playTimeSec: r.combatSec,
+          wallTimeSec,
+          brewCoinsReward: r.total,
+        });
       }
       this.enterLobby();
 
@@ -2367,18 +2508,30 @@
       if (this.el.authTabSignup) {
         this.el.authTabSignup.addEventListener('click', () => this.setAuthMode('signup'));
       }
+      if (this.el.authTabReset) {
+        this.el.authTabReset.addEventListener('click', () => this.setAuthMode('reset'));
+      }
+      if (this.el.btnGotoReset) {
+        this.el.btnGotoReset.addEventListener('click', () => this.setAuthMode('reset'));
+      }
       if (this.el.authSchool && this.el.authCustomSchoolWrap) {
         this.el.authSchool.addEventListener('change', () => {
-          this.el.authCustomSchoolWrap.classList.toggle('hidden', this.el.authSchool.value !== 'custom');
+          this.el.authCustomSchoolWrap.classList.toggle('hidden', this.el.authSchool.value !== 'outside');
         });
       }
       if (this.el.profSchool && this.el.profCustomSchoolWrap) {
         this.el.profSchool.addEventListener('change', () => {
-          this.el.profCustomSchoolWrap.classList.toggle('hidden', this.el.profSchool.value !== 'custom');
+          this.el.profCustomSchoolWrap.classList.toggle('hidden', this.el.profSchool.value !== 'outside');
         });
       }
       if (this.el.authForm) {
         this.el.authForm.addEventListener('submit', (e) => this.handleAuthSubmit(e));
+      }
+      if (this.el.authResetForm) {
+        this.el.authResetForm.addEventListener('submit', (e) => this.handlePasswordReset(e));
+      }
+      if (this.el.btnProfPinSave) {
+        this.el.btnProfPinSave.addEventListener('click', () => this.handleSaveRecoveryPin());
       }
       if (this.el.authProfileForm) {
         this.el.authProfileForm.addEventListener('submit', (e) => this.handleProfileSave(e));
@@ -2481,6 +2634,7 @@
         this.endlessMode = true;
         this.endlessStartKills = this.totalKills;
         this.endlessCombatSec = 0;
+        this.endlessStartedWallMs = Date.now();
         this.exitRewardSettled = false;
         this.gameOver = false;
         this.intermissionTimer = CONST.INTERMISSION_SECONDS;
@@ -3029,6 +3183,9 @@
       if (!this.hasNextWave()) return;
 
       this.wave += 1;
+      if (this.wave === 1 && !this.runStartedWallMs) {
+        this.runStartedWallMs = Date.now();
+      }
       this.waveActive = true;
       this.intermissionTimer = 0;
 
@@ -3791,15 +3948,37 @@
         };
       }
 
-      const rewardCoins = isVictory
+      let rewardCoins = isVictory
         ? diff.rewardCoins
         : this.endlessMode
           ? this.calculateExitReward().total
           : Math.max(15, Math.round((this.wave / maxW) * diff.rewardCoins * 0.65));
       this.exitRewardSettled = true;
 
+      const isEndlessDefeat = Boolean(this.endlessMode && !isVictory);
+      const submitWave = isEndlessDefeat ? Math.max(0, this.wave - maxW) : this.wave;
+      const submitKills = isEndlessDefeat ? Math.max(0, this.totalKills - (this.endlessStartKills || 0)) : this.totalKills;
+      const playTimeSec = Math.floor(isEndlessDefeat ? (this.endlessCombatSec || 0) : (this.runTimeSec || 0));
+      const wallTimeSec = isEndlessDefeat
+        ? (this.endlessStartedWallMs ? (Date.now() - this.endlessStartedWallMs) / 1000 : null)
+        : (this.runStartedWallMs ? (Date.now() - this.runStartedWallMs) / 1000 : null);
+
+      let acCheck = { ok: true };
+      if (submitWave >= 1 && CloudClient) {
+        acCheck = CloudClient.validateBattleResult({
+          diffId,
+          wave: submitWave,
+          kills: submitKills,
+          stars: earnedStars,
+          isVictory,
+          playTimeSec,
+          wallTimeSec,
+          brewCoinsReward: rewardCoins,
+        });
+      }
+
       let dailyBonus = 0;
-      if (this.isDailyRun && this.daily) {
+      if (acCheck.ok && this.isDailyRun && this.daily) {
         const todayKey = this.getActiveDailyDateKey();
         this.daily.bestWave = Math.max(this.daily.bestWave || 0, this.wave);
         this.daily.bestStars = Math.max(this.daily.bestStars || 0, earnedStars);
@@ -3820,43 +3999,45 @@
         }
       }
 
+      if (!acCheck.ok) {
+        rewardCoins = 0;
+        dailyBonus = 0;
+      }
+
       const totalRewardCoins = rewardCoins + dailyBonus;
       this.lobbyCoins += totalRewardCoins;
-      if (isVictory) {
+      if (acCheck.ok && isVictory) {
         this.clearedMaps.add(mapId);
         this.clearedModes.add(`${mapId}:${diffId}`);
       }
-      const newAchs = this.checkAchievements('result', {
-        isVictory,
-        mapId,
-        diffId,
-        isNoLeak,
-        placedTypes: [...(this.runPlacedTypes || [])],
-        isDaily: this.isDailyRun,
-      });
+      const newAchs = acCheck.ok
+        ? this.checkAchievements('result', {
+            isVictory,
+            mapId,
+            diffId,
+            isNoLeak,
+            placedTypes: [...(this.runPlacedTypes || [])],
+            isDaily: this.isDailyRun,
+          })
+        : [];
       const achRewardCoins = newAchs.reduce((s, a) => s + a.reward, 0);
       if (isVictory) {
         this.renderEncyclopedia();
       }
       this.saveProfile();
-      if (this.wave >= 1) {
-        const submitWave = this.endlessMode && !isVictory
-          ? Math.max(0, this.wave - maxW)
-          : this.wave;
-        const submitKills = this.endlessMode && !isVictory
-          ? Math.max(0, this.totalKills - (this.endlessStartKills || 0))
-          : this.totalKills;
-        if (submitWave >= 1) {
-          this.submitCloudBattleScore({
-            mapId,
-            diffId,
-            wave: submitWave,
-            kills: submitKills,
-            stars: earnedStars,
-            isVictory,
-            isEndless: Boolean(this.endlessMode && !isVictory),
-          });
-        }
+      if (acCheck.ok && submitWave >= 1) {
+        this.submitCloudBattleScore({
+          mapId,
+          diffId,
+          wave: submitWave,
+          kills: submitKills,
+          stars: earnedStars,
+          isVictory,
+          isEndless: isEndlessDefeat,
+          playTimeSec,
+          wallTimeSec,
+          brewCoinsReward: totalRewardCoins,
+        });
       }
 
       this.el.resultOverlay.classList.remove('hidden');
@@ -3887,13 +4068,17 @@
         this.sound.victory();
         this.el.resultEmoji.textContent = '🎉⛰️';
         this.el.resultTitle.textContent = `${diff.badge} 클리어!`;
-        this.el.resultDesc.textContent = `${this.mapDef.name} 수호 성공! 로비 상점에서 새 타워를 해금해 보세요!`;
+        this.el.resultDesc.textContent = acCheck.ok
+          ? `${this.mapDef.name} 수호 성공! 로비 상점에서 새 타워를 해금해 보세요!`
+          : '⚠️ 비정상적인 전투 수치가 감지되어 브루코인 및 대항전 점수 정산이 무효 처리되었습니다.';
         this.el.btnEndless.classList.remove('hidden');
       } else {
         this.sound.defeat();
         this.el.resultEmoji.textContent = '🌧️⛰️';
         this.el.resultTitle.textContent = `${this.mapDef.goalName} 방어 실패...`;
-        this.el.resultDesc.textContent = `도달 웨이브 보상으로 💰+${rewardCoins} 브루코인을 획득했어요!`;
+        this.el.resultDesc.textContent = acCheck.ok
+          ? `도달 웨이브 보상으로 💰+${rewardCoins} 브루코인을 획득했어요!`
+          : '⚠️ 비정상적인 전투 수치가 감지되어 브루코인 및 대항전 점수 정산이 무효 처리되었습니다.';
         this.el.btnEndless.classList.add('hidden');
       }
     }

@@ -1649,12 +1649,33 @@
       if (stage === 'cloud') {
         const regions = window.JinanTD.JINAN_REGIONS || [];
         const schools = window.JinanTD.JINAN_SCHOOLS || [];
+        const normSchool = window.JinanTD.normalizeJinanSchool;
         const cfg = window.JinanTD.SUPABASE_CONFIG || {};
+        const elemCnt = schools.filter((s) => s.group === '초등').length;
+        const midCnt = schools.filter((s) => s.group === '중등').length;
+        const highCnt = schools.filter((s) => s.group === '고등').length;
+        const etcCnt = schools.filter((s) => s.group === '기타').length;
         assert(
-          'C1 진안 읍·면(12) · 학교(32) · Supabase 설정 로드',
-          regions.length === 12 && schools.length === 32 && Boolean(cfg.url && cfg.publishableKey),
-          `regions=${regions.length}, schools=${schools.length}, hasUrl=${Boolean(cfg.url)}`
+          'C1 진안 표준 학교(초15/중11/고5/기타2=33) · 읍면(12) 로드',
+          regions.length === 12 && elemCnt === 15 && midCnt === 11 && highCnt === 5 && etcCnt === 2 && Boolean(cfg.url && cfg.publishableKey),
+          `regions=${regions.length}, 초=${elemCnt}/중=${midCnt}/고=${highCnt}/기타=${etcCnt}`
         );
+
+        // C2: 학교명 약칭/구명칭 표준 정규화 & 관외 학교 통합 검증
+        const n1 = normSchool('', '진안초교');
+        const n2 = normSchool('', '진안여자중학교');
+        const n3 = normSchool('', '진안공고');
+        const n4 = normSchool('', '한방고');
+        const n5 = normSchool('outside', '전주덕진초');
+        const n6 = normSchool('outside', '진안초교'); // 관외 선택 후 실수로 진안초교 입력 시 자동 보정
+        const normOkAll =
+          n1.schoolId === 'jinan_es' && n1.schoolName === '진안초' &&
+          n2.schoolId === 'jinan_girls_ms' && n2.schoolName === '진안여중' &&
+          n3.schoolId === 'jinan_tech_hs' && n3.schoolName === '진안공업고' &&
+          n4.schoolId === 'korea_hanbang_hs' && n4.schoolName === '한국한방고' &&
+          n5.schoolId === 'outside' && n5.schoolName === '관외 학교' && n5.outsideSchoolNote === '전주덕진초' &&
+          n6.schoolId === 'jinan_es' && n6.schoolName === '진안초';
+        assert('C2 학교명 표준 정규화 (약칭→표준명 & 관외 통합)', normOkAll, `진안초교→${n1.schoolName}, 여중→${n2.schoolName}, 관외→${n5.schoolName}`);
 
         const CC = window.JinanTD.CloudClient;
         const merged = CC.mergeProfiles(
@@ -1695,36 +1716,64 @@
           merged.records.maisan.easy.bestWave === 35 &&
           merged.records.maisan.easy.bestTime === 195 &&
           merged.stats.evolutionsCount === 2;
-        assert('C2 클라우드 세이브 v3 병합(mergeProfiles) 무손실 검증', mergeOk, `coins=${merged.lobbyCoins}, towers=${merged.unlockedTowers.length}, res=${merged.research.length}`);
+        assert('C3 클라우드 세이브 v3 무손실 병합(mergeProfiles)', mergeOk, `coins=${merged.lobbyCoins}, towers=${merged.unlockedTowers.length}, res=${merged.research.length}`);
 
-        // C3: 간편 아이디(이메일 불필요) 변환 + 계정 모달 & 소속 드롭다운 검증
-        const normOk = CC.normalizeUsernameToEmail('maisan_01');
-        const normBad = CC.normalizeUsernameToEmail('a!');
+        // C4: 간편 아이디 + 4자리 복구 PIN 입력란 + 비번 재설정 탭 + 관외 학교 선택 시에만 보조창 노출
+        const normIdOk = CC.normalizeUsernameToEmail('maisan_01');
+        const normIdBad = CC.normalizeUsernameToEmail('a!');
         const dispOk = CC.formatDisplayId('maisan_01@id.gowon.jinan.kr') === 'maisan_01';
-        const inputTypeText = document.getElementById('auth-email').type === 'text';
 
         game.enterLobby();
         game.toggleAuthModal(true, 'signup');
+        game.setAuthMode('signup'); // 이미 로그인된 세션에서도 게스트 폼 상태 검증
         const authVisible = !document.getElementById('auth-overlay').classList.contains('hidden');
-        const regionOpts = document.getElementById('auth-region').options.length;
+        const hasPinInput = Boolean(document.getElementById('auth-pin') && document.getElementById('auth-pin').required);
         const schoolOpts = document.getElementById('auth-school').options.length;
-        document.getElementById('auth-school').value = 'custom';
+        // 일반 학교 선택 시 보조창 숨김
+        document.getElementById('auth-school').value = 'jinan_es';
         document.getElementById('auth-school').dispatchEvent(new Event('change'));
-        const customShown = !document.getElementById('auth-custom-school-wrap').classList.contains('hidden');
+        const hiddenForLocal = document.getElementById('auth-custom-school-wrap').classList.contains('hidden');
+        // 관외 학교 선택 시에만 보조창 노출
+        document.getElementById('auth-school').value = 'outside';
+        document.getElementById('auth-school').dispatchEvent(new Event('change'));
+        const shownForOutside = !document.getElementById('auth-custom-school-wrap').classList.contains('hidden');
+        // 비밀번호 재설정 탭 전환 확인
+        game.setAuthMode('reset');
+        const resetFormVisible = !document.getElementById('auth-reset-form').classList.contains('hidden');
         game.toggleAuthModal(false);
         assert(
-          'C3 간편 아이디(비이메일) 변환 & 회원가입 모달·소속 드롭다운',
-          normOk.ok && normOk.email === 'maisan_01@id.gowon.jinan.kr' && !normBad.ok && dispOk && inputTypeText && authVisible && regionOpts === 12 && schoolOpts === 32 && customShown,
-          `email=${normOk.email}, badBlocked=${!normBad.ok}, disp=${dispOk}, typeText=${inputTypeText}, regions=${regionOpts}, schools=${schoolOpts}`
+          'C4 복구 PIN 4자리 · 비번 재설정 탭 · 관외 학교 조건부 보조창',
+          normIdOk.ok && !normIdBad.ok && dispOk && authVisible && hasPinInput && schoolOpts === 33 && hiddenForLocal && shownForOutside && resetFormVisible,
+          `pinReq=${hasPinInput}, opts=${schoolOpts}, localHide=${hiddenForLocal}, outsideShow=${shownForOutside}, resetTab=${resetFormVisible}`
         );
 
-        // C4: 로비 5번째 탭 진안 대항전 렌더링 검증
+        // C5: 클라이언트 어뷰징 방어 (시간 미달 / 킬 변조 / 브루코인 상한 초과 / 비정상 퇴장 무효화)
+        const vLegit = CC.validateBattleResult({ diffId: 'easy', wave: 25, kills: 240, stars: 3, isVictory: true, playTimeSec: 260, wallTimeSec: 130, brewCoinsReward: 350 });
+        const vFastWave = CC.validateBattleResult({ diffId: 'easy', wave: 25, kills: 240, stars: 3, isVictory: true, playTimeSec: 12, wallTimeSec: 6, brewCoinsReward: 350 });
+        const vFakeKills = CC.validateBattleResult({ diffId: 'easy', wave: 10, kills: 99999, stars: 0, isVictory: false, playTimeSec: 90, wallTimeSec: 50, brewCoinsReward: 100 });
+        const vFakeCoins = CC.validateBattleResult({ diffId: 'easy', wave: 10, kills: 100, stars: 0, isVictory: false, playTimeSec: 90, wallTimeSec: 50, brewCoinsReward: 99999 });
+        // 비정상 상태(W50인데 전투시간 5초)에서 confirmExitToLobby() 호출 시 브루코인 0원 무효 처리 검증
+        game.lobbyCoins = 100;
+        game.deployToBattle();
+        game.wave = 50;
+        game.waveActive = false;
+        game.runTimeSec = 5;
+        game.totalKills = 100;
+        game.confirmExitToLobby();
+        const cheatBlockedOnExit = game.lobbyCoins === 100;
+        assert(
+          'C5 점수·브루코인 어뷰징 방어 (시간미달/킬변조/코인상한 차단)',
+          vLegit.ok && !vFastWave.ok && vFastWave.reason === 'abnormal_play_time' && !vFakeKills.ok && !vFakeCoins.ok && cheatBlockedOnExit,
+          `legit=${vLegit.ok}, fast=${vFastWave.reason}, kills=${vFakeKills.reason}, coins=${vFakeCoins.reason}, exitBlocked=${cheatBlockedOnExit}`
+        );
+
+        // C6: 로비 5번째 탭 진안 대항전 렌더링 검증
         game.activeLobbyTab = 'ranking';
         game.renderLobby();
         const subtabCount = document.querySelectorAll('#lobby-loadout-grid .ranking-subtab').length;
         const hasBanner = Boolean(document.querySelector('#lobby-loadout-grid .ranking-banner'));
         game.activeLobbyTab = 'inventory';
-        assert('C4 로비 진안 대항전 탭 & 3개 랭킹 서브탭 렌더링', subtabCount === 3 && hasBanner, `subtabs=${subtabCount}, banner=${hasBanner}`);
+        assert('C6 로비 진안 대항전 탭 & 3개 랭킹 서브탭 렌더링', subtabCount === 3 && hasBanner, `subtabs=${subtabCount}, banner=${hasBanner}`);
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));

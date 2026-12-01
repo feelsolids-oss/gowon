@@ -2474,47 +2474,110 @@
   ];
 
   const JINAN_SCHOOLS = [
-    { id: 'none', name: '일반·직장인 (학교 미소속)', group: '일반' },
-    // 초등학교
-    { id: 'jinan_es', name: '진안초등학교', group: '초등학교' },
-    { id: 'jinan_jungang_es', name: '진안중앙초등학교', group: '초등학교' },
-    { id: 'ocheon_es', name: '오천초등학교', group: '초등학교' },
-    { id: 'maryeong_es', name: '마령초등학교', group: '초등학교' },
-    { id: 'bugwi_es', name: '부귀초등학교', group: '초등학교' },
-    { id: 'baegun_es', name: '백운초등학교', group: '초등학교' },
-    { id: 'seongsu_es', name: '성수초등학교', group: '초등학교' },
-    { id: 'ancheon_es', name: '안천초등학교', group: '초등학교' },
-    { id: 'donghyang_es', name: '동향초등학교', group: '초등학교' },
-    { id: 'sangjeon_es', name: '상전초등학교', group: '초등학교' },
-    { id: 'yongdam_es', name: '용담초등학교', group: '초등학교' },
-    { id: 'jeongcheon_es', name: '정천초등학교', group: '초등학교' },
-    { id: 'jucheon_es', name: '주천초등학교', group: '초등학교' },
-    { id: 'jorim_es', name: '조림초등학교', group: '초등학교' },
-    { id: 'jangseung_es', name: '장승초등학교', group: '초등학교' },
-    // 중학교
-    { id: 'jinan_ms', name: '진안중학교', group: '중학교' },
-    { id: 'jinan_girls_ms', name: '진안여자중학교', group: '중학교' },
-    { id: 'maryeong_ms', name: '마령중학교', group: '중학교' },
-    { id: 'bugwi_ms', name: '부귀중학교', group: '중학교' },
-    { id: 'baegun_ms', name: '백운중학교', group: '중학교' },
-    { id: 'seongsu_ms', name: '성수중학교', group: '중학교' },
-    { id: 'ancheon_ms', name: '안천중학교', group: '중학교' },
-    { id: 'donghyang_ms', name: '동향중학교', group: '중학교' },
-    { id: 'yongdam_ms', name: '용담중학교', group: '중학교' },
-    { id: 'jucheon_ms', name: '주천중학교', group: '중학교' },
-    // 고등학교
-    { id: 'jinan_jeil_hs', name: '진안제일고등학교', group: '고등학교' },
-    { id: 'maryeong_hs', name: '마령고등학교', group: '고등학교' },
-    { id: 'korea_hanbang_hs', name: '한국한방고등학교', group: '고등학교' },
-    { id: 'jinan_tech_hs', name: '진안공업고등학교', group: '고등학교' },
-    { id: 'ancheon_hs', name: '안천고등학교', group: '고등학교' },
-    // 직접 입력
-    { id: 'custom', name: '기타 학교 (직접 입력)', group: '기타' },
+    // 초등 (15개교)
+    { id: 'jinan_es', name: '진안초', group: '초등', aliases: ['진안초교', '진안초등학교'] },
+    { id: 'jinan_jungang_es', name: '진안중앙초', group: '초등', aliases: ['진안중앙초교', '진안중앙초등학교', '중앙초'] },
+    { id: 'maryeong_es', name: '마령초', group: '초등', aliases: ['마령초교', '마령초등학교'] },
+    { id: 'baegun_es', name: '백운초', group: '초등', aliases: ['백운초교', '백운초등학교'] },
+    { id: 'bugwi_es', name: '부귀초', group: '초등', aliases: ['부귀초교', '부귀초등학교'] },
+    { id: 'seongsu_es', name: '성수초', group: '초등', aliases: ['성수초교', '성수초등학교'] },
+    { id: 'songpung_es', name: '송풍초', group: '초등', aliases: ['송풍초교', '송풍초등학교'] },
+    { id: 'ancheon_es', name: '안천초', group: '초등', aliases: ['안천초교', '안천초등학교'] },
+    { id: 'ocheon_es', name: '오천초', group: '초등', aliases: ['오천초교', '오천초등학교'] },
+    { id: 'oegung_es', name: '외궁초', group: '초등', aliases: ['외궁초교', '외궁초등학교'] },
+    { id: 'yongdam_es', name: '용담초', group: '초등', aliases: ['용담초교', '용담초등학교'] },
+    { id: 'jangseung_es', name: '장승초', group: '초등', aliases: ['장승초교', '장승초등학교'] },
+    { id: 'jeongcheon_es', name: '정천초', group: '초등', aliases: ['정천초교', '정천초등학교'] },
+    { id: 'jorim_es', name: '조림초', group: '초등', aliases: ['조림초교', '조림초등학교'] },
+    { id: 'jucheon_es', name: '주천초', group: '초등', aliases: ['주천초교', '주천초등학교'] },
+    // 중등 (11개교)
+    { id: 'jinan_ms', name: '진안중', group: '중등', aliases: ['진안중학교'] },
+    { id: 'jinan_girls_ms', name: '진안여중', group: '중등', aliases: ['진안여자중', '진안여자중학교', '진안여중학교'] },
+    { id: 'donghyang_ms', name: '동향중', group: '중등', aliases: ['동향중학교'] },
+    { id: 'maryeong_ms', name: '마령중', group: '중등', aliases: ['마령중학교'] },
+    { id: 'baegun_ms', name: '백운중', group: '중등', aliases: ['백운중학교'] },
+    { id: 'bugwi_ms', name: '부귀중', group: '중등', aliases: ['부귀중학교'] },
+    { id: 'seongsu_ms', name: '성수중', group: '중등', aliases: ['성수중학교'] },
+    { id: 'ancheon_ms', name: '안천중', group: '중등', aliases: ['안천중학교'] },
+    { id: 'yongdam_ms', name: '용담중', group: '중등', aliases: ['용담중학교'] },
+    { id: 'jeongcheon_ms', name: '정천중', group: '중등', aliases: ['정천중학교'] },
+    { id: 'jucheon_ms', name: '주천중', group: '중등', aliases: ['주천중학교'] },
+    // 고등 (5개교)
+    { id: 'jinan_jeil_hs', name: '진안제일고', group: '고등', aliases: ['제일고', '진안제일고등학교'] },
+    { id: 'jinan_tech_hs', name: '진안공업고', group: '고등', aliases: ['진안공고', '진안공업고등학교'] },
+    { id: 'maryeong_hs', name: '마령고', group: '고등', aliases: ['마령고등학교'] },
+    { id: 'korea_hanbang_hs', name: '한국한방고', group: '고등', aliases: ['한방고', '한국한방고등학교'] },
+    { id: 'ancheon_hs', name: '안천고', group: '고등', aliases: ['안천고등학교'] },
+    // 기타 (2종)
+    { id: 'none', name: '일반 주민 (학교 미소속)', group: '기타', aliases: ['일반·직장인(학교미소속)', '일반주민', '일반', '미소속'] },
+    { id: 'outside', name: '관외 학교', group: '기타', aliases: ['관외학교', '기타학교'] },
   ];
+
+  function normalizeJinanSchool(schoolId, rawName = '') {
+    const idClean = String(schoolId || '').trim().toLowerCase();
+    const noteClean = String(rawName || '').trim().replace(/\s+/g, ' ').slice(0, 32);
+    const compactName = noteClean.replace(/\s+/g, '');
+
+    // 1. 표준 ID 직접 매칭
+    if (idClean && idClean !== 'custom' && !idClean.startsWith('custom:')) {
+      const byId = JINAN_SCHOOLS.find((s) => s.id === idClean);
+      if (byId) {
+        if (byId.id === 'outside') {
+          // 관외 학교 입력창에 실수로 진안 관내 학교 약칭을 넣은 경우에도 표준 학교로 자동 보정!
+          if (compactName) {
+            const matchedLocal = JINAN_SCHOOLS.find(
+              (s) =>
+                s.id !== 'none' &&
+                s.id !== 'outside' &&
+                (s.name === compactName || (Array.isArray(s.aliases) && s.aliases.includes(compactName)))
+            );
+            if (matchedLocal) {
+              return { schoolId: matchedLocal.id, schoolName: matchedLocal.name, outsideSchoolNote: '' };
+            }
+          }
+          return { schoolId: 'outside', schoolName: '관외 학교', outsideSchoolNote: noteClean };
+        }
+        return { schoolId: byId.id, schoolName: byId.name, outsideSchoolNote: '' };
+      }
+    }
+
+    // 2. 자유 입력/약칭/구 명칭(예: 진안초교, 진안초등학교) → 표준 명칭 매핑
+    if (compactName) {
+      for (const s of JINAN_SCHOOLS) {
+        if (s.id === 'none' || s.id === 'outside') continue;
+        if (s.name === compactName || (Array.isArray(s.aliases) && s.aliases.includes(compactName))) {
+          return { schoolId: s.id, schoolName: s.name, outsideSchoolNote: '' };
+        }
+      }
+      if (compactName.includes('일반') || compactName.includes('미소속')) {
+        return { schoolId: 'none', schoolName: '일반 주민 (학교 미소속)', outsideSchoolNote: '' };
+      }
+      return { schoolId: 'outside', schoolName: '관외 학교', outsideSchoolNote: noteClean };
+    }
+
+    if (idClean === 'outside' || idClean === 'custom' || idClean.startsWith('custom:')) {
+      return { schoolId: 'outside', schoolName: '관외 학교', outsideSchoolNote: noteClean };
+    }
+
+    return { schoolId: 'none', schoolName: '일반 주민 (학교 미소속)', outsideSchoolNote: '' };
+  }
+
+  const ANTICHEAT_LIMITS = {
+    maxWave: 200,
+    minSimSecPerWave: 4.0,
+    minWallSecPerWave: 1.8,
+    maxKillsPerWave: 150,
+    baseKillSlack: 200,
+    maxSingleScore: { easy: 30000, molten: 65000, fallen: 120000 },
+    maxSingleBrewCoins: { easy: 1800, molten: 2800, fallen: 4500 },
+    maxTotalBrewCoins: 5000000,
+  };
 
   window.JinanTD.SUPABASE_CONFIG = SUPABASE_CONFIG;
   window.JinanTD.JINAN_REGIONS = JINAN_REGIONS;
   window.JinanTD.JINAN_SCHOOLS = JINAN_SCHOOLS;
+  window.JinanTD.normalizeJinanSchool = normalizeJinanSchool;
+  window.JinanTD.ANTICHEAT_LIMITS = ANTICHEAT_LIMITS;
   window.JinanTD.getWaveDef = getWaveDef;
   window.JinanTD.getWaveClearBonus = getWaveClearBonus;
   window.JinanTD.getSkipBonus = getSkipBonus;
