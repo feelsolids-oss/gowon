@@ -911,6 +911,10 @@
         btnExitCancel: document.getElementById('btn-exit-cancel'),
 
         resultEmoji: document.getElementById('result-emoji'),
+        resultHipmangi: document.getElementById('result-hipmangi'),
+        pauseHipmangi: document.getElementById('pause-hipmangi'),
+        pauseEmojiFallback: document.getElementById('pause-emoji-fallback'),
+        tutorialHipmangi: document.getElementById('tutorial-hipmangi'),
         resultStars: document.getElementById('result-stars'),
         resultStarNote: document.getElementById('result-star-note'),
         resultTitle: document.getElementById('result-title'),
@@ -1006,18 +1010,27 @@
       this.proximityTower = null;
       this.hoverTile = null;
 
-      // 자유 활보 수호대장(내 캐릭터)
+      // 자유 활보 중앙 지휘관 '힙망이'
       this.player = {
+        name: '힙망이',
         x: Math.round(CONST.WIDTH * 0.5),
         y: Math.round(CONST.HEIGHT * 0.52),
         speed: 195,
         facingLeft: false,
+        moveDx: 0,
+        moveDy: 1,
         moving: false,
         walkPhase: 0,
         targetX: null,
         targetY: null,
+        skillPose: null,
+        skillPoseTimer: 0,
       };
+      this._alertedBossRef = null;
       if (this.keysHeld) this.keysHeld.clear();
+      if (this.renderer && this.renderer.hipmangi) {
+        this.renderer.hipmangi.onReady(() => this.syncHipmangiPortraits());
+      }
 
       this.spaCooldown = 0;
       this.pagodaCooldown = 0;
@@ -3659,6 +3672,10 @@
       const rb = this.getResearchBonuses();
       this.spaCooldown = Math.round(CONST.SPA_COOLDOWN * (1 - rb.skillCooldownReduce) * 10) / 10;
       this.spaFlash = 1.0;
+      if (this.player) {
+        this.player.skillPose = 'spa';
+        this.player.skillPoseTimer = 1.5;
+      }
       this.sound.skillSpa();
 
       const dmg = 45 + this.wave * 12;
@@ -3681,6 +3698,10 @@
       const rb = this.getResearchBonuses();
       this.pagodaCooldown = Math.round(CONST.PAGODA_COOLDOWN * (1 - rb.skillCooldownReduce) * 10) / 10;
       this.pagodaFlash = 1.0;
+      if (this.player) {
+        this.player.skillPose = 'pagoda';
+        this.player.skillPoseTimer = 1.5;
+      }
       this.sound.skillPagoda();
 
       const endPt = this.pathPoints[this.pathPoints.length - 1];
@@ -3844,16 +3865,55 @@
       });
     }
 
+    syncHipmangiPortraits() {
+      const sheet = this.renderer && this.renderer.hipmangi;
+      if (!sheet || !sheet.ready) return;
+
+      // 3단계 튜토리얼 안내창: BATTLE READY (portrait_confident)
+      const tutUrl = sheet.getDataURL('portrait_confident');
+      if (tutUrl && this.el.tutorialHipmangi) {
+        this.el.tutorialHipmangi.src = tutUrl;
+        this.el.tutorialHipmangi.classList.remove('hidden');
+      }
+
+      // 일시정지 모달: TEA BREAK (portrait_relaxing)
+      const teaUrl = sheet.getDataURL('portrait_relaxing');
+      if (teaUrl && this.el.pauseHipmangi) {
+        this.el.pauseHipmangi.src = teaUrl;
+        this.el.pauseHipmangi.classList.remove('hidden');
+        if (this.el.pauseEmojiFallback) this.el.pauseEmojiFallback.classList.add('hidden');
+      }
+    }
+
     showToast(msg, opts = {}) {
       if (this.simMode) return;
-      const { warn = false, durationMs = 3100 } = opts;
-      this.el.toast.textContent = msg;
+      const { warn = false, durationMs = 3100, portrait = null } = opts;
+      const sheet = this.renderer && this.renderer.hipmangi;
+      const pKey = portrait || (warn ? 'portrait_shocked' : null);
+      const pUrl = pKey && sheet && sheet.ready ? sheet.getDataURL(pKey) : null;
+
+      this.el.toast.textContent = '';
+      if (pUrl) {
+        const img = document.createElement('img');
+        img.className = 'toast-hipmangi';
+        img.src = pUrl;
+        img.alt = '힙망이 경고';
+        this.el.toast.appendChild(img);
+        const span = document.createElement('span');
+        span.textContent = msg;
+        this.el.toast.appendChild(span);
+        this.el.toast.classList.add('has-hipmangi');
+      } else {
+        this.el.toast.textContent = msg;
+        this.el.toast.classList.remove('has-hipmangi');
+      }
+
       this.el.toast.classList.toggle('warn-banner', Boolean(warn));
       this.el.toast.classList.remove('hidden');
       clearTimeout(this.toastTimer);
       this.toastTimer = setTimeout(() => {
         this.el.toast.classList.add('hidden');
-        this.el.toast.classList.remove('warn-banner');
+        this.el.toast.classList.remove('warn-banner', 'has-hipmangi');
       }, durationMs);
     }
 
@@ -4252,6 +4312,15 @@
       this.el.bossName.textContent = `${boss.def.emoji} ${boss.def.name} [🛡️${Math.round(boss.defense * 100)}% · ⚡기절]`;
       this.el.bossHpText.textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
       this.el.bossBarFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+
+      if (this._alertedBossRef !== boss) {
+        this._alertedBossRef = boss;
+        this.showToast(`⚠️ 보스 출현! ${boss.def.name}이(가) 등장했습니다! 힙망이와 함께 총력 방어하세요!`, {
+          warn: true,
+          durationMs: 3600,
+          portrait: 'portrait_shocked',
+        });
+      }
     }
 
     showResultModal(isVictory) {
@@ -4413,17 +4482,31 @@
       this.el.resKills.textContent = this.totalKills;
       this.el.resReward.textContent = `+${totalRewardCoins + achRewardCoins} 💰`;
 
+      const sheet = this.renderer && this.renderer.hipmangi;
+      const setResultArt = (frameName, fallbackEmoji) => {
+        const url = sheet && sheet.ready ? sheet.getDataURL(frameName) : null;
+        if (url && this.el.resultHipmangi) {
+          this.el.resultHipmangi.src = url;
+          this.el.resultHipmangi.classList.remove('hidden');
+          this.el.resultEmoji.classList.add('hidden');
+        } else {
+          if (this.el.resultHipmangi) this.el.resultHipmangi.classList.add('hidden');
+          this.el.resultEmoji.classList.remove('hidden');
+          this.el.resultEmoji.textContent = fallbackEmoji;
+        }
+      };
+
       if (isVictory) {
         this.sound.victory();
-        this.el.resultEmoji.textContent = '🎉⛰️';
+        setResultArt('victory', '🎉⛰️');
         this.el.resultTitle.textContent = `${diff.badge} 클리어!`;
         this.el.resultDesc.textContent = acCheck.ok
-          ? `${this.mapDef.name} 수호 성공! 로비 상점에서 새 타워를 해금해 보세요!`
+          ? `${this.mapDef.name} 수호 성공! 힙망이와 함께 대승을 거뒀어요!`
           : '⚠️ 비정상적인 전투 수치가 감지되어 브루코인 및 대항전 점수 정산이 무효 처리되었습니다.';
         this.el.btnEndless.classList.remove('hidden');
       } else {
         this.sound.defeat();
-        this.el.resultEmoji.textContent = '🌧️⛰️';
+        setResultArt('defeat', '🌧️⛰️');
         this.el.resultTitle.textContent = `${this.mapDef.goalName} 방어 실패...`;
         this.el.resultDesc.textContent = acCheck.ok
           ? `도달 웨이브 보상으로 💰+${rewardCoins} 브루코인을 획득했어요!`
@@ -4527,10 +4610,17 @@
       if (this.keysHeld.has('w') || this.keysHeld.has('ArrowUp')) vy -= 1;
       if (this.keysHeld.has('s') || this.keysHeld.has('ArrowDown')) vy += 1;
 
+      if (p.skillPoseTimer > 0) {
+        p.skillPoseTimer = Math.max(0, p.skillPoseTimer - dt);
+        if (p.skillPoseTimer <= 0) p.skillPose = null;
+      }
+
       if (vx !== 0 || vy !== 0) {
         const len = Math.hypot(vx, vy);
         p.x += (vx / len) * p.speed * dt;
         p.y += (vy / len) * p.speed * dt;
+        p.moveDx = vx / len;
+        p.moveDy = vy / len;
         if (vx !== 0) p.facingLeft = vx < 0;
         p.moving = true;
         p.walkPhase += dt * 11;
@@ -4548,6 +4638,8 @@
         } else {
           p.x += (dx / dist) * step;
           p.y += (dy / dist) * step;
+          p.moveDx = dx / dist;
+          p.moveDy = dy / dist;
           if (Math.abs(dx) > 1) p.facingLeft = dx < 0;
           p.moving = true;
           p.walkPhase += dt * 11;

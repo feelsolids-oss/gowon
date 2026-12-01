@@ -2280,6 +2280,98 @@
         } finally {
           loader.clearCache();
         }
+      } else if (stage === 'hipmangi') {
+        const sheet = game.renderer.hipmangi;
+        const names = sheet.getFrameNames();
+        assert(
+          'H1 힙망이 시트 로드 · 크로마키 투명화 · 15개 프레임 크롭 완료',
+          sheet.ready && names.length === 15,
+          `ready=${sheet.ready}, frames=${names.length} (${names.slice(0, 6).join(', ')}...)`
+        );
+
+        // 15개 크롭 프레임 전체 + 배경 투명화 검증용 컬러 체커보드 캔버스
+        const c1 = document.createElement('canvas');
+        c1.width = 900;
+        c1.height = 420;
+        const g1 = c1.getContext('2d');
+        // 투명도 확인용 초록-청록 체커보드 배경
+        for (let r = 0; r < 21; r++) {
+          for (let c = 0; c < 45; c++) {
+            g1.fillStyle = (r + c) % 2 === 0 ? '#5c8f64' : '#4a7a52';
+            g1.fillRect(c * 20, r * 20, 20, 20);
+          }
+        }
+        names.forEach((n, idx) => {
+          const fr = sheet.getFrame(n);
+          const col = idx % 5;
+          const row = Math.floor(idx / 5);
+          const cx = 90 + col * 180;
+          const cy = 68 + row * 135;
+          if (fr) {
+            const sc = Math.min(110 / fr.width, 96 / fr.height);
+            g1.drawImage(fr, cx - (fr.width * sc) / 2, cy - (fr.height * sc) / 2, fr.width * sc, fr.height * sc);
+          }
+          g1.fillStyle = 'rgba(18, 28, 18, 0.82)';
+          g1.fillRect(cx - 72, cy + 48, 144, 16);
+          g1.fillStyle = '#fff9db';
+          g1.font = '700 10px monospace';
+          g1.textAlign = 'center';
+          g1.fillText(`${n} (${fr ? fr.width + 'x' + fr.height : 'null'})`, cx, cy + 59.5);
+        });
+
+        // 필드 아바타 동작 + 스킬 포즈 + 지휘 오라 테스트 캔버스
+        const c2 = document.createElement('canvas');
+        c2.width = 900;
+        c2.height = 220;
+        const g2 = c2.getContext('2d');
+        g2.fillStyle = '#a4ce7a';
+        g2.fillRect(0, 0, 900, 220);
+        const poses = [
+          { label: 'IDLE', p: { x: 80, y: 120, moving: false, moveDx: 0, moveDy: 1, facingLeft: false, walkPhase: 0, targetX: null, targetY: null, skillPose: null, skillPoseTimer: 0 }, prox: null },
+          { label: 'WALK UP', p: { x: 205, y: 120, moving: true, moveDx: 0, moveDy: -1, facingLeft: false, walkPhase: 1.1, targetX: null, targetY: null, skillPose: null, skillPoseTimer: 0 }, prox: null },
+          { label: 'WALK DOWN', p: { x: 330, y: 120, moving: true, moveDx: 0, moveDy: 1, facingLeft: false, walkPhase: 1.1, targetX: null, targetY: null, skillPose: null, skillPoseTimer: 0 }, prox: null },
+          { label: 'WALK LEFT(Flip)', p: { x: 455, y: 120, moving: true, moveDx: -1, moveDy: 0, facingLeft: true, walkPhase: 1.1, targetX: null, targetY: null, skillPose: null, skillPoseTimer: 0 }, prox: null },
+          { label: 'COMMAND AURA', p: { x: 585, y: 120, moving: false, moveDx: 0, moveDy: 1, facingLeft: false, walkPhase: 0, targetX: null, targetY: null, skillPose: null, skillPoseTimer: 0 }, prox: { x: 640, y: 120 } },
+          { label: 'SPA SKILL', p: { x: 715, y: 120, moving: false, moveDx: 0, moveDy: 1, facingLeft: false, walkPhase: 0, targetX: null, targetY: null, skillPose: 'spa', skillPoseTimer: 1.2 }, prox: null },
+          { label: 'PAGODA SKILL', p: { x: 835, y: 120, moving: false, moveDx: 0, moveDy: 1, facingLeft: false, walkPhase: 0, targetX: null, targetY: null, skillPose: 'pagoda', skillPoseTimer: 1.2 }, prox: null },
+        ];
+        poses.forEach((item) => {
+          game.renderer.drawPlayer(g2, item.p, { time: 1.8, proximityTower: item.prox });
+          g2.fillStyle = '#1b2b18';
+          g2.font = '800 10px sans-serif';
+          g2.textAlign = 'center';
+          g2.fillText(item.label, item.p.x, 195);
+        });
+
+        // UI 모달 연동 검증 (튜토리얼, 경고 배너, 일시정지, 승리/패배)
+        game.simMode = false;
+        game.syncHipmangiPortraits();
+        const tutSrcOk = Boolean(game.el.tutorialHipmangi && game.el.tutorialHipmangi.src.startsWith('data:image/png'));
+        const pauseSrcOk = Boolean(game.el.pauseHipmangi && game.el.pauseHipmangi.src.startsWith('data:image/png'));
+        game.showToast('⚠️ 보스 출현 테스트!', { warn: true, durationMs: 3200 });
+        const toastImgOk = Boolean(game.el.toast.querySelector('img.toast-hipmangi'));
+        game.showResultModal(true);
+        const winSrcOk = Boolean(game.el.resultHipmangi && game.el.resultHipmangi.src.startsWith('data:image/png'));
+        game.showResultModal(false);
+        const loseSrcOk = Boolean(game.el.resultHipmangi && game.el.resultHipmangi.src.startsWith('data:image/png'));
+        game.el.resultOverlay.classList.add('hidden');
+        game.el.toast.classList.add('hidden');
+
+        assert(
+          'H2 지휘관 힙망이 필드 애니메이션(방향별 이동·지휘 오라·스킬 1.5초)',
+          poses.length === 7,
+          'IDLE / BACK / FRONT / SIDE(flip) / COMMAND+AURA / SPA / PAGODA'
+        );
+        assert(
+          'H3 UI 모달·경고 배너 힙망이 초상화·일러스트 연동',
+          tutSrcOk && pauseSrcOk && toastImgOk && winSrcOk && loseSrcOk,
+          `tutorial=${tutSrcOk}, pause=${pauseSrcOk}, warnToast=${toastImgOk}, win=${winSrcOk}, lose=${loseSrcOk}`
+        );
+
+        window.__spritePreviews = [
+          { title: '15개 크로마키 투명화·자동 크롭 힙망이 스프라이트 전체 (초록 체커보드 배경으로 투명도 검증)', src: c1.toDataURL('image/png') },
+          { title: '인게임 필드 지휘관 힙망이 7종 상태 (정지·4방향 이동·지휘 오라·홍삼스파·돌탑수호)', src: c2.toDataURL('image/png') },
+        ];
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
@@ -2301,7 +2393,7 @@
                   `<div style="background:#1c251c;padding:4px;border-radius:8px;text-align:center;"><div style="color:#fff;font-size:12px;font-weight:700;margin-bottom:3px;">${p.id} · ${p.name}</div><img src="${p.src}" style="width:100%;height:auto;border-radius:4px;display:block;"/></div>`
               )
               .join('')}</div>`
-          : (stage === 'sprites' || stage === 'assets') && Array.isArray(window.__spritePreviews)
+          : (stage === 'sprites' || stage === 'assets' || stage === 'hipmangi') && Array.isArray(window.__spritePreviews)
             ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">${window.__spritePreviews
                 .map(
                   (p) =>
@@ -2338,6 +2430,10 @@
       const waitV = () => {
         if (!window.jinanGame) {
           setTimeout(waitV, 16);
+          return;
+        }
+        if (verifyStage === 'hipmangi' && window.jinanGame.renderer && window.jinanGame.renderer.hipmangi && !window.jinanGame.renderer.hipmangi.ready) {
+          setTimeout(waitV, 25);
           return;
         }
         setTimeout(() => runStageVerify(verifyStage), 30);

@@ -3185,8 +3185,69 @@ html, body {
   padding: 10px 14px;
   box-shadow: 0 6px 18px rgba(180, 128, 12, 0.18);
   display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.tutorial-guide-body {
+  display: flex;
   flex-direction: column;
   gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.hipmangi-portrait {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 2px solid #d4961a;
+  box-shadow: 0 3px 8px rgba(70, 50, 12, 0.22);
+  flex-shrink: 0;
+  background: #fdf8e8;
+}
+
+.hipmangi-modal-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.hipmangi-modal-img {
+  width: 88px;
+  height: 88px;
+  border-radius: 16px;
+  object-fit: contain;
+  border: 2.5px solid #d9b676;
+  box-shadow: 0 6px 16px rgba(60, 44, 20, 0.18);
+  background: #fdf8eb;
+}
+
+.hipmangi-result-img {
+  width: 122px;
+  height: 122px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(48, 36, 16, 0.24));
+}
+
+.toast.has-hipmangi {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 8px;
+}
+
+.toast-hipmangi {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  object-fit: cover;
+  border: 2px solid #d96b27;
+  flex-shrink: 0;
+  background: #fff5e6;
 }
 
 .tutorial-guide-top {

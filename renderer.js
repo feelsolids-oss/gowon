@@ -338,13 +338,239 @@
     ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
   }
 
+  // 힙망이(HIPMANG-I) 지휘관 스프라이트 시트 자동 크롭 + 크로마키(배경 투명화) 로더
+  const HIPMANGI_REGIONS = {
+    // 상단 5개 필드 동작 (헤더·텍스트 라벨 완전 제외)
+    front_idle:         { x0: 0.045, y0: 0.082, x1: 0.195, y1: 0.456, borderOnly: false },
+    front_walk:         { x0: 0.235, y0: 0.082, x1: 0.390, y1: 0.456, borderOnly: false },
+    side_walk:          { x0: 0.430, y0: 0.082, x1: 0.585, y1: 0.456, borderOnly: false },
+    back_walk:          { x0: 0.625, y0: 0.082, x1: 0.775, y1: 0.456, borderOnly: false },
+    tactical_command:   { x0: 0.798, y0: 0.082, x1: 0.985, y1: 0.456, borderOnly: false },
+    // 좌하단·중앙 4개 스킬 / 승패 일러스트
+    skill_spa:          { x0: 0.022, y0: 0.556, x1: 0.228, y1: 0.950, borderOnly: false },
+    skill_pagoda:       { x0: 0.275, y0: 0.552, x1: 0.448, y1: 0.746, borderOnly: false },
+    defeat:             { x0: 0.295, y0: 0.788, x1: 0.415, y1: 0.954, borderOnly: false },
+    victory:            { x0: 0.462, y0: 0.588, x1: 0.622, y1: 0.945, borderOnly: false },
+    // 우하단 6개 표정 초상화 (내부 배경 보존, 외곽 크림 여백만 제거)
+    portrait_confident: { x0: 0.644, y0: 0.594, x1: 0.742, y1: 0.750, borderOnly: true },
+    portrait_shocked:   { x0: 0.762, y0: 0.594, x1: 0.860, y1: 0.750, borderOnly: true },
+    portrait_fierce:    { x0: 0.874, y0: 0.594, x1: 0.972, y1: 0.750, borderOnly: true },
+    portrait_cool:      { x0: 0.644, y0: 0.791, x1: 0.742, y1: 0.947, borderOnly: true },
+    portrait_relaxing:  { x0: 0.762, y0: 0.791, x1: 0.860, y1: 0.947, borderOnly: true },
+    portrait_sad:       { x0: 0.874, y0: 0.791, x1: 0.972, y1: 0.947, borderOnly: true },
+  };
+
+  class JinanHipmangiSheet {
+    constructor() {
+      this.ready = false;
+      this.loading = false;
+      this.frames = new Map();
+      this.dataUrls = new Map();
+      this.listeners = [];
+      this.load();
+    }
+
+    onReady(cb) {
+      if (this.ready) {
+        cb(this);
+      } else {
+        this.listeners.push(cb);
+      }
+    }
+
+    load() {
+      if (this.loading || this.ready) return;
+      this.loading = true;
+      const urls = ['assets/hipmangi_sheet.png', 'assets/hipmangi_sheet.webp'];
+      const tryLoad = (idx) => {
+        if (idx >= urls.length) {
+          this.loading = false;
+          return;
+        }
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            this.sliceSheet(img);
+            this.ready = true;
+            this.loading = false;
+            const cbs = this.listeners.splice(0);
+            for (const fn of cbs) {
+              try { fn(this); } catch (_) {}
+            }
+          } else {
+            tryLoad(idx + 1);
+          }
+        };
+        img.onerror = () => tryLoad(idx + 1);
+        img.src = urls[idx];
+      };
+      tryLoad(0);
+    }
+
+    sliceSheet(img) {
+      const W = img.naturalWidth;
+      const H = img.naturalHeight;
+      for (const [name, reg] of Object.entries(HIPMANGI_REGIONS)) {
+        const sx = Math.floor(reg.x0 * W);
+        const sy = Math.floor(reg.y0 * H);
+        const sw = Math.max(8, Math.floor((reg.x1 - reg.x0) * W));
+        const sh = Math.max(8, Math.floor((reg.y1 - reg.y0) * H));
+
+        const tmp = document.createElement('canvas');
+        tmp.width = sw;
+        tmp.height = sh;
+        const tctx = tmp.getContext('2d', { willReadFrequently: true });
+        tctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+        const imgData = tctx.getImageData(0, 0, sw, sh);
+        const d = imgData.data;
+
+        // 셀 4개 모서리 픽셀 평균으로 오프화이트 배경색 자동 추출
+        const corners = [0, (sw - 1) * 4, (sh - 1) * sw * 4, ((sh - 1) * sw + (sw - 1)) * 4];
+        let bgR = 0, bgG = 0, bgB = 0;
+        for (const ci of corners) {
+          bgR += d[ci];
+          bgG += d[ci + 1];
+          bgB += d[ci + 2];
+        }
+        bgR /= 4;
+        bgG /= 4;
+        bgB /= 4;
+
+        // 1단계: 외곽 테두리부터 BFS 플러드필 크로마키 (흰 티셔츠·눈·운동화 보존!)
+        const visited = new Uint8Array(sw * sh);
+        const queue = new Int32Array(sw * sh);
+        let head = 0;
+        let tail = 0;
+
+        const isBgColor = (idx4, tol) => {
+          const r = d[idx4];
+          const g = d[idx4 + 1];
+          const b = d[idx4 + 2];
+          const dist = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+          return dist < tol && r > 195 && g > 190 && b > 175;
+        };
+
+        const enqueue = (px, py) => {
+          const pIdx = py * sw + px;
+          if (visited[pIdx]) return;
+          if (!isBgColor(pIdx * 4, 68)) return;
+          visited[pIdx] = 1;
+          queue[tail++] = pIdx;
+        };
+
+        for (let x = 0; x < sw; x++) {
+          enqueue(x, 0);
+          enqueue(x, sh - 1);
+        }
+        for (let y = 1; y < sh - 1; y++) {
+          enqueue(0, y);
+          enqueue(sw - 1, y);
+        }
+
+        while (head < tail) {
+          const cur = queue[head++];
+          const cx = cur % sw;
+          const cy = (cur - cx) / sw;
+          d[cur * 4 + 3] = 0;
+          if (cx > 0) enqueue(cx - 1, cy);
+          if (cx < sw - 1) enqueue(cx + 1, cy);
+          if (cy > 0) enqueue(cx, cy - 1);
+          if (cy < sh - 1) enqueue(cx, cy + 1);
+        }
+
+        // 2단계: 필드/스킬 스프라이트 내부의 닫힌 크림색 배경 틈새 정리 + 경계 페더링
+        if (!reg.borderOnly) {
+          for (let i = 0; i < sw * sh; i++) {
+            if (visited[i]) continue;
+            const i4 = i * 4;
+            const r = d[i4], g = d[i4 + 1], b = d[i4 + 2];
+            const dist = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+            if (dist < 32 && r > 236 && g > 232 && b > 205 && (r - b) >= 6) {
+              d[i4 + 3] = 0;
+              visited[i] = 1;
+            }
+          }
+        }
+
+        // 1px 경계 안티앨리어싱 부드럽게 정리 (흰 테두리 잔상 방지)
+        for (let y = 1; y < sh - 1; y++) {
+          for (let x = 1; x < sw - 1; x++) {
+            const p = y * sw + x;
+            if (visited[p]) continue;
+            const touchesBg =
+              visited[p - 1] || visited[p + 1] || visited[p - sw] || visited[p + sw];
+            if (!touchesBg) continue;
+            const i4 = p * 4;
+            const dist = Math.abs(d[i4] - bgR) + Math.abs(d[i4 + 1] - bgG) + Math.abs(d[i4 + 2] - bgB);
+            if (dist < 96 && d[i4] > 195 && d[i4 + 1] > 190 && d[i4 + 2] > 170) {
+              d[i4 + 3] = Math.round((dist / 96) * 190);
+            }
+          }
+        }
+
+        tctx.putImageData(imgData, 0, 0);
+
+        // 3단계: 투명 여백 제거 타이트 자동 크롭
+        let minX = sw, minY = sh, maxX = -1, maxY = -1;
+        for (let y = 0; y < sh; y++) {
+          for (let x = 0; x < sw; x++) {
+            if (d[(y * sw + x) * 4 + 3] > 28) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX <= minX || maxY <= minY) {
+          minX = 0; minY = 0; maxX = sw - 1; maxY = sh - 1;
+        }
+        const pad = 2;
+        const cw = Math.min(sw, maxX - minX + 1 + pad * 2);
+        const ch = Math.min(sh, maxY - minY + 1 + pad * 2);
+        const out = document.createElement('canvas');
+        out.width = cw;
+        out.height = ch;
+        out.getContext('2d').drawImage(
+          tmp,
+          minX, minY, maxX - minX + 1, maxY - minY + 1,
+          pad, pad, maxX - minX + 1, maxY - minY + 1
+        );
+        this.frames.set(name, out);
+      }
+    }
+
+    getFrame(name) {
+      return this.ready ? this.frames.get(name) || null : null;
+    }
+
+    getDataURL(name) {
+      if (!this.ready) return null;
+      if (this.dataUrls.has(name)) return this.dataUrls.get(name);
+      const cv = this.frames.get(name);
+      if (!cv) return null;
+      const url = cv.toDataURL('image/png');
+      this.dataUrls.set(name, url);
+      return url;
+    }
+
+    getFrameNames() {
+      return Array.from(this.frames.keys());
+    }
+  }
+
   window.JinanTD.AssetLoader = JinanAssetLoader;
+  window.JinanTD.HipmangiSheet = JinanHipmangiSheet;
 
   class JinanRenderer {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.assets = new JinanAssetLoader('assets');
+      this.hipmangi = new JinanHipmangiSheet();
+      window.JinanTD.hipmangiSheet = this.hipmangi;
       this._lastPreloadedMapId = null;
       this._terrainCacheCanvas = null;
       this._terrainCacheMapId = null;
@@ -5538,10 +5764,12 @@
       ctx.restore();
     }
 
-    // 자유 활보 수호대장(내 캐릭터) 렌더링
+    // 자유 활보 중앙 지휘관 '힙망이' 렌더링 (스프라이트 시트 애니메이션 + 스킬/지휘 오라 + 폴백)
     drawPlayer(ctx, p, state) {
       const time = state.time;
       const prox = state.proximityTower;
+      const inSkill = Boolean(p.skillPose && p.skillPoseTimer > 0);
+      const isCommanding = !inSkill && !p.moving && Boolean(prox);
 
       // 근접한 타워와 부드러운 연결 점선 & 하이라이트 링
       if (prox) {
@@ -5575,142 +5803,156 @@
         ctx.restore();
       }
 
-      const bob = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.8 : Math.sin(time * 3.2) * 1.1;
-      const legSwing = p.moving ? Math.sin(p.walkPhase) * 4.2 : 0;
-
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      // 발밑 그림자 & 은은한 탐색 링
-      ctx.fillStyle = 'rgba(42, 56, 28, 0.24)';
+      // 1. 발밑 특수 오라 (타워 근처 지휘 황금 오라 / 액티브 스킬 발동 이펙트)
+      if (inSkill) {
+        const prog = Math.max(0, Math.min(1, p.skillPoseTimer / 1.5));
+        const pulse = 0.5 + 0.5 * Math.sin(time * 12);
+        const isSpa = p.skillPose === 'spa';
+        const auraR = 34 + pulse * 7;
+        const grad = ctx.createRadialGradient(0, 6, 4, 0, 6, auraR);
+        grad.addColorStop(0, isSpa ? 'rgba(255, 186, 56, 0.52)' : 'rgba(102, 224, 255, 0.52)');
+        grad.addColorStop(0.65, isSpa ? 'rgba(255, 92, 36, 0.24)' : 'rgba(255, 214, 78, 0.24)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(0, 8, auraR, auraR * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = isSpa
+          ? `rgba(255, 208, 72, ${0.45 + prog * 0.5})`
+          : `rgba(128, 232, 255, ${0.45 + prog * 0.5})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 12, 28 + (1 - prog) * 14, 12 + (1 - prog) * 6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isCommanding) {
+        // 타워 반경 근처 정지 시: 은은한 지휘관 황금 원형 오라
+        const pulse = 0.5 + 0.5 * Math.sin(time * 4.5);
+        const cg = ctx.createRadialGradient(0, 13, 3, 0, 13, 30);
+        cg.addColorStop(0, `rgba(255, 214, 72, ${0.38 + pulse * 0.14})`);
+        cg.addColorStop(0.7, `rgba(255, 178, 36, ${0.18 + pulse * 0.08})`);
+        cg.addColorStop(1, 'rgba(255, 214, 72, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.ellipse(0, 14, 30, 13.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(0, 14);
+        ctx.scale(1, 0.45);
+        ctx.rotate(time * 1.4);
+        ctx.strokeStyle = `rgba(255, 206, 56, ${0.75 + pulse * 0.2})`;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // 2. 발밑 그림자 & 탐색 링
+      ctx.fillStyle = 'rgba(26, 40, 20, 0.28)';
       ctx.beginPath();
-      ctx.ellipse(0, 14, 14, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(2, 15, inSkill ? 20 : 15, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = prox ? 'rgba(245, 179, 26, 0.55)' : 'rgba(95, 184, 91, 0.34)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.ellipse(0, 14, 18, 8, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      if (!isCommanding && !inSkill) {
+        ctx.strokeStyle = prox ? 'rgba(245, 179, 26, 0.58)' : 'rgba(95, 184, 91, 0.34)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 14.5, 18.5, 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
-      ctx.save();
-      ctx.translate(0, -bob);
-      if (p.facingLeft) ctx.scale(-1, 1);
+      // 3. 힙망이 스프라이트 프레임 선택
+      let frameName = 'front_idle';
+      let flipX = false;
+      if (inSkill) {
+        frameName = p.skillPose === 'pagoda' ? 'skill_pagoda' : 'skill_spa';
+      } else if (p.moving) {
+        const dx = p.moveDx || 0;
+        const dy = p.moveDy || 0;
+        if (Math.abs(dy) > Math.abs(dx) && dy < 0) {
+          frameName = 'back_walk';
+        } else if (Math.abs(dy) > Math.abs(dx) && dy > 0) {
+          frameName = 'front_walk';
+        } else {
+          frameName = 'side_walk';
+          flipX = dx < 0 || (dx === 0 && p.facingLeft);
+        }
+      } else if (isCommanding) {
+        frameName = 'tactical_command';
+        flipX = Boolean(prox && prox.x < p.x - 4);
+      }
 
-      // 펄럭이는 진안 수호대 초록 망토
-      const capeWave = p.moving ? Math.sin(p.walkPhase * 1.2) * 3.5 : Math.sin(time * 2.8) * 1.4;
-      ctx.fillStyle = '#256b2e';
-      ctx.strokeStyle = '#16451c';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-6, -4);
-      ctx.quadraticCurveTo(-15 - capeWave, 3, -13 - capeWave, 12);
-      ctx.lineTo(-2, 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      const hipFrame = this.hipmangi ? this.hipmangi.getFrame(frameName) : null;
 
-      // 걷는 다리 & 가죽 부츠
-      ctx.strokeStyle = '#4f3622';
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-4, 6);
-      ctx.lineTo(-4 - legSwing, 13.5);
-      ctx.moveTo(4, 6);
-      ctx.lineTo(4 + legSwing, 13.5);
-      ctx.stroke();
+      if (hipFrame) {
+        const breath = Math.sin(time * 3.4);
+        const walkBounce = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 4.4 : 0;
+        const walkTilt = p.moving ? Math.sin(p.walkPhase) * 0.065 : 0;
+        const skillPop = inSkill ? 1 + Math.sin(Math.min(1, p.skillPoseTimer / 1.5) * Math.PI) * 0.12 : 1;
 
-      // 진안 수호대 초록 튜닉 + 황금 허리띠
-      const tunicG = ctx.createLinearGradient(-10, -4, 10, 10);
-      tunicG.addColorStop(0, '#4ea854');
-      tunicG.addColorStop(1, '#2b6e32');
-      ctx.fillStyle = tunicG;
-      ctx.strokeStyle = '#1b4720';
-      ctx.lineWidth = 1.7;
-      roundRectPath(ctx, -9.5, -4, 19, 13, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#754c24';
-      ctx.fillRect(-9, 3.5, 18, 3);
-      ctx.fillStyle = '#ffd541';
-      ctx.fillRect(-2.5, 3, 5, 4);
+        const sx = (inSkill ? skillPop : p.moving ? 1 : 1 - breath * 0.025) * (flipX ? -1 : 1);
+        const sy = inSkill ? skillPop : p.moving ? 1 : 1 + breath * 0.036;
 
-      // 손에 든 황금 지휘 지팡이(랜턴)
-      ctx.strokeStyle = '#8b5a2b';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(10, -2);
-      ctx.lineTo(13, 12);
-      ctx.stroke();
-      ctx.fillStyle = prox ? '#ffe052' : '#ffcf56';
-      ctx.strokeStyle = '#996000';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(10, -4, prox ? 4.2 : 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+        ctx.save();
+        ctx.translate(0, 14 - walkBounce);
+        ctx.rotate(walkTilt);
+        ctx.scale(sx, sy);
 
-      // 황금 머플러 + 펄럭이는 자락
-      ctx.fillStyle = '#ffd24c';
-      roundRectPath(ctx, -9, -5.5, 18, 4.2, 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-8, -3);
-      ctx.lineTo(-14 - capeWave * 0.6, 1.5);
-      ctx.lineTo(-11 - capeWave * 0.6, 4.5);
-      ctx.lineTo(-6, -1);
-      ctx.closePath();
-      ctx.fill();
+        const maxH = inSkill ? (p.skillPose === 'spa' ? 80 : 66) : isCommanding ? 58 : 54;
+        const maxW = inSkill ? 86 : 58;
+        const sc = Math.min(maxW / hipFrame.width, maxH / hipFrame.height);
+        const dw = hipFrame.width * sc;
+        const dh = hipFrame.height * sc;
+        // 발바닥 기준(bottom-center) 정렬로 자연스러운 숨쉬기 & 바운스
+        ctx.drawImage(hipFrame, -dw / 2, -dh, dw, dh);
+        ctx.restore();
+      } else {
+        // 힙망이 시트 로딩 전 1~2프레임 폴백 벡터 아바타
+        const bob = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.8 : Math.sin(time * 3.2) * 1.1;
+        const legSwing = p.moving ? Math.sin(p.walkPhase) * 4.2 : 0;
+        ctx.save();
+        ctx.translate(0, -bob);
+        if (p.facingLeft) ctx.scale(-1, 1);
+        ctx.strokeStyle = '#4f3622';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-4, 6);
+        ctx.lineTo(-4 - legSwing, 13.5);
+        ctx.moveTo(4, 6);
+        ctx.lineTo(4 + legSwing, 13.5);
+        ctx.stroke();
+        ctx.fillStyle = '#3d8f44';
+        ctx.strokeStyle = '#1b4720';
+        ctx.lineWidth = 1.7;
+        roundRectPath(ctx, -9.5, -4, 19, 13, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe2c2';
+        ctx.strokeStyle = '#8c5d38';
+        ctx.beginPath();
+        ctx.arc(0, -13, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        this.drawCuteFace(ctx, 1.5, -12, 3.6);
+        ctx.restore();
+      }
 
-      // 입체 머리
-      const headG = ctx.createRadialGradient(-2, -16, 2, 0, -13, 11);
-      headG.addColorStop(0, '#fff0d8');
-      headG.addColorStop(1, '#f0c89c');
-      ctx.fillStyle = headG;
-      ctx.strokeStyle = '#8c5d38';
-      ctx.lineWidth = 1.7;
-      ctx.beginPath();
-      ctx.arc(0, -13, 10.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // 수호대장 탐험 모자 + 마이산 쌍봉 황금 배지
-      ctx.fillStyle = '#469e43';
-      ctx.strokeStyle = '#1e541c';
-      ctx.lineWidth = 1.7;
-      ctx.beginPath();
-      ctx.arc(0, -16, 10.2, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#337d30';
-      roundRectPath(ctx, -12.5, -17, 25, 3.8, 2);
-      ctx.fill();
-      // 마이산 쌍봉 황금 배지
-      ctx.fillStyle = '#ffd541';
-      ctx.beginPath();
-      ctx.moveTo(-5, -18.5);
-      ctx.lineTo(-2, -23.5);
-      ctx.lineTo(0.5, -19.8);
-      ctx.lineTo(3, -23);
-      ctx.lineTo(5.5, -18.5);
-      ctx.closePath();
-      ctx.fill();
-
-      // 얼굴
-      this.drawCuteFace(ctx, 1.5, -12, 3.6);
-
-      ctx.restore();
-
-      // 발밑 이름표 ("🚩 나")
-      ctx.fillStyle = 'rgba(46, 84, 38, 0.88)';
-      roundRectPath(ctx, -17, 17, 34, 13, 6);
+      // 4. 발밑 이름표 ("🚩 힙망이")
+      ctx.fillStyle = isCommanding ? 'rgba(138, 82, 8, 0.92)' : 'rgba(38, 68, 34, 0.90)';
+      roundRectPath(ctx, -23, 17, 46, 13.5, 6.5);
       ctx.fill();
       ctx.fillStyle = '#fff9db';
       ctx.font = '800 9px "Noto Sans KR", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🚩 나', 0, 26.5);
+      ctx.fillText('🚩 힙망이', 0, 26.8);
 
       ctx.restore();
     }
