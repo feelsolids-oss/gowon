@@ -879,52 +879,232 @@
       const [cc, cr] = state.mapDef.crossroadsCenter;
       const cx = cc * TILE + TILE / 2;
       const cy = cr * TILE + TILE / 2;
+      const R = (state.mapDef.rotaryRadius || 2.25) * TILE;
 
       ctx.save();
-      // 외곽 원형 아스팔트 확장
-      ctx.fillStyle = '#4e545c';
-      ctx.strokeStyle = '#cfd4d9';
-      ctx.lineWidth = 3;
+
+      // 1. 로터리 원형 회전차로 보강 (완벽한 진원 2차선 아스팔트 + 연석)
+      ctx.strokeStyle = 'rgba(28, 42, 22, 0.20)';
+      ctx.lineWidth = 56;
       ctx.beginPath();
-      ctx.arc(cx, cy, 44, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(cx + 3, cy + 4, R, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 4방향 선명한 흰색 횡단보도
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
-      for (let i = -2; i <= 2; i++) {
-        ctx.fillRect(cx - 42, cy + i * 7.2 - 2, 12, 4);
-        ctx.fillRect(cx + 30, cy + i * 7.2 - 2, 12, 4);
-        ctx.fillRect(cx + i * 7.2 - 2, cy - 42, 4, 12);
-        ctx.fillRect(cx + i * 7.2 - 2, cy + 30, 4, 12);
+      ctx.strokeStyle = '#6d7278';
+      ctx.lineWidth = 52;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#cfd4d9';
+      ctx.lineWidth = 46;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#4e555e';
+      ctx.lineWidth = 40;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 2. 회전차로 내부 흰색 점선 차선 (2차선 로터리 느낌)
+      ctx.strokeStyle = 'rgba(245, 248, 252, 0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 3. 노면 위 반시계 방향 회전 화살표 4개 (NW, SW, SE, NE)
+      const arrowAngles = [45, 135, 225, 315];
+      for (const deg of arrowAngles) {
+        const rad = (deg * Math.PI) / 180;
+        const ax = cx + Math.cos(rad) * R;
+        const ay = cy + Math.sin(rad) * R;
+        // 반시계 방향(각도 감소) 접선 방향
+        const tang = rad - Math.PI / 2;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(tang);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.80)';
+        ctx.fillRect(-10, -2, 13, 4);
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(1, -6);
+        ctx.lineTo(1, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       }
 
-      // 화강암 중앙 로터리 연석 & 잔디 화단
+      // 4. 동·서·남·북 4방향 진입·진출로 횡단보도 & 양보선(▽▽▽)
+      const spokes = [
+        { deg: 180, isEntry: true },  // 서쪽 입구 (Path A)
+        { deg: 90, isEntry: true },   // 남쪽 입구 (Path B)
+        { deg: 0, isEntry: false },   // 동쪽 출구 (Path B)
+        { deg: -90, isEntry: false }, // 북쪽 출구 (Path A)
+      ];
+      for (const sp of spokes) {
+        const rad = (sp.deg * Math.PI) / 180;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rad);
+        // 횡단보도 흰 줄무늬
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
+        for (let i = -2; i <= 2; i++) {
+          ctx.fillRect(R + 26, i * 6.8 - 2, 11, 3.8);
+        }
+        // 진입로 양보 삼각형 표시
+        if (sp.isEntry) {
+          ctx.fillStyle = 'rgba(255, 245, 200, 0.82)';
+          for (let i = -1; i <= 1; i++) {
+            const ty = i * 9;
+            ctx.beginPath();
+            ctx.moveTo(R + 18, ty);
+            ctx.lineTo(R + 23, ty - 3);
+            ctx.lineTo(R + 23, ty + 3);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // 5. 중앙 원형 교통섬 (트럭 에이프런 적벽돌 경사대 + 화강암 연석 + 원형 공원 잔디)
+      const islandR = R - 23; // 112px
+      // 적벽돌 트럭 에이프런 (한국 회전교차로 시그니처 디테일)
+      ctx.fillStyle = '#b45c44';
+      ctx.strokeStyle = '#753928';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, islandR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 적벽돌 방사형 줄눈
+      ctx.strokeStyle = 'rgba(72, 28, 18, 0.35)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * (islandR - 10), cy + Math.sin(a) * (islandR - 10));
+        ctx.lineTo(cx + Math.cos(a) * islandR, cy + Math.sin(a) * islandR);
+        ctx.stroke();
+      }
+
+      // 화강암 내측 연석
       ctx.fillStyle = '#dcd6c8';
       ctx.strokeStyle = '#8b8579';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+      ctx.arc(cx, cy, islandR - 10, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#6db362';
+      // 중앙 공원 잔디 광장 (안쪽 4개 고지대 타워 명당을 품은 원형 녹지)
+      const lawnGrad = ctx.createRadialGradient(cx - 18, cy - 18, 12, cx, cy, islandR - 14);
+      lawnGrad.addColorStop(0, '#c0e392');
+      lawnGrad.addColorStop(0.65, '#99c46e');
+      lawnGrad.addColorStop(1, '#7ea858');
+      ctx.fillStyle = lawnGrad;
       ctx.beginPath();
-      ctx.arc(cx, cy, 17, 0, Math.PI * 2);
+      ctx.arc(cx, cy, islandR - 14, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#fff9e6';
-      ctx.strokeStyle = '#c89b3c';
-      ctx.lineWidth = 2;
+      // 공원 내부 십자·원형 산책 보도블록
+      ctx.strokeStyle = 'rgba(236, 228, 210, 0.65)';
+      ctx.lineWidth = 8;
       ctx.beginPath();
-      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 6;
+      for (const deg of [45, 135, 225, 315]) {
+        const rad = (deg * Math.PI) / 180;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(rad) * 34, cy + Math.sin(rad) * 34);
+        ctx.lineTo(cx + Math.cos(rad) * (islandR - 18), cy + Math.sin(rad) * (islandR - 18));
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // 진안읍 중앙 로터리 상징 조형물 (원형 꽃화단 + 분수 + 마이산 황금 기념탑)
+    drawRotaryMonument(ctx, cx, cy, time) {
+      ctx.save();
+      // 대각선 그림자
+      ctx.fillStyle = 'rgba(24, 42, 22, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 6, cy + 10, 30, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 외곽 원형 꽃화단 석재 테두리
+      ctx.fillStyle = '#dcd5c6';
+      ctx.strokeStyle = '#7d776a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 27, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#6b4e16';
+      // 꽃화단 녹지 + 알록달록 진안 꽃장식
+      ctx.fillStyle = '#539949';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 23, 0, Math.PI * 2);
+      ctx.fill();
+      const flowerCols = ['#ff8fb3', '#ffd54f', '#fff3c4', '#ff7b54'];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.fillStyle = flowerCols[i % flowerCols.length];
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * 18.5, cy + Math.sin(a) * 18.5, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 중앙 에메랄드 원형 분수대 수조
+      const poolG = ctx.createRadialGradient(cx - 3, cy - 3, 2, cx, cy, 14);
+      poolG.addColorStop(0, '#8ef0ff');
+      poolG.addColorStop(1, '#2696b8');
+      ctx.fillStyle = poolG;
+      ctx.strokeStyle = '#c8c2b4';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 13.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 애니메이션 분수 물결 파문
+      const pulse = (time * 10) % 10;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${Math.max(0, 0.7 - pulse / 11)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4 + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 중앙 황금 마이산 쌍봉 상징 조형물
+      ctx.fillStyle = '#d4a028';
+      ctx.strokeStyle = '#7a540c';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy + 2);
+      ctx.lineTo(cx - 4, cy - 14);
+      ctx.lineTo(cx, cy - 3);
+      ctx.lineTo(cx + 5, cy - 12);
+      ctx.lineTo(cx + 10, cy + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // '진안 로터리' 명판
+      ctx.fillStyle = 'rgba(28, 44, 62, 0.82)';
+      roundRectPath(ctx, cx - 26, cy + 16, 52, 13, 6);
+      ctx.fill();
+      ctx.fillStyle = '#fff9db';
       ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('쌍다리', cx, cy + 3);
+      ctx.fillText('진안 로터리', cx, cy + 25.5);
       ctx.restore();
     }
 
@@ -1028,6 +1208,15 @@
         drawables.push({
           y: 48,
           draw: () => this.drawMaisanPeaks(ctx, 7 * 60 + 30, 44, state.time),
+        });
+      }
+      if (state.mapDef.isRotary && state.mapDef.crossroadsCenter) {
+        const [cc, cr] = state.mapDef.crossroadsCenter;
+        const rcx = cc * 60 + 30;
+        const rcy = cr * 60 + 30;
+        drawables.push({
+          y: rcy + 6,
+          draw: () => this.drawRotaryMonument(ctx, rcx, rcy, state.time),
         });
       }
       for (const t of state.towers) {
@@ -2215,13 +2404,16 @@
       const mapId = state.mapDef.id;
 
       // 1. 각 경로 입구 표지판
+      const { HEIGHT } = window.JinanTD.CONST;
       validPaths.forEach((pts, idx) => {
         const start = pts[0];
         const next = pts[1];
         const fromTop = start.y < 10 && next.y > start.y;
-        const sx = fromTop ? start.x : Math.max(20, start.x + 28);
-        const sy = fromTop ? 28 : start.y;
-        const signText = isMulti ? `${labels[idx] || idx + 1}${fromTop ? ' ▼' : ' ▶'}` : 'IN ▶';
+        const fromBottom = start.y > HEIGHT - 10 && next.y < start.y;
+        const sx = fromTop ? start.x : fromBottom ? start.x - 38 : Math.max(20, start.x + 28);
+        const sy = fromTop ? 34 : fromBottom ? HEIGHT - 12 : start.y;
+        const arrow = fromTop ? ' ▼' : fromBottom ? ' ▲' : ' ▶';
+        const signText = isMulti ? `${labels[idx] || idx + 1}${arrow}` : 'IN ▶';
 
         ctx.save();
         ctx.fillStyle = 'rgba(24, 34, 20, 0.24)';

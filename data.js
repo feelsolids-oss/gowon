@@ -5,6 +5,42 @@
   const COLS = 15;
   const ROWS = 10;
 
+  // 회전교차로(로터리) 원형 호 웨이포인트 생성기 (화면 기준 반시계 방향: startDeg > endDeg)
+  function buildRotaryArc(cx, cy, radius, startDeg, endDeg, stepDeg = 15) {
+    const pts = [];
+    const dir = endDeg >= startDeg ? 1 : -1;
+    const total = Math.abs(endDeg - startDeg);
+    const steps = Math.max(1, Math.round(total / stepDeg));
+    for (let i = 0; i <= steps; i++) {
+      const deg = startDeg + dir * (total * (i / steps));
+      const rad = (deg * Math.PI) / 180;
+      pts.push([
+        Math.round((cx + Math.cos(rad) * radius) * 1000) / 1000,
+        Math.round((cy + Math.sin(rad) * radius) * 1000) / 1000,
+      ]);
+    }
+    return pts;
+  }
+
+  const ROTARY_PATH_A = [
+    [-0.5, 2],
+    [2, 2],
+    [2, 4.5],
+    ...buildRotaryArc(7, 4.5, 2.25, 180, -90, 15),
+    [7, 1],
+    [11, 1],
+    [11, 2],
+    [14, 2],
+  ];
+
+  const ROTARY_PATH_B = [
+    [7, 9.5],
+    ...buildRotaryArc(7, 4.5, 2.25, 90, -360, 15),
+    [11, 4.5],
+    [11, 7],
+    [14, 7],
+  ];
+
   // 전북특별자치도 진안군 대표 관광지 3종 맵 (+ 고지대 Cliff 타일)
   const MAPS = {
     maisan: {
@@ -493,15 +529,17 @@
     },
     crossroads: {
       id: 'crossroads',
-      name: '진안읍 중앙 교차로',
-      subtitle: 'TDS Crossroads 오마주 · 2개 경로가 정중앙 사거리에서 교차!',
-      badge: '특수 · 이중경로',
+      name: '진안읍 중앙 로터리',
+      subtitle: '회전교차로 이중경로 · 중앙 교통섬을 중심으로 반시계 회전!',
+      badge: '특수 · 로터리',
       badgeClass: 'special',
-      icon: '🚦',
-      goalName: '진안읍 수호본부',
+      icon: '🔄',
+      goalName: '진안군청 수호본부',
       goalType: 'marketHouse',
       isCrossroads: true,
-      crossroadsCenter: [7, 5],
+      isRotary: true,
+      crossroadsCenter: [7, 4.5],
+      rotaryRadius: 2.25,
       theme: {
         grassA: '#bddc9a',
         grassB: '#b2d38e',
@@ -512,50 +550,21 @@
       },
       startCoins: 210,
       startLives: 20,
-      // Path A(서→중앙→동북) & Path B(북→중앙→동남) — (7, 5) 중앙 사거리에서 직교 교차!
-      paths: [
-        [
-          [-0.5, 2],
-          [2, 2],
-          [2, 8],
-          [4, 8],
-          [4, 5],
-          [11, 5],
-          [11, 2],
-          [14, 2],
-        ],
-        [
-          [5, -0.5],
-          [5, 1],
-          [9, 1],
-          [9, 3],
-          [7, 3],
-          [7, 8],
-          [12, 8],
-          [12, 7],
-          [14, 7],
-        ],
-      ],
-      waypoints: [
-        [-0.5, 2],
-        [2, 2],
-        [2, 8],
-        [4, 8],
-        [4, 5],
-        [11, 5],
-        [11, 2],
-        [14, 2],
-      ],
-      // 중앙 사거리 4면 화력 집중 명당 + 고지대 4칸
+      // Path A(서쪽 입구→로터리 반시계 270°→북쪽 출구→동북 기지A) & Path B(남쪽 입구→로터리 반시계 450°→동쪽 출구→동남 기지B)
+      paths: [ROTARY_PATH_A, ROTARY_PATH_B],
+      waypoints: ROTARY_PATH_A,
+      // 중앙 원형 교통섬 내부 360° 화력 집중 명당 고지대 4칸
       cliffTiles: [
-        [5, 3], [8, 4],
-        [6, 6], [9, 6],
+        [6, 4], [8, 4],
+        [6, 5], [8, 5],
       ],
       pondTiles: [],
       streamCol: null,
       bridgeRows: [],
-      blockedDecorTypes: ['cherry', 'pine', 'rock'],
+      blockedDecorTypes: ['cherry', 'pine', 'rock', 'rotary'],
       decor: [
+        { type: 'rotary', col: 7, row: 4 },
+        { type: 'rotary', col: 7, row: 5 },
         { type: 'cherry', col: 0, row: 0 },
         { type: 'cherry', col: 13, row: 0 },
         { type: 'pine', col: 0, row: 9 },
@@ -564,8 +573,8 @@
         { type: 'rock', col: 14, row: 4 },
         { type: 'bush', col: 3, row: 0 },
         { type: 'bush', col: 11, row: 0 },
-        { type: 'flower', col: 6, row: 4, color: '#ffd166' },
-        { type: 'flower', col: 8, row: 6, color: '#ff9eb8' },
+        { type: 'flower', col: 3, row: 7, color: '#ffd166' },
+        { type: 'flower', col: 10, row: 8, color: '#ff9eb8' },
       ],
     },
   };
@@ -2348,13 +2357,35 @@
       for (let i = 0; i < wps.length - 1; i++) {
         const [c1, r1] = wps[i];
         const [c2, r2] = wps[i + 1];
-        const minC = Math.max(0, Math.floor(Math.min(c1, c2)));
-        const maxC = Math.min(COLS - 1, Math.ceil(Math.max(c1, c2)));
-        const minR = Math.max(0, Math.floor(Math.min(r1, r2)));
-        const maxR = Math.min(ROWS - 1, Math.ceil(Math.max(r1, r2)));
-        for (let c = minC; c <= maxC; c++) {
-          for (let r = minR; r <= maxR; r++) {
-            blocked.add(`${c},${r}`);
+        const isAxisInteger =
+          (c1 === c2 && Number.isInteger(c1)) || (r1 === r2 && Number.isInteger(r1));
+        if (isAxisInteger) {
+          const minC = Math.max(0, Math.floor(Math.min(c1, c2)));
+          const maxC = Math.min(COLS - 1, Math.ceil(Math.max(c1, c2)));
+          const minR = Math.max(0, Math.floor(Math.min(r1, r2)));
+          const maxR = Math.min(ROWS - 1, Math.ceil(Math.max(r1, r2)));
+          for (let c = minC; c <= maxC; c++) {
+            for (let r = minR; r <= maxR; r++) {
+              blocked.add(`${c},${r}`);
+            }
+          }
+        } else {
+          // 곡선·사선(로터리 회전차로 등)은 타일 중심과 선분 거리(<= 0.65 타일)로 정밀 차단
+          const minC = Math.max(0, Math.floor(Math.min(c1, c2) - 1));
+          const maxC = Math.min(COLS - 1, Math.ceil(Math.max(c1, c2) + 1));
+          const minR = Math.max(0, Math.floor(Math.min(r1, r2) - 1));
+          const maxR = Math.min(ROWS - 1, Math.ceil(Math.max(r1, r2) + 1));
+          const dx = c2 - c1;
+          const dy = r2 - r1;
+          const lenSq = dx * dx + dy * dy || 1;
+          for (let c = minC; c <= maxC; c++) {
+            for (let r = minR; r <= maxR; r++) {
+              const t = Math.max(0, Math.min(1, ((c - c1) * dx + (r - r1) * dy) / lenSq));
+              const dist = Math.hypot(c - (c1 + t * dx), r - (r1 + t * dy));
+              if (dist <= 0.65) {
+                blocked.add(`${c},${r}`);
+              }
+            }
           }
         }
       }
