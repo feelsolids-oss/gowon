@@ -2153,6 +2153,133 @@
           { title: '30종 타워 커스텀 2.5D 스프라이트 전체 (Lv.1 / Lv.3 / Lv.5 순환)', src: c1.toDataURL('image/png') },
           { title: 'Lv.1→Lv.3→Lv.6 외형 진화 · 침입자(은신·장갑·보스) · 투사체 · 수호대장', src: c2.toDataURL('image/png') },
         ];
+      } else if (stage === 'assets') {
+        const loader = game.renderer.assets;
+        loader.clearCache();
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.deployToBattle();
+
+        // A1: 파일 미존재 시 에러 없이 절차적 2.5D 폴백 동작 검증
+        const mapNull = loader.getMapImage('maisan') === null;
+        const towerNull = loader.getTowerImage('apple', 0) === null;
+        const maxNull = loader.getTowerImage('apple', 5) === null;
+        const enemyNull = loader.getEnemyImage('boar') === null;
+        game.renderer.render(game);
+        const fallbackSrc = game.canvas.toDataURL('image/png');
+        assert(
+          'A1 에셋 미존재 시 무중단 절차적 2.5D 폴백 렌더링',
+          mapNull && towerNull && maxNull && enemyNull,
+          `nulls=${mapNull}/${towerNull}/${maxNull}/${enemyNull}`
+        );
+
+        // A2: 커스텀 맵·타워(일반/MAX)·적 이미지 주입 시 즉시 하이브리드 교체 검증
+        const mkImg = (w, h, drawFn) => {
+          const cv = document.createElement('canvas');
+          cv.width = w;
+          cv.height = h;
+          drawFn(cv.getContext('2d'), w, h);
+          cv.naturalWidth = w;
+          cv.naturalHeight = h;
+          cv.complete = true;
+          return cv;
+        };
+        const mockMap = mkImg(900, 600, (c, w, h) => {
+          const g = c.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#3a6b7c');
+          g.addColorStop(1, '#264653');
+          c.fillStyle = g;
+          c.fillRect(0, 0, w, h);
+          c.fillStyle = 'rgba(255,255,255,0.16)';
+          c.font = '800 34px "Noto Sans KR", sans-serif';
+          c.textAlign = 'center';
+          c.fillText('CUSTOM HI-RES MAP OVERRIDE (assets/maps/maisan.webp)', w / 2, h / 2);
+        });
+        const mockTower = mkImg(128, 128, (c) => {
+          c.fillStyle = '#38bdf8';
+          c.beginPath();
+          c.arc(64, 64, 48, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#fff';
+          c.font = '800 26px sans-serif';
+          c.textAlign = 'center';
+          c.fillText('SPR', 64, 74);
+        });
+        const mockTowerMax = mkImg(128, 128, (c) => {
+          c.fillStyle = '#fbbf24';
+          c.beginPath();
+          c.arc(64, 64, 52, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#451a03';
+          c.font = '800 26px sans-serif';
+          c.textAlign = 'center';
+          c.fillText('MAX', 64, 74);
+        });
+        const mockEnemy = mkImg(128, 128, (c) => {
+          c.fillStyle = '#f43f5e';
+          c.beginPath();
+          c.arc(64, 64, 48, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#fff';
+          c.font = '800 24px sans-serif';
+          c.textAlign = 'center';
+          c.fillText('ENM', 64, 72);
+        });
+
+        try {
+          loader.injectImage('map:maisan', mockMap, 'assets/maps/maisan.webp');
+          loader.injectImage('tower:apple', mockTower, 'assets/towers/apple.webp');
+          loader.injectImage('tower:apple_max', mockTowerMax, 'assets/towers/apple_max.webp');
+          loader.injectImage('enemy:boar', mockEnemy, 'assets/enemies/boar.webp');
+
+          const gotMap = loader.getMapImage('maisan') === mockMap;
+          const gotNormal = loader.getTowerImage('apple', 0) === mockTower;
+          const gotMax = loader.getTowerImage('apple', 5) === mockTowerMax;
+          const gotEnemy = loader.getEnemyImage('boar') === mockEnemy;
+          const stats = loader.getStats();
+
+          game.unlockedTowers.add('apple');
+          game.coins = 5000;
+          game.tryPlaceTower(2, 3, 'apple', { silent: true });
+          game.tryPlaceTower(4, 3, 'apple', { silent: true });
+          if (game.towers[1]) game.towers[1].level = 5;
+          game.enemies.push({
+            type: 'boar',
+            def: window.JinanTD.ENEMIES.boar,
+            x: 180,
+            y: 150,
+            radius: 17,
+            hp: 100,
+            maxHp: 135,
+            seed: 0.5,
+            facingLeft: false,
+            hitFlash: 0,
+            hidden: false,
+            lead: false,
+            flying: false,
+            defense: 0.3,
+            isBoss: false,
+            slowTimer: 0,
+            burnTimer: 0,
+            stunTimer: 0,
+            stunTelegraph: 0,
+            armorShredded: 0,
+          });
+          game.renderer.render(game);
+          const hybridSrc = game.canvas.toDataURL('image/png');
+
+          assert(
+            'A2 커스텀 맵·타워(일반/MAX)·적 이미지 자동 우선 교체',
+            gotMap && gotNormal && gotMax && gotEnemy && stats.loadedMaps.includes('maisan'),
+            `map=${gotMap}, normal=${gotNormal}, max=${gotMax}, enemy=${gotEnemy}, loaded=${stats.loadedMaps.length}/${stats.loadedTowers.length}/${stats.loadedEnemies.length}`
+          );
+          window.__spritePreviews = [
+            { title: '폴백 모드 (에셋 폴더 비어있을 때 — 기존 2.5D Canvas 렌더링)', src: fallbackSrc },
+            { title: '하이브리드 커스텀 오버라이드 모드 (커스텀 맵 + 일반/MAX 타워 + 적 스프라이트 + UI 유지)', src: hybridSrc },
+          ];
+        } finally {
+          loader.clearCache();
+        }
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
@@ -2174,7 +2301,7 @@
                   `<div style="background:#1c251c;padding:4px;border-radius:8px;text-align:center;"><div style="color:#fff;font-size:12px;font-weight:700;margin-bottom:3px;">${p.id} · ${p.name}</div><img src="${p.src}" style="width:100%;height:auto;border-radius:4px;display:block;"/></div>`
               )
               .join('')}</div>`
-          : stage === 'sprites' && Array.isArray(window.__spritePreviews)
+          : (stage === 'sprites' || stage === 'assets') && Array.isArray(window.__spritePreviews)
             ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">${window.__spritePreviews
                 .map(
                   (p) =>

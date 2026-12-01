@@ -207,10 +207,145 @@
     },
   };
 
+  // 하이브리드 에셋 로더 (assets/maps|towers|enemies .webp -> .png 자동 탐색 + 무중단 절차적 폴백)
+  class JinanAssetLoader {
+    constructor(basePath = 'assets') {
+      this.basePath = basePath;
+      this.entries = new Map();
+    }
+
+    setBasePath(path) {
+      this.basePath = path;
+      this.clearCache();
+    }
+
+    clearCache() {
+      this.entries.clear();
+    }
+
+    injectImage(key, img, url = 'injected') {
+      this.entries.set(key, { status: 'loaded', img, url });
+    }
+
+    request(key, urls) {
+      if (this.entries.has(key)) return this.entries.get(key);
+      const entry = { status: 'loading', img: null, url: null };
+      this.entries.set(key, entry);
+
+      const tryIndex = (idx) => {
+        if (idx >= urls.length) {
+          entry.status = 'missing';
+          entry.img = null;
+          return;
+        }
+        const url = urls[idx];
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          if (img.naturalWidth > 0) {
+            entry.status = 'loaded';
+            entry.img = img;
+            entry.url = url;
+          } else {
+            tryIndex(idx + 1);
+          }
+        };
+        img.onerror = () => {
+          tryIndex(idx + 1);
+        };
+        img.src = url;
+      };
+
+      tryIndex(0);
+      return entry;
+    }
+
+    getOrRequest(key, urls) {
+      const entry = this.entries.get(key) || this.request(key, urls);
+      if (entry.status === 'loaded' && entry.img && entry.img.complete && entry.img.naturalWidth > 0) {
+        return entry.img;
+      }
+      return null;
+    }
+
+    getMapImage(mapId) {
+      if (!mapId) return null;
+      const key = `map:${mapId}`;
+      return this.getOrRequest(key, [
+        `${this.basePath}/maps/${mapId}.webp`,
+        `${this.basePath}/maps/${mapId}.png`,
+      ]);
+    }
+
+    getTowerImage(towerId, level = 0, branch = null) {
+      if (!towerId) return null;
+      const isMax = level >= 4 || Boolean(branch);
+      if (isMax) {
+        const maxImg = this.getOrRequest(`tower:${towerId}_max`, [
+          `${this.basePath}/towers/${towerId}_max.webp`,
+          `${this.basePath}/towers/${towerId}_max.png`,
+        ]);
+        if (maxImg) return maxImg;
+      }
+      return this.getOrRequest(`tower:${towerId}`, [
+        `${this.basePath}/towers/${towerId}.webp`,
+        `${this.basePath}/towers/${towerId}.png`,
+      ]);
+    }
+
+    getEnemyImage(enemyId) {
+      if (!enemyId) return null;
+      return this.getOrRequest(`enemy:${enemyId}`, [
+        `${this.basePath}/enemies/${enemyId}.webp`,
+        `${this.basePath}/enemies/${enemyId}.png`,
+      ]);
+    }
+
+    preloadStage(mapId, towerIds = [], enemyIds = []) {
+      if (mapId) this.getMapImage(mapId);
+      for (const tid of towerIds) {
+        this.getTowerImage(tid, 0, null);
+        this.getTowerImage(tid, 5, null);
+      }
+      for (const eid of enemyIds) {
+        this.getEnemyImage(eid);
+      }
+    }
+
+    getStats() {
+      const stats = { loadedMaps: [], loadedTowers: [], loadedEnemies: [], loading: 0, missing: 0 };
+      for (const [key, entry] of this.entries.entries()) {
+        if (entry.status === 'loaded') {
+          if (key.startsWith('map:')) stats.loadedMaps.push(key.slice(4));
+          else if (key.startsWith('tower:')) stats.loadedTowers.push(key.slice(6));
+          else if (key.startsWith('enemy:')) stats.loadedEnemies.push(key.slice(6));
+        } else if (entry.status === 'loading') {
+          stats.loading++;
+        } else {
+          stats.missing++;
+        }
+      }
+      return stats;
+    }
+  }
+
+  function drawSpriteFitted(ctx, img, cx, cy, maxW, maxH) {
+    const iw = img.naturalWidth || img.width || 1;
+    const ih = img.naturalHeight || img.height || 1;
+    const scale = Math.min(maxW / iw, maxH / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
+  }
+
+  window.JinanTD.AssetLoader = JinanAssetLoader;
+
   class JinanRenderer {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
+      this.assets = new JinanAssetLoader('assets');
+      this._lastPreloadedMapId = null;
       this._terrainCacheCanvas = null;
       this._terrainCacheMapId = null;
       this._smoothAngles = new WeakMap();
@@ -1175,50 +1310,66 @@
     render(state) {
       const ctx = this.ctx;
       const { WIDTH, HEIGHT } = window.JinanTD.CONST;
+      const mapId = state.mapDef.id;
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-      // 1. 오프스크린 고밀도 지형·도로·고지대 캐시 블릿 (프레임 저하 제로)
-      this.ensureTerrainCache(state);
-      ctx.drawImage(this._terrainCacheCanvas, 0, 0);
+      // 스테이지 전환 시 해당 맵·출격 덱 타워 에셋 비동기 프리로드
+      if (this._lastPreloadedMapId !== mapId) {
+        this._lastPreloadedMapId = mapId;
+        const deck = Array.isArray(state.loadout) ? state.loadout : [];
+        this.assets.preloadStage(mapId, deck, []);
+      }
 
-      // 2. 가벼운 동적 환경 레이어 (바람결 풀, 물결·폭포, 대기 가이드, 구름다리, 고지대 라벨)
-      this.drawGrassBackground(ctx, state);
-      this.drawPond(ctx, state);
-      this.drawStream(ctx, state);
+      // 1. 하이브리드 맵 배경: assets/maps/{mapId}.webp|.png 존재 시 고해상도 이미지 출력, 없으면 2.5D 캐시 폴백
+      const customMapImg = this.assets.getMapImage(mapId);
+      if (customMapImg) {
+        ctx.drawImage(customMapImg, 0, 0, WIDTH, HEIGHT);
+      } else {
+        this.ensureTerrainCache(state);
+        ctx.drawImage(this._terrainCacheCanvas, 0, 0);
+        this.drawGrassBackground(ctx, state);
+        this.drawPond(ctx, state);
+        this.drawStream(ctx, state);
+      }
+
+      // 2. 게임플레이 필수 레이어 (대기 경로 화살표, 구름다리, 고지대 라벨, 배치 프리뷰, 오라, 입출구)
       this.drawPath(ctx, state);
-      this.drawBridges(ctx, state);
+      if (!customMapImg) {
+        this.drawBridges(ctx, state);
+        this.drawGroundDecor(ctx, state);
+      }
       this.drawCliffTiles(ctx, state);
-      this.drawGroundDecor(ctx, state);
       this.drawHoverPreview(ctx, state);
       this.drawTowerAuras(ctx, state);
       this.drawStartAndGoal(ctx, state);
 
-      // 3. Y-정렬 2.5D 랜드마크·지형물·타워·적·수호대장
+      // 3. Y-정렬 2.5D 랜드마크(폴백 시)·타워·적·수호대장
       const drawables = [];
-      const solidTypes = new Set(['cherry', 'pagoda', 'meta', 'rock', 'pine']);
-      const mapId = state.mapDef.id;
-      for (const d of state.mapDef.decor) {
-        if (solidTypes.has(d.type)) {
+      if (!customMapImg) {
+        const solidTypes = new Set(['cherry', 'pagoda', 'meta', 'rock', 'pine']);
+        for (const d of state.mapDef.decor) {
+          if (solidTypes.has(d.type)) {
+            drawables.push({
+              y: d.row * 60 + 38,
+              draw: () => this.drawSolidDecor(ctx, d, state.time, mapId),
+            });
+          }
+        }
+        if (mapId === 'maisan') {
           drawables.push({
-            y: d.row * 60 + 38,
-            draw: () => this.drawSolidDecor(ctx, d, state.time, mapId),
+            y: 48,
+            draw: () => this.drawMaisanPeaks(ctx, 7 * 60 + 30, 44, state.time),
           });
         }
-      }
-      if (mapId === 'maisan') {
-        drawables.push({
-          y: 48,
-          draw: () => this.drawMaisanPeaks(ctx, 7 * 60 + 30, 44, state.time),
-        });
-      }
-      if (state.mapDef.isRotary && state.mapDef.crossroadsCenter) {
-        const [cc, cr] = state.mapDef.crossroadsCenter;
-        const rcx = cc * 60 + 30;
-        const rcy = cr * 60 + 30;
-        drawables.push({
-          y: rcy + 6,
-          draw: () => this.drawRotaryMonument(ctx, rcx, rcy, state.time),
-        });
+        if (state.mapDef.isRotary && state.mapDef.crossroadsCenter) {
+          const [cc, cr] = state.mapDef.crossroadsCenter;
+          const rcx = cc * 60 + 30;
+          const rcy = cr * 60 + 30;
+          drawables.push({
+            y: rcy + 6,
+            draw: () => this.drawRotaryMonument(ctx, rcx, rcy, state.time),
+          });
+        }
       }
       for (const t of state.towers) {
         drawables.push({
@@ -3028,7 +3179,7 @@
       ctx.scale(sx, sy);
       if (t.stunTimer > 0) ctx.globalAlpha = 0.72;
 
-      this.drawTowerArt(ctx, t.type, 0, 0, t.level, smoothAngle, recoil, time);
+      this.drawTowerArt(ctx, t.type, 0, 0, t.level, smoothAngle, recoil, time, t.branch);
       ctx.restore();
 
       // 보스 충격파 기절(Stun) 표시
@@ -3075,12 +3226,30 @@
       }
     }
 
-    // 30종 타워 커스텀 2.5D 벡터 스프라이트 (몸체 + 레벨업 장식 + 조준 회전 무기·반동·포구 섬광)
-    drawTowerArt(ctx, type, x, y, level, angle, recoil, time) {
+    // 30종 타워 커스텀 2.5D 벡터 스프라이트 (커스텀 PNG/WebP 존재 시 우선 출력 + 절차적 폴백)
+    drawTowerArt(ctx, type, x, y, level, angle, recoil, time, branch = null) {
       ctx.save();
       ctx.translate(x, y);
 
-      // ② 각 진안 특산물/명소 30종 전용 커스텀 2.5D 본체 렌더링 (이모지 출력 완전 배제!)
+      const customSpr = this.assets ? this.assets.getTowerImage(type, level, branch) : null;
+      if (customSpr) {
+        // 커스텀 투명 PNG/WebP 스프라이트 렌더링 (타겟 좌우 시선 반전 + 발사 포구 섬광 유지)
+        ctx.save();
+        if (Math.cos(angle) < -0.18) ctx.scale(-1, 1);
+        drawSpriteFitted(ctx, customSpr, 0, -4, 54, 54);
+        ctx.restore();
+
+        if (recoil > 0.42) {
+          ctx.save();
+          ctx.rotate(angle);
+          this.drawMuzzleFlash(ctx, 20, 0, '#fff7c2', '#ff8c42', recoil);
+          ctx.restore();
+        }
+        ctx.restore();
+        return;
+      }
+
+      // ② 각 진안 특산물/명소 30종 전용 커스텀 2.5D 본체 렌더링 (폴백)
       this.drawTowerBody(ctx, type, level, angle, recoil, time);
 
       // ③ 타겟 방향으로 부드럽게 회전하는 무기/발사 파츠 + 반동 + 포구 섬광(Muzzle Flash)
@@ -4515,8 +4684,18 @@
 
       const flash = e.hitFlash > 0;
       const legSwing = stride * 4.2;
+      const customEnemySpr = this.assets ? this.assets.getEnemyImage(e.type) : null;
 
-      if (e.type === 'caterpillar') {
+      if (customEnemySpr) {
+        const size = e.radius * (e.isBoss ? 2.7 : 2.55);
+        drawSpriteFitted(ctx, customEnemySpr, 0, -2, size, size);
+        if (flash) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.beginPath();
+          ctx.arc(0, -2, e.radius * 0.95, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (e.type === 'caterpillar') {
         // 사과밭 애벌레 — 꿈틀거리는 마디 몸체 + 움직이는 다리 + 더듬이
         const w = Math.sin(time * 10 + e.seed) * 2.2;
         ctx.strokeStyle = '#2d611a';
