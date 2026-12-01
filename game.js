@@ -428,6 +428,8 @@
       this.time = 0;
       this.lastFrameTime = performance.now();
       this.keysHeld = new Set();
+      this.dragState = null;
+      this._lastDropAt = 0;
 
       this.resetState(this.selectedMapId);
       this.cacheDOM();
@@ -1161,6 +1163,7 @@
         btnTutorialSkip: document.getElementById('btn-tutorial-skip'),
         bottomDock: document.querySelector('.bottom-dock'),
         canvasStage: document.querySelector('.canvas-stage'),
+        towerDragGhost: document.getElementById('tower-drag-ghost'),
 
         exitConfirmOverlay: document.getElementById('exit-confirm-overlay'),
         exitConfirmTitle: document.getElementById('exit-confirm-title'),
@@ -1276,6 +1279,9 @@
     }
 
     resetState(mapId) {
+      if (this.dragState && this.dragState.active) {
+        this.cancelTowerDrag(false);
+      }
       this.selectedMapId = MAPS[mapId] ? mapId : 'maisan';
       this.mapDef = MAPS[this.selectedMapId];
       const diff = this.getDifficulty();
@@ -3167,14 +3173,14 @@
       const steps = {
         1: {
           badge: 'STEP 1 / 3',
-          title: '타워 카드 선택하기',
-          desc: '아래 출격 덱에서 원하는 타워 카드(예: 🍎 진안 고랭지 사과)를 눌러 선택해 보세요!',
+          title: '타워 카드 끌기',
+          desc: '아래 출격 덱에서 원하는 타워 카드(예: 🍎 진안 고랭지 사과)를 누른 채 맵 위로 끌어보세요!',
           target: this.el.bottomDock,
         },
         2: {
           badge: 'STEP 2 / 3',
-          title: '배치 가능한 위치에 타워 놓기',
-          desc: '길이 아닌 초록 잔디(또는 고지대)를 눌러 타워를 배치해 보세요!',
+          title: '배치 가능한 위치에 내려놓기',
+          desc: '길이 아닌 초록 잔디(또는 고지대) 위에서 손을 떼면 타워가 배치돼요!',
           target: this.el.canvasStage,
         },
         3: {
@@ -3608,7 +3614,17 @@
             <div class="shop-desc">${def.shortDesc}</div>
           </div>
         `;
-        btn.addEventListener('click', () => this.togglePlaceMode(id));
+        btn.setAttribute('draggable', 'false');
+        btn.addEventListener('dragstart', (e) => e.preventDefault());
+        btn.addEventListener('pointerdown', (e) => this.startTowerDrag(id, e));
+        btn.addEventListener('click', (e) => {
+          // 키보드(Space/Enter) 접근성 활성화 시에만 기존 토글 배치 허용; 마우스/터치는 드래그&드롭 사용
+          if (e.detail === 0) {
+            this.togglePlaceMode(id);
+          } else {
+            e.preventDefault();
+          }
+        });
         this.el.towerShop.appendChild(btn);
         this.shopButtons[id] = btn;
         this.shopCountEls[id] = btn.querySelector('.shop-count');
@@ -3887,6 +3903,7 @@
 
       this.canvas.addEventListener('mousemove', (e) => {
         if (this.inLobby) return;
+        if (this.dragState && this.dragState.active) return;
         const pt = this.getCanvasCoords(e);
         const col = Math.floor(pt.x / CONST.TILE);
         const row = Math.floor(pt.y / CONST.TILE);
@@ -3898,11 +3915,14 @@
       });
 
       this.canvas.addEventListener('mouseleave', () => {
+        if (this.dragState && this.dragState.active) return;
         this.hoverTile = null;
       });
 
       this.canvas.addEventListener('click', (e) => {
         if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
+        if (this.dragState && this.dragState.active) return;
+        if (performance.now() - (this._lastDropAt || 0) < 280) return;
         const pt = this.getCanvasCoords(e);
         const col = Math.floor(pt.x / CONST.TILE);
         const row = Math.floor(pt.y / CONST.TILE);
@@ -3912,14 +3932,48 @@
 
       this.canvas.addEventListener('contextmenu', (e) => {
         e.preventDefault();
+        if (this.dragState && this.dragState.active) {
+          this.cancelTowerDrag(false);
+          return;
+        }
         this.placingType = null;
         this.selectedTower = null;
         this.updateShopHighlight();
         this.updateInspector();
       });
 
+      // 타워 드래그 & 드롭 전역 포인터 리스너 (PC 마우스 + 모바일 터치 통합)
+      window.addEventListener('pointermove', (e) => {
+        if (!this.dragState || !this.dragState.active) return;
+        if (e.pointerId !== this.dragState.pointerId) return;
+        if (e.cancelable) e.preventDefault();
+        this.updateTowerDrag(e.clientX, e.clientY);
+      }, { passive: false });
+
+      window.addEventListener('pointerup', (e) => {
+        if (!this.dragState || !this.dragState.active) return;
+        if (e.pointerId !== this.dragState.pointerId) return;
+        this.finishTowerDrag(e);
+      });
+
+      window.addEventListener('pointercancel', (e) => {
+        if (!this.dragState || !this.dragState.active) return;
+        if (e.pointerId !== this.dragState.pointerId) return;
+        this.cancelTowerDrag(false);
+      });
+
+      // 모바일 iOS/Android 브라우저에서 드래그 중 페이지 스크롤/새로고침 방지
+      window.addEventListener('touchmove', (e) => {
+        if (this.dragState && this.dragState.active && e.cancelable) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
       window.addEventListener('blur', () => {
         if (this.keysHeld) this.keysHeld.clear();
+        if (this.dragState && this.dragState.active) {
+          this.cancelTowerDrag(false);
+        }
       });
 
       window.addEventListener('keyup', (e) => {
@@ -3957,6 +4011,10 @@
           const idx = Number(e.key) - 1;
           if (this.loadout[idx]) this.togglePlaceMode(this.loadout[idx]);
         } else if (e.key === 'Escape') {
+          if (this.dragState && this.dragState.active) {
+            this.cancelTowerDrag(false);
+            return;
+          }
           this.placingType = null;
           this.selectedTower = null;
           this.selectedByProximity = false;
@@ -3985,6 +4043,256 @@
         x: ((e.clientX - rect.left) / rect.width) * CONST.WIDTH,
         y: ((e.clientY - rect.top) / rect.height) * CONST.HEIGHT,
       };
+    }
+
+    getCanvasTileFromClient(clientX, clientY) {
+      if (!this.canvas) return null;
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        return null;
+      }
+      const x = ((clientX - rect.left) / rect.width) * CONST.WIDTH;
+      const y = ((clientY - rect.top) / rect.height) * CONST.HEIGHT;
+      const col = Math.floor(x / CONST.TILE);
+      const row = Math.floor(y / CONST.TILE);
+      if (col < 0 || col >= CONST.COLS || row < 0 || row >= CONST.ROWS) return null;
+      return { col, row };
+    }
+
+    getDragPlacementReason(col, row, towerId) {
+      if (this.towers.some((t) => t.col === col && t.row === row)) return 'occupied';
+      const cx = col * CONST.TILE + CONST.TILE / 2;
+      const cy = row * CONST.TILE + CONST.TILE / 2;
+      if (this.isPointOnPath(cx, cy)) return 'on_path';
+      if (!this.canPlaceAt(col, row, towerId)) return 'blocked_tile';
+      return 'ok';
+    }
+
+    startTowerDrag(type, e) {
+      if (this.inLobby || !this.started || this.paused || this.gameOver || this.bookOpen) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.isPrimary === false) return;
+
+      const def = TOWERS[type];
+      if (!def) return;
+
+      this.sound.ensureContext();
+
+      if (this.towers.length >= CONST.MAX_TOTAL_TOWERS) {
+        this.sound.error();
+        this.showToast(`🗼 전체 최대 설치 한도(${CONST.MAX_TOTAL_TOWERS}기)에 도달했어요!`);
+        return;
+      }
+      if (this.getTowerCountByType(type) >= def.maxCount) {
+        this.sound.error();
+        this.showToast(`${def.emoji} ${def.name}은(는) 최대 ${def.maxCount}기까지만 설치할 수 있어요!`);
+        return;
+      }
+      const effCost = this.getEffectiveTowerCost(type);
+      if (this.coins < effCost) {
+        this.sound.error();
+        this.showToast(`🪙 전투 캐시가 부족해요! (${effCost} 필요)`);
+        return;
+      }
+
+      if (this.dragState && this.dragState.active) {
+        this.cancelTowerDrag(false);
+      }
+
+      if (e.cancelable) e.preventDefault();
+
+      this.dragState = {
+        active: true,
+        pointerId: e.pointerId,
+        pointerType: e.pointerType || 'mouse',
+        towerId: type,
+        startX: e.clientX,
+        startY: e.clientY,
+        curX: e.clientX,
+        curY: e.clientY,
+        moved: false,
+        everOverCanvas: false,
+        tile: null,
+        canPlace: false,
+      };
+      this.placingType = type;
+      this.selectedTower = null;
+      this.selectedByProximity = false;
+      this.advanceTutorialIf(1);
+
+      document.body.classList.add('is-dragging-tower');
+      this.updateShopHighlight();
+      this.updateInspector();
+      this.updateTowerDrag(e.clientX, e.clientY);
+    }
+
+    updateTowerDrag(clientX, clientY) {
+      const ds = this.dragState;
+      if (!ds || !ds.active) return;
+
+      ds.curX = clientX;
+      ds.curY = clientY;
+      if (!ds.moved && Math.hypot(clientX - ds.startX, clientY - ds.startY) >= 6) {
+        ds.moved = true;
+      }
+
+      // 스마트폰 터치 시 손가락에 가리지 않도록 타겟/프리뷰를 손가락 위로 살짝 띄움
+      const touchOffsetY = ds.pointerType === 'touch' ? 52 : 0;
+      const sampleX = clientX;
+      const sampleY = clientY - touchOffsetY;
+
+      const tile = this.getCanvasTileFromClient(sampleX, sampleY);
+      if (tile) {
+        ds.tile = tile;
+        ds.everOverCanvas = true;
+        ds.canPlace = this.canPlaceAt(tile.col, tile.row, ds.towerId);
+        this.hoverTile = tile;
+      } else {
+        ds.tile = null;
+        ds.canPlace = false;
+        this.hoverTile = null;
+      }
+
+      this.renderDragGhost(sampleX, sampleY);
+    }
+
+    renderDragGhost(x, y) {
+      const ghost = this.el && this.el.towerDragGhost;
+      const ds = this.dragState;
+      if (!ghost || !ds || !ds.active) return;
+
+      const def = TOWERS[ds.towerId];
+      if (!def) return;
+
+      ghost.classList.remove('hidden');
+      const clampX = Math.max(54, Math.min(window.innerWidth - 54, x));
+
+      if (ds.tile) {
+        // 맵 위에서는 캔버스에 정확한 사거리+타워 프리뷰가 그려지므로 깔끔한 상태 배지만 띄움
+        const isCliff = this.cliffTiles.has(`${ds.tile.col},${ds.tile.row}`);
+        const reason = this.getDragPlacementReason(ds.tile.col, ds.tile.row, ds.towerId);
+        const statusText = ds.canPlace
+          ? isCliff
+            ? '⛰️ 고지대 배치 (손을 떼세요)'
+            : '✅ 배치 가능 (손을 떼세요)'
+          : reason === 'on_path'
+            ? '🚫 경로 위 배치 불가'
+            : reason === 'occupied'
+              ? '🚫 이미 타워 있음'
+              : '🚫 배치 불가 구역';
+
+        const pillY = Math.max(28, y - 42);
+        ghost.className = `tower-drag-ghost mode-pill ${ds.canPlace ? 'status-ok' : 'status-bad'}`;
+        ghost.style.left = `${clampX}px`;
+        ghost.style.top = `${pillY}px`;
+        ghost.innerHTML = `<span class="drag-pill-text">${statusText}</span>`;
+      } else {
+        // 맵 바깥(덱 위 등)에서는 타워 아이콘 카드를 손가락/커서 따라 표시
+        const effCost = this.getEffectiveTowerCost(ds.towerId);
+        const hint = ds.everOverCanvas ? '↩️ 여기서 놓으면 취소' : '🗺️ 맵 위로 끌어놓기';
+        const cardY = Math.max(46, Math.min(window.innerHeight - 36, y));
+        ghost.className = 'tower-drag-ghost mode-card';
+        ghost.style.left = `${clampX}px`;
+        ghost.style.top = `${cardY}px`;
+        ghost.innerHTML = `
+          <div class="drag-card-avatar" style="background:${def.bgColor}">
+            ${renderTowerIcon(ds.towerId, 'tower-svg-dock', `<span>${def.emoji}</span>`)}
+          </div>
+          <div class="drag-card-meta">
+            <div class="drag-card-name">${def.name} <span class="drag-card-cost">🪙${effCost}</span></div>
+            <div class="drag-card-hint">${hint}</div>
+          </div>
+        `;
+      }
+    }
+
+    finishTowerDrag(e) {
+      const ds = this.dragState;
+      if (!ds || !ds.active) return;
+
+      this.updateTowerDrag(e.clientX, e.clientY);
+      const { towerId, tile, moved, pointerType } = ds;
+
+      this._lastDropAt = performance.now();
+      this.dragState = null;
+      document.body.classList.remove('is-dragging-tower');
+      if (this.el && this.el.towerDragGhost) {
+        this.el.towerDragGhost.classList.add('hidden');
+        this.el.towerDragGhost.innerHTML = '';
+      }
+
+      if (tile) {
+        const def = TOWERS[towerId];
+        const res = this.tryPlaceTower(tile.col, tile.row, towerId, { silent: false });
+        this.placingType = null;
+        this.hoverTile = null;
+
+        if (!res.ok) {
+          this.sound.error();
+          if (res.reason === 'total_limit') {
+            this.showToast(`🗼 전체 최대 설치 한도(${CONST.MAX_TOTAL_TOWERS}기)에 도달했어요!`);
+          } else if (res.reason === 'max_count') {
+            this.showToast(`${def.emoji} ${def.name} 최대 설치 한도(${def.maxCount}기)에 도달했어요!`);
+          } else if (res.reason === 'on_path') {
+            this.showToast('🚫 경로 위에는 배치할 수 없어요!');
+          } else if (res.reason === 'occupied') {
+            this.showToast('🚫 이미 다른 타워가 있는 칸이에요!');
+          } else if (res.reason === 'blocked_tile') {
+            this.showToast('🌱 배치할 수 없는 구역이에요!');
+          } else if (res.reason === 'no_coins') {
+            this.showToast('🪙 전투 캐시가 부족해요!');
+          }
+          this.updateShopHighlight();
+          this.updateInspector();
+          return;
+        }
+
+        this.selectedTower = res.tower;
+        this.selectedByProximity = false;
+        this.updateHUD();
+        this.updateShopHighlight();
+        this.updateInspector();
+        return;
+      }
+
+      // 맵 밖에서 손을 뗌 → 배치 취소
+      this.placingType = null;
+      this.hoverTile = null;
+      this.updateShopHighlight();
+      this.updateInspector();
+
+      if (!moved) {
+        this.showToast(
+          pointerType === 'touch'
+            ? '👆 타워 카드를 터치한 채 맵 위로 끌어서 놓아주세요!'
+            : '🖱️ 타워 카드를 클릭한 채 맵 위로 드래그해서 놓아주세요!'
+        );
+      }
+    }
+
+    cancelTowerDrag(showMsg = false) {
+      if (this.dragState) {
+        this.dragState = null;
+      }
+      this.placingType = null;
+      this.hoverTile = null;
+      document.body.classList.remove('is-dragging-tower');
+      if (this.el && this.el.towerDragGhost) {
+        this.el.towerDragGhost.classList.add('hidden');
+        this.el.towerDragGhost.innerHTML = '';
+      }
+      if (this.shopButtons) {
+        this.updateShopHighlight();
+      }
+      if (showMsg) {
+        this.showToast('↩️ 타워 배치를 취소했어요.');
+      }
     }
 
     canPlaceAt(col, row, typeOverride) {
@@ -5126,7 +5434,9 @@
         if (costEl) {
           costEl.textContent = effCost < def.cost ? `🏷️🪙${effCost}` : `🪙 ${effCost}`;
         }
+        const isDraggingThis = Boolean(this.dragState && this.dragState.active && this.dragState.towerId === id);
         btn.classList.toggle('selected', this.placingType === id);
+        btn.classList.toggle('dragging', isDraggingThis);
         btn.classList.toggle('at-limit', limitReached);
         btn.classList.toggle('cant-afford', !limitReached && this.coins < effCost);
       }

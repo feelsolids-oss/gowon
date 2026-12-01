@@ -415,10 +415,13 @@
             <div class="avatar-hint-pill" aria-hidden="true">🚶 힙망이 WASD·방향키 / 빈땅 클릭 이동 · 유닛 근처 지휘</div>
           </div>
 
-          <!-- 인게임 하단 5슬롯 배치 바 (TDS 스타일!) -->
+          <!-- 인게임 하단 5슬롯 배치 바 (드래그&드롭 배치) -->
           <section class="bottom-dock">
             <div class="bottom-dock-head">
-              <span class="dock-title">🎒 출격 덱 배치 바</span>
+              <div class="dock-title-wrap">
+                <span class="dock-title">🎒 출격 덱 배치 바</span>
+                <span class="dock-drag-hint">✋ 끌어서 맵에 배치</span>
+              </div>
               <span id="shop-total-limit" class="limit-tag">배치 0 / 25</span>
             </div>
             <div id="tower-shop" class="bottom-tower-bar"></div>
@@ -650,6 +653,9 @@
     <!-- 밸런스 시뮬레이션 결과 출력 영역 (?sim=1) -->
     <section id="sim-output" class="sim-output hidden"></section>
   </div>
+
+  <!-- 타워 드래그 & 드롭 플로팅 고스트 (PC 마우스 / 모바일 터치 공용) -->
+  <div id="tower-drag-ghost" class="tower-drag-ghost hidden" aria-hidden="true"></div>
 
   <script defer src="sound.js"></script>
   <script defer src="data.js"></script>
