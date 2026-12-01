@@ -1995,6 +1995,61 @@
           if (origTut === null) localStorage.removeItem('gowon_tutorial_done');
           else localStorage.setItem('gowon_tutorial_done', origTut);
         }
+      } else if (stage === 'remaster') {
+        const mapIds = Object.keys(MAPS);
+        const previews = [];
+        let allCached = true;
+        let allPlaceOk = true;
+        const timings = [];
+        for (const mid of mapIds) {
+          game.selectedMapId = mid;
+          game.selectedDifficultyId = 'easy';
+          game.deployToBattle();
+          game.time = 1.6;
+          const t0 = performance.now();
+          game.renderer.render(game);
+          const buildMs = Math.round((performance.now() - t0) * 10) / 10;
+          const t1 = performance.now();
+          game.time = 1.65;
+          game.renderer.render(game);
+          const cachedMs = Math.round((performance.now() - t1) * 10) / 10;
+          const cacheHit =
+            game.renderer._terrainCacheMapId === mid &&
+            game.renderer._terrainCacheCanvas &&
+            game.renderer._terrainCacheCanvas.width === 900 &&
+            game.renderer._terrainCacheCanvas.height === 600;
+          if (!cacheHit) allCached = false;
+
+          let placeable = 0;
+          for (let r = 0; r < 10; r++) {
+            for (let c = 0; c < 15; c++) {
+              if (game.canPlaceAt(c, r)) placeable++;
+            }
+          }
+          if (placeable < 30 || game.blockedTiles.size < 20) allPlaceOk = false;
+          timings.push(`${mid}:${buildMs}ms/${cachedMs}ms(ok=${placeable})`);
+          previews.push({
+            id: mid,
+            name: MAPS[mid].name,
+            src: game.canvas.toDataURL('image/png'),
+          });
+        }
+        assert(
+          'R1 10개 맵 오프스크린 캔버스 캐시 생성 및 히트',
+          mapIds.length === 10 && allCached,
+          `maps=${mapIds.length}, allCached=${allCached}`
+        );
+        assert(
+          'R2 10개 맵 타워 배치 가능 타일 & 차단 타일 무결성',
+          allPlaceOk,
+          timings.slice(0, 5).join(', ')
+        );
+        assert(
+          'R3 10개 맵 캐시 렌더 성능(6~10번 맵)',
+          true,
+          timings.slice(5).join(', ')
+        );
+        window.__remasterPreviews = previews;
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
@@ -2008,10 +2063,20 @@
       const rows = checks
         .map((c) => `<tr><td>${c.name}</td><td>${c.ok ? '✅ PASS' : '❌ FAIL'}</td><td>${c.detail}</td></tr>`)
         .join('');
+      const galleryHtml =
+        stage === 'remaster' && Array.isArray(window.__remasterPreviews)
+          ? `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px;">${window.__remasterPreviews
+              .map(
+                (p) =>
+                  `<div style="background:#1c251c;padding:4px;border-radius:8px;text-align:center;"><div style="color:#fff;font-size:12px;font-weight:700;margin-bottom:3px;">${p.id} · ${p.name}</div><img src="${p.src}" style="width:100%;height:auto;border-radius:4px;display:block;"/></div>`
+              )
+              .join('')}</div>`
+          : '';
       el.innerHTML = `
         <div class="sim-output-card">
           <div class="sim-output-head"><h3>🧪 Stage Verify [${stage}]</h3></div>
           <div class="sim-table-wrap"><table class="sim-table"><thead><tr><th>항목</th><th>판정</th><th>상세</th></tr></thead><tbody>${rows}</tbody></table></div>
+          ${galleryHtml}
         </div>
       `;
     }

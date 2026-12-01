@@ -11,12 +11,211 @@
     ctx.closePath();
   }
 
+  // 결정론적 의사 난수 (지형 노이즈·텍스처 캐싱용)
+  function createRng(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hashStr(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  // 10개 진안 명소별 2.5D 지형·도로 팔레트 설정
+  const MAP_VISUALS = {
+    maisan: {
+      groundTL: '#c9e6a0',
+      groundMid: '#aed482',
+      groundBR: '#90ba67',
+      contourDark: 'rgba(66, 102, 42, 0.13)',
+      contourLight: 'rgba(244, 252, 212, 0.18)',
+      grassStroke: 'rgba(72, 128, 48, 0.36)',
+      soilDot: 'rgba(136, 118, 86, 0.18)',
+      roadStyle: 'flagstone_cherry',
+      roadCurb: '#6e6a63',
+      roadEdge: '#b7b1a4',
+      roadFill: '#cfc9bc',
+      cliffSide: '#8c806c',
+      cliffTop: '#d9e3bd',
+      cliffStroke: '#5d5344',
+      ambientLitter: 'petal',
+    },
+    yongdam: {
+      groundTL: '#b6df93',
+      groundMid: '#98c778',
+      groundBR: '#7aa960',
+      contourDark: 'rgba(46, 86, 40, 0.14)',
+      contourLight: 'rgba(232, 248, 196, 0.16)',
+      grassStroke: 'rgba(62, 116, 48, 0.34)',
+      soilDot: 'rgba(128, 108, 72, 0.18)',
+      roadStyle: 'asphalt_meta',
+      roadCurb: '#5c6670',
+      roadEdge: '#d8dee4',
+      roadFill: '#565f69',
+      cliffSide: '#8e826b',
+      cliffTop: '#cee0b0',
+      cliffStroke: '#5d5444',
+      ambientLitter: 'autumn',
+      stripedTreeShadow: true,
+    },
+    unilam: {
+      groundTL: '#a7d294',
+      groundMid: '#8cb97c',
+      groundBR: '#6f9d63',
+      contourDark: 'rgba(44, 74, 42, 0.16)',
+      contourLight: 'rgba(224, 240, 210, 0.15)',
+      grassStroke: 'rgba(54, 102, 50, 0.36)',
+      soilDot: 'rgba(116, 114, 104, 0.24)',
+      roadStyle: 'canyon_stone',
+      roadCurb: '#676b6d',
+      roadEdge: '#b4afa4',
+      roadFill: '#d8d0c1',
+      cliffSide: '#83878c',
+      cliffTop: '#cbd6bd',
+      cliffStroke: '#52575c',
+      ambientLitter: 'pebble',
+    },
+    gubong: {
+      groundTL: '#aacca2',
+      groundMid: '#8fb48b',
+      groundBR: '#739874',
+      contourDark: 'rgba(46, 68, 52, 0.18)',
+      contourLight: 'rgba(235, 244, 232, 0.18)',
+      grassStroke: 'rgba(58, 96, 62, 0.34)',
+      soilDot: 'rgba(110, 104, 92, 0.28)',
+      roadStyle: 'ridge_deck',
+      roadCurb: '#563c28',
+      roadEdge: '#8a5d3b',
+      roadFill: '#b88454',
+      cliffSide: '#8a8275',
+      cliffTop: '#c9d6be',
+      cliffStroke: '#544e45',
+      ambientLitter: 'crag',
+    },
+    cheonhwangsa: {
+      groundTL: '#97c785',
+      groundMid: '#7db16c',
+      groundBR: '#639656',
+      contourDark: 'rgba(34, 68, 30, 0.16)',
+      contourLight: 'rgba(220, 242, 184, 0.15)',
+      grassStroke: 'rgba(46, 94, 42, 0.36)',
+      soilDot: 'rgba(156, 128, 72, 0.22)',
+      roadStyle: 'temple_earth',
+      roadCurb: '#4c5258',
+      roadEdge: '#9e9788',
+      roadFill: '#e6c687',
+      cliffSide: '#7f7868',
+      cliffTop: '#c2d6a4',
+      cliffStroke: '#4c473e',
+      ambientLitter: 'ginkgo',
+    },
+    jucheon: {
+      groundTL: '#b6de9e',
+      groundMid: '#9bc786',
+      groundBR: '#81af70',
+      contourDark: 'rgba(46, 84, 48, 0.14)',
+      contourLight: 'rgba(236, 248, 212, 0.16)',
+      grassStroke: 'rgba(58, 110, 56, 0.34)',
+      soilDot: 'rgba(136, 114, 78, 0.18)',
+      roadStyle: 'wetland_deck',
+      roadCurb: '#5f432b',
+      roadEdge: '#9c6e44',
+      roadFill: '#c99762',
+      cliffSide: '#8a7e68',
+      cliffTop: '#cfe2b2',
+      cliffStroke: '#595142',
+      ambientLitter: 'reed',
+    },
+    scissors: {
+      groundTL: '#cddaa8',
+      groundMid: '#b6c792',
+      groundBR: '#9cb078',
+      contourDark: 'rgba(66, 80, 46, 0.13)',
+      contourLight: 'rgba(246, 250, 224, 0.18)',
+      grassStroke: 'rgba(84, 114, 52, 0.30)',
+      soilDot: 'rgba(136, 128, 108, 0.18)',
+      roadStyle: 'plaza_brick',
+      roadCurb: '#6d6b66',
+      roadEdge: '#c8bc9e',
+      roadFill: '#dfd6c1',
+      cliffSide: '#8c887d',
+      cliffTop: '#dce2c4',
+      cliffStroke: '#5c5952',
+      ambientLitter: 'plaza',
+    },
+    demisaem: {
+      groundTL: '#9ed5ab',
+      groundMid: '#80be93',
+      groundBR: '#64a37a',
+      contourDark: 'rgba(30, 74, 52, 0.17)',
+      contourLight: 'rgba(218, 248, 230, 0.16)',
+      grassStroke: 'rgba(42, 102, 68, 0.36)',
+      soilDot: 'rgba(92, 106, 98, 0.22)',
+      roadStyle: 'mossy_stone',
+      roadCurb: '#4b6656',
+      roadEdge: '#97a69b',
+      roadFill: '#c9d2c7',
+      cliffSide: '#6d7b74',
+      cliffTop: '#bce0c4',
+      cliffStroke: '#425049',
+      ambientLitter: 'moss',
+    },
+    moraejae: {
+      groundTL: '#d4ca96',
+      groundMid: '#bca976',
+      groundBR: '#a18b5c',
+      contourDark: 'rgba(88, 60, 30, 0.16)',
+      contourLight: 'rgba(252, 236, 186, 0.16)',
+      grassStroke: 'rgba(132, 92, 42, 0.34)',
+      soilDot: 'rgba(156, 88, 46, 0.22)',
+      roadStyle: 'autumn_pass',
+      roadCurb: '#5c4e46',
+      roadEdge: '#d4cfc5',
+      roadFill: '#64666b',
+      cliffSide: '#8f7558',
+      cliffTop: '#dfd0a4',
+      cliffStroke: '#5c4936',
+      ambientLitter: 'maple',
+      stripedTreeShadow: true,
+    },
+    crossroads: {
+      groundTL: '#b8d794',
+      groundMid: '#a0c27e',
+      groundBR: '#88aa68',
+      contourDark: 'rgba(48, 76, 38, 0.13)',
+      contourLight: 'rgba(238, 250, 214, 0.16)',
+      grassStroke: 'rgba(66, 114, 48, 0.30)',
+      soilDot: 'rgba(118, 120, 112, 0.16)',
+      roadStyle: 'town_asphalt',
+      roadCurb: '#6d7278',
+      roadEdge: '#cfd4d9',
+      roadFill: '#565c64',
+      cliffSide: '#82878d',
+      cliffTop: '#d2e1b8',
+      cliffStroke: '#54595f',
+      ambientLitter: 'urban',
+    },
+  };
+
   class JinanRenderer {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
+      this._terrainCacheCanvas = null;
+      this._terrainCacheMapId = null;
+
       this.ambientSeeds = [];
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 48; i++) {
         this.ambientSeeds.push({
           x: (i * 197 + 41) % 900,
           y: (i * 131 + 29) % 600,
@@ -24,15 +223,772 @@
         });
       }
       this.petals = [];
-      for (let i = 0; i < 22; i++) {
+      for (let i = 0; i < 30; i++) {
         this.petals.push({
-          x: (i * 73) % 900,
-          y: (i * 47) % 600,
-          speed: 18 + (i % 5) * 6,
-          sway: i * 1.1,
-          size: 3.5 + (i % 3),
+          x: (i * 73 + 17) % 900,
+          y: (i * 47 + 23) % 600,
+          speed: 18 + (i % 6) * 5.5,
+          sway: i * 1.13,
+          size: 3.4 + (i % 4) * 0.9,
         });
       }
+    }
+
+    getMapVisual(mapId) {
+      return MAP_VISUALS[mapId] || MAP_VISUALS.maisan;
+    }
+
+    // 오프스크린 캔버스 지형 캐시 (맵 변경 시 1회만 고밀도 렌더링)
+    ensureTerrainCache(state) {
+      const mapId = state.mapDef.id;
+      const { WIDTH, HEIGHT } = window.JinanTD.CONST;
+      if (this._terrainCacheCanvas && this._terrainCacheMapId === mapId) {
+        return;
+      }
+      if (!this._terrainCacheCanvas) {
+        this._terrainCacheCanvas = document.createElement('canvas');
+        this._terrainCacheCanvas.width = WIDTH;
+        this._terrainCacheCanvas.height = HEIGHT;
+      }
+      const off = this._terrainCacheCanvas.getContext('2d');
+      off.clearRect(0, 0, WIDTH, HEIGHT);
+      this.buildTerrainCache(off, state);
+      this._terrainCacheMapId = mapId;
+    }
+
+    buildTerrainCache(ctx, state) {
+      const { WIDTH, HEIGHT, TILE, COLS, ROWS } = window.JinanTD.CONST;
+      const mapId = state.mapDef.id;
+      const vis = this.getMapVisual(mapId);
+      const rng = createRng(hashStr('jinan_25d_' + mapId));
+
+      // 1. 기본 방향광 지형 그라데이션 (단색 배경 탈피)
+      const bgGrad = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
+      bgGrad.addColorStop(0, vis.groundTL);
+      bgGrad.addColorStop(0.52, vis.groundMid);
+      bgGrad.addColorStop(1, vis.groundBR);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      // 2. 유기적 등고선 구릉 및 고저차 음영 (부드러운 방사형 그라데이션)
+      ctx.save();
+      const hillCount = mapId === 'gubong' || mapId === 'moraejae' ? 12 : 8;
+      for (let i = 0; i < hillCount; i++) {
+        const hx = rng() * WIDTH;
+        const hy = rng() * HEIGHT;
+        const r = 90 + rng() * 140;
+
+        // 대각선 하단 부드러운 고저차 음영
+        const darkG = ctx.createRadialGradient(hx + 12, hy + 14, r * 0.08, hx + 12, hy + 14, r);
+        darkG.addColorStop(0, vis.contourDark);
+        darkG.addColorStop(0.65, vis.contourDark);
+        darkG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = darkG;
+        ctx.beginPath();
+        ctx.arc(hx + 12, hy + 14, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 상단 밝은 고원 햇빛 등고선
+        const lightG = ctx.createRadialGradient(hx - 6, hy - 8, r * 0.05, hx - 6, hy - 8, r * 0.85);
+        lightG.addColorStop(0, vis.contourLight);
+        lightG.addColorStop(0.6, vis.contourLight);
+        lightG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = lightG;
+        ctx.beginPath();
+        ctx.arc(hx - 6, hy - 8, r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 3. 은은한 타일 체커/그리드 가이드 (타워 배치 시인성 유지)
+      ctx.save();
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if ((r + c) % 2 === 0) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+            ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+          } else {
+            ctx.fillStyle = 'rgba(25, 48, 22, 0.035)';
+            ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+          }
+        }
+      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.065)';
+      ctx.lineWidth = 1;
+      for (let c = 1; c < COLS; c++) {
+        ctx.beginPath();
+        ctx.moveTo(c * TILE + 0.5, 0);
+        ctx.lineTo(c * TILE + 0.5, HEIGHT);
+        ctx.stroke();
+      }
+      for (let r = 1; r < ROWS; r++) {
+        ctx.beginPath();
+        ctx.moveTo(0, r * TILE + 0.5);
+        ctx.lineTo(WIDTH, r * TILE + 0.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 4. 고밀도 바닥 텍스처 (잔디 결, 흙 입자, 암석 질감, 낙엽/꽃잎 산포)
+      ctx.save();
+      // 4-A. 흙·자갈 마이크로 입자
+      for (let i = 0; i < 520; i++) {
+        const px = rng() * WIDTH;
+        const py = rng() * HEIGHT;
+        const pr = 1.0 + rng() * 2.2;
+        ctx.fillStyle = rng() > 0.35 ? vis.soilDot : 'rgba(255, 252, 232, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(px, py, pr * 1.25, pr * 0.78, rng() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4-B. 정적 잔디 결 붓터치
+      ctx.strokeStyle = vis.grassStroke;
+      ctx.lineWidth = 1.25;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 240; i++) {
+        const gx = rng() * WIDTH;
+        const gy = rng() * HEIGHT;
+        const h = 4 + rng() * 5;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx - 2, gy - h);
+        ctx.moveTo(gx + 3, gy + 1);
+        ctx.lineTo(gx + 5, gy - h * 0.85);
+        ctx.stroke();
+      }
+
+      // 4-C. 테마별 지면 랜드마크 텍스처 (배치 판정 비간섭, 시각적 깊이 강화)
+      this.drawTerrainBiomeDetails(ctx, state, vis, rng);
+      ctx.restore();
+
+      // 5. 정적 수변 기슭 바닥 (연못·계곡 테두리 — 물결/폭포는 매 프레임 동적 렌더링)
+      this.drawStaticWaterBanks(ctx, state, rng);
+
+      // 6. 3중 레이어 입체 도로 (외곽 연석/돌담 + 재질 텍스처 + 중앙 디테일)
+      this.drawStaticPath(ctx, state, vis, rng);
+
+      // 7. 고지대(Cliff) 2.5D 암반 단상 베이스
+      this.drawStaticCliffBases(ctx, state, vis, rng);
+
+      // 8. 가장자리 은은한 비네트 음영 (2.5D 디오라마 몰입감)
+      const vig = ctx.createRadialGradient(WIDTH * 0.5, HEIGHT * 0.48, WIDTH * 0.36, WIDTH * 0.5, HEIGHT * 0.5, WIDTH * 0.68);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(18, 32, 18, 0.16)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    }
+
+    drawTerrainBiomeDetails(ctx, state, vis, rng) {
+      const { WIDTH, HEIGHT, TILE } = window.JinanTD.CONST;
+      const mapId = state.mapDef.id;
+
+      // 낙엽·꽃잎·암반 조각 산포
+      if (vis.ambientLitter === 'petal') {
+        for (let i = 0; i < 140; i++) {
+          const x = rng() * WIDTH;
+          const y = rng() * HEIGHT;
+          ctx.fillStyle = rng() > 0.4 ? 'rgba(255, 198, 218, 0.52)' : 'rgba(255, 232, 240, 0.62)';
+          ctx.beginPath();
+          ctx.ellipse(x, y, 2.5 + rng() * 2, 1.4, rng() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (vis.ambientLitter === 'ginkgo') {
+        // 천황사 황금 은행잎 카펫 (은행나무 주변 집중 + 전체 산포)
+        for (let i = 0; i < 170; i++) {
+          const nearTree = i < 75;
+          const x = nearTree ? 7 * TILE + 30 + (rng() - 0.5) * 180 : rng() * WIDTH;
+          const y = nearTree ? 2 * TILE + 30 + (rng() - 0.5) * 140 : rng() * HEIGHT;
+          ctx.fillStyle = rng() > 0.35 ? 'rgba(255, 212, 38, 0.62)' : 'rgba(245, 168, 24, 0.55)';
+          ctx.beginPath();
+          ctx.ellipse(x, y, 3.2, 2.0, rng() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (vis.ambientLitter === 'maple' || vis.ambientLitter === 'autumn') {
+        const count = vis.ambientLitter === 'maple' ? 190 : 85;
+        for (let i = 0; i < count; i++) {
+          const x = rng() * WIDTH;
+          const y = rng() * HEIGHT;
+          const colors = ['rgba(216, 68, 36, 0.55)', 'rgba(238, 134, 40, 0.55)', 'rgba(246, 190, 56, 0.52)'];
+          ctx.fillStyle = colors[Math.floor(rng() * colors.length)];
+          ctx.beginPath();
+          ctx.ellipse(x, y, 3.3, 1.8, rng() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (vis.ambientLitter === 'crag' || vis.ambientLitter === 'pebble') {
+        // 구봉산·운일암반일암 화강암 암반 결 노출
+        for (let i = 0; i < 42; i++) {
+          const x = rng() * WIDTH;
+          const y = rng() * HEIGHT;
+          const rw = 10 + rng() * 18;
+          const rh = 6 + rng() * 10;
+          ctx.fillStyle = 'rgba(120, 122, 118, 0.22)';
+          ctx.beginPath();
+          ctx.ellipse(x + 2, y + 2, rw, rh, rng() * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(208, 206, 198, 0.34)';
+          ctx.beginPath();
+          ctx.ellipse(x, y, rw * 0.85, rh * 0.78, rng() * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (vis.ambientLitter === 'moss') {
+        // 데미샘 짙은 고원 이끼 패치
+        for (let i = 0; i < 36; i++) {
+          const x = rng() * WIDTH;
+          const y = rng() * HEIGHT;
+          ctx.fillStyle = 'rgba(46, 130, 82, 0.22)';
+          ctx.beginPath();
+          ctx.ellipse(x, y, 14 + rng() * 16, 9 + rng() * 10, rng() * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 맵별 특화 바닥 디테일
+      if (mapId === 'yongdam') {
+        // 진안 특산 홍삼(인삼) 밭 검은·남색 해가림막 이랑 (비간섭 배경 패치)
+        const fields = [
+          { x: 12 * TILE + 8, y: 2 * TILE + 12, rows: 3, w: 96 },
+          { x: 12 * TILE + 8, y: 6 * TILE + 8, rows: 3, w: 96 },
+          { x: 2 * TILE + 10, y: 6 * TILE + 8, rows: 3, w: 92 },
+        ];
+        for (const f of fields) {
+          ctx.fillStyle = 'rgba(98, 76, 48, 0.28)';
+          roundRectPath(ctx, f.x - 4, f.y - 4, f.w + 8, f.rows * 16 + 8, 6);
+          ctx.fill();
+          for (let r = 0; r < f.rows; r++) {
+            const ry = f.y + r * 16;
+            // 그림자
+            ctx.fillStyle = 'rgba(24, 34, 42, 0.28)';
+            ctx.fillRect(f.x + 2, ry + 5, f.w, 10);
+            // 해가림막 지붕 (파란/검은 차광망)
+            const g = ctx.createLinearGradient(f.x, ry, f.x, ry + 10);
+            g.addColorStop(0, '#2c4a6e');
+            g.addColorStop(0.5, '#1f334d');
+            g.addColorStop(1, '#142030');
+            ctx.fillStyle = g;
+            roundRectPath(ctx, f.x, ry, f.w, 10, 2);
+            ctx.fill();
+            // 지지대 말뚝 하이라이트
+            ctx.strokeStyle = 'rgba(180, 210, 236, 0.25)';
+            ctx.lineWidth = 1;
+            for (let px = f.x + 12; px < f.x + f.w; px += 16) {
+              ctx.beginPath();
+              ctx.moveTo(px, ry + 1);
+              ctx.lineTo(px, ry + 9);
+              ctx.stroke();
+            }
+          }
+        }
+      } else if (mapId === 'scissors') {
+        // 가위박물관 공예 광장 장식 원형 화단 및 황금 가위 바닥 문양
+        const cx = 8 * TILE + 30;
+        const cy = 1 * TILE + 30;
+        ctx.strokeStyle = 'rgba(198, 162, 82, 0.34)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(225, 218, 200, 0.35)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (mapId === 'crossroads') {
+        // 진안읍 시가지 보도블록·주차장 구획선 (사진 11 진안군청 앞 광장 분위기)
+        const parkX = 12 * TILE + 6;
+        const parkY = 3 * TILE + 10;
+        ctx.fillStyle = 'rgba(86, 94, 104, 0.22)';
+        roundRectPath(ctx, parkX, parkY, 108, 96, 8);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 4; i++) {
+          ctx.strokeRect(parkX + 8 + i * 24, parkY + 12, 20, 32);
+        }
+        // 장애인 주차 하늘색 구역 포인트
+        ctx.fillStyle = 'rgba(56, 152, 228, 0.34)';
+        ctx.fillRect(parkX + 8, parkY + 56, 28, 28);
+        ctx.strokeRect(parkX + 8, parkY + 56, 28, 28);
+      }
+    }
+
+    drawStaticWaterBanks(ctx, state, rng) {
+      const { TILE, HEIGHT } = window.JinanTD.CONST;
+      const mapId = state.mapDef.id;
+
+      // 연못 기슭
+      const tiles = state.mapDef.pondTiles;
+      if (tiles && tiles.length > 0) {
+        let minC = 99, maxC = -1, minR = 99, maxR = -1;
+        for (const [c, r] of tiles) {
+          minC = Math.min(minC, c);
+          maxC = Math.max(maxC, c);
+          minR = Math.min(minR, r);
+          maxR = Math.max(maxR, r);
+        }
+        const x = minC * TILE + 3;
+        const y = minR * TILE + 3;
+        const w = (maxC - minC + 1) * TILE - 6;
+        const h = (maxR - minR + 1) * TILE - 6;
+
+        // 외곽 지형 음영
+        ctx.fillStyle = 'rgba(42, 62, 34, 0.22)';
+        roundRectPath(ctx, x - 6, y - 4, w + 14, h + 14, 30);
+        ctx.fill();
+
+        // 황토/자갈 호안 기슭 (사진 3 용담호 갈색 암반 기슭 반영)
+        const bankGrad = ctx.createLinearGradient(x - 6, y - 6, x + w + 6, y + h + 6);
+        if (mapId === 'yongdam') {
+          bankGrad.addColorStop(0, '#c89f6d');
+          bankGrad.addColorStop(0.5, '#b68957');
+          bankGrad.addColorStop(1, '#967047');
+        } else {
+          bankGrad.addColorStop(0, '#b9aa84');
+          bankGrad.addColorStop(1, '#8c8365');
+        }
+        ctx.fillStyle = bankGrad;
+        roundRectPath(ctx, x - 6, y - 6, w + 12, h + 12, 28);
+        ctx.fill();
+
+        // 기슭 자갈 디테일
+        for (let i = 0; i < 28; i++) {
+          const ang = (i / 28) * Math.PI * 2;
+          const bx = x + w / 2 + Math.cos(ang) * (w / 2 + 2);
+          const by = y + h / 2 + Math.sin(ang) * (h / 2 + 2);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(130, 118, 98, 0.55)' : 'rgba(220, 206, 178, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(bx, by, 4 + rng() * 3, 2.5 + rng() * 2, ang, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 계곡 기슭
+      const col = state.mapDef.streamCol;
+      if (col !== null && col !== undefined) {
+        const x = col * TILE + 5;
+        const w = TILE - 10;
+
+        // 협곡 음영 테두리
+        ctx.fillStyle = 'rgba(38, 56, 42, 0.24)';
+        ctx.fillRect(x - 10, 0, w + 20, HEIGHT);
+
+        // 화강암·이끼 계곡 암반 기슭
+        const bankGrad = ctx.createLinearGradient(x - 7, 0, x + w + 7, 0);
+        bankGrad.addColorStop(0, mapId === 'demisaem' ? '#7a947d' : '#b7b2a6');
+        bankGrad.addColorStop(0.5, '#8c8c84');
+        bankGrad.addColorStop(1, mapId === 'demisaem' ? '#637e68' : '#9c988e');
+        ctx.fillStyle = bankGrad;
+        ctx.fillRect(x - 7, 0, w + 14, HEIGHT);
+
+        // 기슭 돌덩이(운일암반일암 화강암 기슭)
+        for (let sy = 12; sy < HEIGHT; sy += 26) {
+          const leftR = 5 + rng() * 5;
+          const rightR = 5 + rng() * 5;
+          ctx.fillStyle = mapId === 'unilam' ? '#d4cfc4' : '#8aa68e';
+          ctx.strokeStyle = 'rgba(65, 70, 68, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(x - 4, sy, leftR, leftR * 0.72, rng(), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(x + w + 4, sy + 11, rightR, rightR * 0.72, rng(), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 3중 레이어 입체 도로 렌더링 (오프스크린 캐시에 1회 베이킹)
+    drawStaticPath(ctx, state, vis, rng) {
+      const allPaths = state.paths && state.paths.length > 0 ? state.paths : [state.pathPoints];
+      const validPaths = allPaths.filter((pts) => pts && pts.length >= 2);
+      if (validPaths.length === 0) return;
+
+      const traceAll = (dx = 0, dy = 0) => {
+        ctx.beginPath();
+        for (const pts of validPaths) {
+          pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x + dx, p.y + dy) : ctx.lineTo(p.x + dx, p.y + dy)));
+        }
+      };
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // [레이어 0] 도로 대각선 고저차 드롭 섀도우
+      ctx.strokeStyle = 'rgba(28, 42, 22, 0.24)';
+      ctx.lineWidth = 54;
+      traceAll(3, 4);
+      ctx.stroke();
+
+      // [레이어 1] 도로 외곽 연석 / 돌담 / 가드레일 테두리
+      ctx.strokeStyle = vis.roadCurb;
+      ctx.lineWidth = 50;
+      traceAll();
+      ctx.stroke();
+
+      ctx.strokeStyle = vis.roadEdge;
+      ctx.lineWidth = 44;
+      traceAll();
+      ctx.stroke();
+
+      // [레이어 2] 도로 내부 본체
+      ctx.strokeStyle = vis.roadFill;
+      ctx.lineWidth = 37;
+      traceAll();
+      ctx.stroke();
+
+      // 도로 내부만 클리핑하여 재질 텍스처(박석·아스팔트·데크·황토·이끼돌·나무 그림자) 적용
+      const style = vis.roadStyle;
+      this.drawRoadSurfaceDetails(ctx, validPaths, style, vis, rng, state);
+
+      // 중앙 교차로 광장 (쌍다리 교차로 리마스터)
+      if (state.mapDef.isCrossroads && state.mapDef.crossroadsCenter) {
+        this.drawCrossroadsRotary(ctx, state);
+      }
+
+      ctx.restore();
+    }
+
+    drawRoadSurfaceDetails(ctx, validPaths, style, vis, rng, state) {
+      const traceAll = () => {
+        ctx.beginPath();
+        for (const pts of validPaths) {
+          pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        }
+      };
+
+      // 세그먼트 단위 순회 헬퍼 (길 따라 디테일 배치)
+      const walkSegments = (step, cb) => {
+        for (const pts of validPaths) {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i];
+            const b = pts[i + 1];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 1) continue;
+            const ang = Math.atan2(dy, dx);
+            for (let d = step * 0.5; d < dist; d += step) {
+              const t = d / dist;
+              cb(a.x + dx * t, a.y + dy * t, ang, d, i);
+            }
+          }
+        }
+      };
+
+      if (style === 'flagstone_cherry') {
+        // 마이산 탑사 천연 박석(돌바닥) + 길가 분홍 벚꽃잎 (사진 1, 2)
+        walkSegments(15, (x, y, ang) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          for (let row = -1; row <= 1; row++) {
+            const ox = (rng() - 0.5) * 4;
+            const oy = row * 10 + (rng() - 0.5) * 2.5;
+            const sw = 10 + rng() * 5;
+            const sh = 7 + rng() * 3;
+            ctx.fillStyle = rng() > 0.5 ? '#c4beb0' : '#d8d2c6';
+            ctx.strokeStyle = 'rgba(92, 86, 76, 0.42)';
+            ctx.lineWidth = 1;
+            roundRectPath(ctx, ox - sw / 2, oy - sh / 2, sw, sh, 2.5);
+            ctx.fill();
+            ctx.stroke();
+          }
+          // 연석 가장자리 분홍 벚꽃잎 누적
+          if (rng() > 0.35) {
+            ctx.fillStyle = 'rgba(255, 192, 214, 0.72)';
+            ctx.beginPath();
+            ctx.ellipse((rng() - 0.5) * 8, rng() > 0.5 ? -16 : 16, 3.2, 1.8, rng(), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      } else if (style === 'asphalt_meta' || style === 'autumn_pass' || style === 'town_asphalt') {
+        // 아스팔트 노면 질감 + 흰색 차선/가드레일 + 노란 중앙선
+        // 아스팔트 그레인
+        walkSegments(10, (x, y, ang) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          for (let k = 0; k < 4; k++) {
+            ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,24,30,0.14)';
+            ctx.fillRect((rng() - 0.5) * 10, (rng() - 0.5) * 30, 2, 1.6);
+          }
+          // 가드레일 포스트 (용담호 / 모래재)
+          if (style !== 'town_asphalt' && rng() > 0.35) {
+            ctx.fillStyle = '#eef2f6';
+            ctx.fillRect(-1.5, -22.5, 3, 2.4);
+            ctx.fillRect(-1.5, 20.1, 3, 2.4);
+          }
+          ctx.restore();
+        });
+
+        // 노란 중앙선 (실선 또는 점선)
+        ctx.save();
+        ctx.strokeStyle = style === 'town_asphalt' ? '#f5c23b' : '#f2c144';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash(style === 'town_asphalt' ? [] : [14, 12]);
+        traceAll();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 도로 양옆 얇은 흰색 갓길선
+        ctx.strokeStyle = 'rgba(245, 248, 252, 0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.restore();
+
+        // 부귀 메타세쿼이아길 / 모래재: 길 위로 드리운 사선 줄무늬 가로수 그림자!
+        if (vis.stripedTreeShadow) {
+          walkSegments(28, (x, y, ang) => {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(ang);
+            ctx.fillStyle = 'rgba(18, 28, 34, 0.22)';
+            ctx.beginPath();
+            ctx.moveTo(-5, -19);
+            ctx.lineTo(7, -19);
+            ctx.lineTo(14, 19);
+            ctx.lineTo(2, 19);
+            ctx.closePath();
+            ctx.fill();
+            if (style === 'autumn_pass' && rng() > 0.3) {
+              ctx.fillStyle = rng() > 0.5 ? 'rgba(224, 72, 36, 0.72)' : 'rgba(245, 166, 44, 0.72)';
+              ctx.beginPath();
+              ctx.ellipse((rng() - 0.5) * 10, rng() > 0.5 ? -15 : 15, 3, 1.8, rng(), 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          });
+        }
+      } else if (style === 'ridge_deck' || style === 'wetland_deck') {
+        // 구봉산 목재 계단 데크 / 주천 생태 습지 목재 데크길 (사진 5, 8)
+        walkSegments(9, (x, y, ang, dist) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          // 나무 판자 음영 교차
+          ctx.fillStyle = Math.floor(dist / 9) % 2 === 0 ? 'rgba(255, 232, 196, 0.14)' : 'rgba(64, 38, 16, 0.12)';
+          ctx.fillRect(-4, -18, 8, 36);
+          // 판자 틈새선
+          ctx.strokeStyle = 'rgba(72, 44, 20, 0.48)';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(0, -18);
+          ctx.lineTo(0, 18);
+          ctx.stroke();
+          // 목재 난간 기둥
+          if (Math.floor(dist / 9) % 4 === 0) {
+            ctx.fillStyle = style === 'ridge_deck' ? '#5c3b22' : '#6e4a2b';
+            ctx.fillRect(-2.2, -22, 4.4, 4.4);
+            ctx.fillRect(-2.2, 17.6, 4.4, 4.4);
+          }
+          ctx.restore();
+        });
+        // 데크 중앙 2줄 못·보강목 라인
+        ctx.strokeStyle = 'rgba(92, 56, 26, 0.22)';
+        ctx.lineWidth = 1.2;
+        traceAll();
+        ctx.stroke();
+      } else if (style === 'temple_earth') {
+        // 천황사 황토 산사길 + 기와 얹힌 돌담 테두리 (사진 6, 7)
+        walkSegments(14, (x, y, ang) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          // 기와 돌담 상단 기와 마디 표현 (길 양쪽 테두리)
+          ctx.strokeStyle = 'rgba(42, 48, 54, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(0, -24.5);
+          ctx.lineTo(0, -19.5);
+          ctx.moveTo(0, 19.5);
+          ctx.lineTo(0, 24.5);
+          ctx.stroke();
+
+          // 따뜻한 황토 모래결 + 떨어진 노란 은행잎
+          for (let k = 0; k < 3; k++) {
+            ctx.fillStyle = rng() > 0.5 ? 'rgba(182, 134, 68, 0.25)' : 'rgba(255, 242, 204, 0.28)';
+            ctx.beginPath();
+            ctx.ellipse((rng() - 0.5) * 10, (rng() - 0.5) * 28, 3, 1.8, rng(), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (rng() > 0.45) {
+            ctx.fillStyle = 'rgba(255, 210, 32, 0.78)';
+            ctx.beginPath();
+            ctx.ellipse((rng() - 0.5) * 10, rng() > 0.5 ? -14 : 14, 2.8, 1.8, rng(), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      } else if (style === 'plaza_brick') {
+        // 가위박물관 화강암 격자 보도블록 + 앤티크 브론즈/골드 포인트 (사진 9, 10)
+        walkSegments(14, (x, y, ang, dist) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          const stagger = Math.floor(dist / 14) % 2 === 0 ? 0 : 5;
+          ctx.strokeStyle = 'rgba(112, 104, 92, 0.34)';
+          ctx.lineWidth = 1;
+          for (let ry = -14; ry <= 14; ry += 9) {
+            ctx.strokeRect(-7 + stagger * 0.4, ry - 4.5, 13, 8.5);
+          }
+          // 중앙 황금 공예 포인트 스터드
+          if (Math.floor(dist / 14) % 3 === 0) {
+            ctx.fillStyle = 'rgba(202, 162, 68, 0.62)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      } else if (style === 'canyon_stone' || style === 'mossy_stone') {
+        // 운일암반일암 화강암 자갈길 / 데미샘 이끼 낀 습윤 돌길
+        walkSegments(16, (x, y, ang) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          for (let k = 0; k < 3; k++) {
+            const ox = (rng() - 0.5) * 10;
+            const oy = (rng() - 0.5) * 26;
+            const rw = 6 + rng() * 6;
+            const rh = 4.5 + rng() * 4;
+            ctx.fillStyle = style === 'mossy_stone'
+              ? (rng() > 0.4 ? '#b7c2b8' : '#d2dad0')
+              : (rng() > 0.4 ? '#cbc4b6' : '#e0dad0');
+            ctx.strokeStyle = style === 'mossy_stone' ? 'rgba(62, 114, 72, 0.48)' : 'rgba(98, 94, 86, 0.38)';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.ellipse(ox, oy, rw, rh, rng() * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          if (style === 'mossy_stone' && rng() > 0.4) {
+            ctx.fillStyle = 'rgba(64, 146, 86, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse((rng() - 0.5) * 8, rng() > 0.5 ? -16 : 16, 4.5, 2.2, rng(), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      }
+    }
+
+    drawCrossroadsRotary(ctx, state) {
+      const { TILE } = window.JinanTD.CONST;
+      const [cc, cr] = state.mapDef.crossroadsCenter;
+      const cx = cc * TILE + TILE / 2;
+      const cy = cr * TILE + TILE / 2;
+
+      ctx.save();
+      // 외곽 원형 아스팔트 확장
+      ctx.fillStyle = '#4e545c';
+      ctx.strokeStyle = '#cfd4d9';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 4방향 선명한 흰색 횡단보도
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
+      for (let i = -2; i <= 2; i++) {
+        ctx.fillRect(cx - 42, cy + i * 7.2 - 2, 12, 4);
+        ctx.fillRect(cx + 30, cy + i * 7.2 - 2, 12, 4);
+        ctx.fillRect(cx + i * 7.2 - 2, cy - 42, 4, 12);
+        ctx.fillRect(cx + i * 7.2 - 2, cy + 30, 4, 12);
+      }
+
+      // 화강암 중앙 로터리 연석 & 잔디 화단
+      ctx.fillStyle = '#dcd6c8';
+      ctx.strokeStyle = '#8b8579';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#6db362';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 17, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff9e6';
+      ctx.strokeStyle = '#c89b3c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#6b4e16';
+      ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('쌍다리', cx, cy + 3);
+      ctx.restore();
+    }
+
+    drawStaticCliffBases(ctx, state, vis, rng) {
+      const cliffs = state.mapDef.cliffTiles;
+      if (!cliffs || cliffs.length === 0) return;
+      const { TILE } = window.JinanTD.CONST;
+
+      ctx.save();
+      for (const [c, r] of cliffs) {
+        const x = c * TILE + 3;
+        const y = r * TILE + 3;
+        const w = TILE - 6;
+        const h = TILE - 6;
+
+        // 대각선 고지대 드롭 섀도우
+        ctx.fillStyle = 'rgba(26, 38, 22, 0.30)';
+        roundRectPath(ctx, x + 4, y + 6, w, h, 12);
+        ctx.fill();
+
+        // 2.5D 절벽 측면 암벽
+        const sideGrad = ctx.createLinearGradient(x, y, x, y + h);
+        sideGrad.addColorStop(0, vis.cliffSide);
+        sideGrad.addColorStop(1, vis.cliffStroke);
+        ctx.fillStyle = sideGrad;
+        ctx.strokeStyle = vis.cliffStroke;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, x, y + 1, w, h - 1, 11);
+        ctx.fill();
+        ctx.stroke();
+
+        // 암벽 세로 절리 음영
+        ctx.strokeStyle = 'rgba(35, 32, 26, 0.28)';
+        ctx.lineWidth = 1.4;
+        for (let sx = x + 12; sx < x + w - 8; sx += 11) {
+          ctx.beginPath();
+          ctx.moveTo(sx, y + h - 11);
+          ctx.lineTo(sx + 1, y + h - 2);
+          ctx.stroke();
+        }
+
+        // 상단 밝은 고원 평탄면
+        const topGrad = ctx.createLinearGradient(x, y, x + w, y + h - 10);
+        topGrad.addColorStop(0, vis.cliffTop);
+        topGrad.addColorStop(1, '#b9caa0');
+        ctx.fillStyle = topGrad;
+        roundRectPath(ctx, x + 3, y + 2, w - 6, h - 11, 8);
+        ctx.fill();
+
+        // 상단 가장자리 하이라이트 림
+        ctx.strokeStyle = 'rgba(255, 255, 240, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x + 9, y + 3.5);
+        ctx.lineTo(x + w - 9, y + 3.5);
+        ctx.stroke();
+
+        // 작은 돌 텍스처
+        ctx.fillStyle = 'rgba(100, 96, 84, 0.25)';
+        ctx.beginPath();
+        ctx.arc(x + 12 + rng() * 8, y + 12 + rng() * 6, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     render(state) {
@@ -40,6 +996,11 @@
       const { WIDTH, HEIGHT } = window.JinanTD.CONST;
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
+      // 1. 오프스크린 고밀도 지형·도로·고지대 캐시 블릿 (프레임 저하 제로)
+      this.ensureTerrainCache(state);
+      ctx.drawImage(this._terrainCacheCanvas, 0, 0);
+
+      // 2. 가벼운 동적 환경 레이어 (바람결 풀, 물결·폭포, 대기 가이드, 구름다리, 고지대 라벨)
       this.drawGrassBackground(ctx, state);
       this.drawPond(ctx, state);
       this.drawStream(ctx, state);
@@ -51,21 +1012,22 @@
       this.drawTowerAuras(ctx, state);
       this.drawStartAndGoal(ctx, state);
 
-      // Y-정렬로 지형물·타워·적 자연스럽게 겹쳐 그리기
+      // 3. Y-정렬 2.5D 랜드마크·지형물·타워·적·수호대장
       const drawables = [];
       const solidTypes = new Set(['cherry', 'pagoda', 'meta', 'rock', 'pine']);
+      const mapId = state.mapDef.id;
       for (const d of state.mapDef.decor) {
         if (solidTypes.has(d.type)) {
           drawables.push({
             y: d.row * 60 + 38,
-            draw: () => this.drawSolidDecor(ctx, d, state.time),
+            draw: () => this.drawSolidDecor(ctx, d, state.time, mapId),
           });
         }
       }
-      if (state.mapDef.id === 'maisan') {
+      if (mapId === 'maisan') {
         drawables.push({
-          y: 44,
-          draw: () => this.drawMaisanPeaks(ctx, 7 * 60 + 30, 36, state.time),
+          y: 48,
+          draw: () => this.drawMaisanPeaks(ctx, 7 * 60 + 30, 44, state.time),
         });
       }
       for (const t of state.towers) {
@@ -97,39 +1059,37 @@
       this.drawProximityCard(ctx, state);
     }
 
+    // 동적 바람에 흔들리는 잔디 포인트만 렌더링 (정적 지형은 오프스크린 캐시 사용)
     drawGrassBackground(ctx, state) {
-      const { TILE, COLS, ROWS } = window.JinanTD.CONST;
-      const theme = state.mapDef.theme;
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          ctx.fillStyle = (r + c) % 2 === 0 ? theme.grassA : theme.grassB;
-          ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
-        }
-      }
-
-      ctx.strokeStyle = 'rgba(104, 160, 74, 0.34)';
-      ctx.lineWidth = 1.6;
+      const { TILE } = window.JinanTD.CONST;
+      const vis = this.getMapVisual(state.mapDef.id);
+      ctx.save();
+      ctx.strokeStyle = vis.grassStroke;
+      ctx.lineWidth = 1.5;
       ctx.lineCap = 'round';
       for (const s of this.ambientSeeds) {
         const col = Math.floor(s.x / TILE);
         const row = Math.floor(s.y / TILE);
         if (state.blockedTiles.has(`${col},${row}`)) continue;
-        const sway = Math.sin(state.time * 2.2 + s.phase) * 1.5;
+        const sway = Math.sin(state.time * 2.2 + s.phase) * 1.6;
         ctx.beginPath();
         ctx.moveTo(s.x, s.y);
-        ctx.quadraticCurveTo(s.x + sway - 2, s.y - 5, s.x + sway - 3, s.y - 8);
+        ctx.quadraticCurveTo(s.x + sway - 2, s.y - 5, s.x + sway - 3, s.y - 8.5);
         ctx.moveTo(s.x + 3, s.y);
-        ctx.quadraticCurveTo(s.x + 4 + sway, s.y - 4, s.x + 5 + sway, s.y - 7);
+        ctx.quadraticCurveTo(s.x + 4 + sway, s.y - 4, s.x + 5.2 + sway, s.y - 7);
         ctx.stroke();
       }
+      ctx.restore();
     }
 
-    // 용담호 렌더링
+    // 용담호(청록 수면·용담댐 수문·물안개) & 주천 생태연못(단풍 수면 반사·갈대밭·안개)
     drawPond(ctx, state) {
       const tiles = state.mapDef.pondTiles;
       if (!tiles || tiles.length === 0) return;
 
       const { TILE } = window.JinanTD.CONST;
+      const mapId = state.mapDef.id;
+      const time = state.time;
       let minC = 99, maxC = -1, minR = 99, maxR = -1;
       for (const [c, r] of tiles) {
         minC = Math.min(minC, c);
@@ -143,253 +1103,417 @@
       const w = (maxC - minC + 1) * TILE - 8;
       const h = (maxR - minR + 1) * TILE - 8;
 
-      ctx.fillStyle = '#d4c59e';
-      roundRectPath(ctx, x - 4, y - 4, w + 8, h + 8, 28);
-      ctx.fill();
-
-      const grad = ctx.createLinearGradient(x, y, x, y + h);
-      grad.addColorStop(0, '#6ed3f2');
-      grad.addColorStop(1, '#43a8d8');
+      ctx.save();
+      // 에메랄드/딥코발트 수심 그라데이션
+      const grad = ctx.createLinearGradient(x, y, x + w * 0.4, y + h);
+      if (mapId === 'yongdam') {
+        grad.addColorStop(0, '#1a9ec2');
+        grad.addColorStop(0.45, '#0e749b');
+        grad.addColorStop(1, '#094f72');
+      } else {
+        grad.addColorStop(0, '#4f9c92');
+        grad.addColorStop(0.55, '#3b7f7c');
+        grad.addColorStop(1, '#2d6368');
+      }
       ctx.fillStyle = grad;
-      roundRectPath(ctx, x, y, w, h, 24);
+      roundRectPath(ctx, x, y, w, h, 22);
       ctx.fill();
 
-      // 물결 & 용담호 라벨
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 3; i++) {
-        const rx = x + 36 + i * 52;
-        const ry = y + 26 + (i % 2) * 48;
-        const pulse = Math.sin(state.time * 2.4 + i * 1.7) * 4;
+      // 수면 내부 클리핑으로 반사·잔물결·댐·안개 그리기
+      ctx.save();
+      roundRectPath(ctx, x, y, w, h, 22);
+      ctx.clip();
+
+      // 얕은 가장자리 에메랄드 림
+      ctx.strokeStyle = mapId === 'yongdam' ? 'rgba(130, 232, 245, 0.36)' : 'rgba(166, 224, 206, 0.32)';
+      ctx.lineWidth = 6;
+      roundRectPath(ctx, x + 2, y + 2, w - 4, h - 4, 20);
+      ctx.stroke();
+
+      if (mapId === 'jucheon') {
+        // 주천생태공원: 수면에 비친 붉은 가을 메타세쿼이아 반영 (사진 8)
+        const reflShift = Math.sin(time * 1.4) * 2.5;
+        ctx.fillStyle = 'rgba(188, 72, 36, 0.28)';
         ctx.beginPath();
-        ctx.ellipse(rx, ry, 14 + pulse, 5 + pulse * 0.3, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + 28 + reflShift, y + 36, 20, 26, 0.1, 0, Math.PI * 2);
+        ctx.ellipse(x + w - 24 - reflShift, y + 40, 22, 28, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(226, 140, 56, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.5 + reflShift * 0.6, y + 26, 26, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 반짝이는 수면 잔물결 하이라이트
+      ctx.strokeStyle = 'rgba(230, 252, 255, 0.52)';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 6; i++) {
+        const rx = x + 20 + ((i * 34 + time * 8) % Math.max(40, w - 40));
+        const ry = y + 18 + (i % 4) * ((h - 32) / 3.2);
+        const len = 10 + Math.sin(time * 2.6 + i * 1.5) * 4;
+        ctx.beginPath();
+        ctx.moveTo(rx - len * 0.5, ry);
+        ctx.quadraticCurveTo(rx, ry - 2.2, rx + len * 0.5, ry);
         ctx.stroke();
       }
 
-      this.drawLilyPad(ctx, x + 42, y + 76, 15, 0.4);
-      this.drawLilyPad(ctx, x + w - 38, y + 34, 14, 2.3);
-      this.drawTinyFlower(ctx, x + w - 38, y + 32, '#ff9fc2', 5.5);
+      // 동심원 물결
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 1.3;
+      for (let i = 0; i < 2; i++) {
+        const pulse = (time * 9 + i * 11) % 18;
+        ctx.globalAlpha = Math.max(0, 0.55 - pulse / 20);
+        ctx.beginPath();
+        ctx.ellipse(x + w * (0.3 + i * 0.42), y + h * (0.35 + i * 0.3), 6 + pulse, 2.5 + pulse * 0.38, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-      ctx.font = '800 12px "Noto Sans KR", sans-serif';
+      if (mapId === 'yongdam') {
+        // 사진 3: 용담댐 콘크리트 본체 및 5연 여수로 수문(Spillway) + 하류 방류 포말
+        const damY = y + h - 22;
+        ctx.fillStyle = '#c4c7cc';
+        ctx.strokeStyle = '#6f7782';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(x + 8, damY, w - 16, 12);
+        ctx.strokeRect(x + 8, damY, w - 16, 12);
+
+        // 5개 수문 기둥 및 방류 물보라
+        const gateStart = x + w * 0.46;
+        for (let g = 0; g < 5; g++) {
+          const gx = gateStart + g * 12;
+          ctx.fillStyle = '#5c6673';
+          ctx.fillRect(gx, damY - 2, 4, 15);
+          // 여수로 흰 방류 포말
+          const foamH = 5 + Math.sin(time * 7 + g * 1.4) * 2;
+          ctx.fillStyle = 'rgba(235, 252, 255, 0.78)';
+          ctx.fillRect(gx + 4, damY + 10, 7, foamH);
+        }
+      } else {
+        // 주천 생태연못 연잎과 연꽃
+        this.drawLilyPad(ctx, x + 32, y + h - 30, 13, 0.4);
+        this.drawLilyPad(ctx, x + w - 30, y + 32, 12, 2.3);
+        this.drawTinyFlower(ctx, x + w - 30, y + 30, '#ff9fc2', 5);
+        this.drawTinyFlower(ctx, x + 35, y + h - 32, '#ffd6e6', 4.2);
+      }
+
+      // 수면 위로 피어오르는 은은한 물안개
+      for (let m = 0; m < 3; m++) {
+        const mx = x + ((m * 62 + time * 10) % (w + 40)) - 20;
+        const my = y + h * (0.28 + m * 0.24);
+        const mg = ctx.createRadialGradient(mx, my, 2, mx, my, 38);
+        mg.addColorStop(0, mapId === 'jucheon' ? 'rgba(255, 255, 255, 0.42)' : 'rgba(232, 248, 255, 0.26)');
+        mg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.ellipse(mx, my, 38, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore(); // clip 해제
+
+      // 주천 생태연못 가장자리 은빛·황금빛 갈대밭 (사진 8)
+      if (mapId === 'jucheon') {
+        const reeds = [
+          [x + 6, y + 14], [x + 14, y + 8], [x + w - 8, y + h - 10],
+          [x + w - 18, y + h - 6], [x + 10, y + h - 14],
+        ];
+        ctx.lineCap = 'round';
+        for (let i = 0; i < reeds.length; i++) {
+          const [rx, ry] = reeds[i];
+          const sway = Math.sin(time * 2.1 + i) * 2.4;
+          ctx.strokeStyle = '#9c8a56';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry + 6);
+          ctx.quadraticCurveTo(rx + sway, ry - 4, rx + sway * 1.4, ry - 12);
+          ctx.stroke();
+          ctx.fillStyle = '#efe3c2';
+          ctx.beginPath();
+          ctx.ellipse(rx + sway * 1.4, ry - 12, 2.2, 5, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 깔끔한 호수 명칭 라벨
+      ctx.fillStyle = 'rgba(12, 34, 46, 0.45)';
+      roundRectPath(ctx, x + w / 2 - 34, y + h / 2 - 11, 68, 20, 10);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.font = '800 11.5px "Noto Sans KR", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(state.mapDef.pondLabel || '용담호', x + w / 2, y + h / 2 + 5);
+      ctx.fillText(state.mapDef.pondLabel || '용담호', x + w / 2, y + h / 2 + 3);
+      ctx.restore();
     }
 
-    // 운일암반일암 주자천 계곡
+    // 운일암반일암 주자천 계곡 (화강암 바위 포말) & 데미샘 발원지 폭포
     drawStream(ctx, state) {
       const col = state.mapDef.streamCol;
       if (col === null || col === undefined) return;
       const { TILE, HEIGHT } = window.JinanTD.CONST;
+      const mapId = state.mapDef.id;
+      const time = state.time;
       const x = col * TILE + 6;
       const w = TILE - 12;
 
-      ctx.fillStyle = '#c4ba9a';
-      ctx.fillRect(x - 5, 0, w + 10, HEIGHT);
-
+      ctx.save();
+      // 깊은 에메랄드 계곡 수면 그라데이션
       const grad = ctx.createLinearGradient(x, 0, x + w, 0);
-      grad.addColorStop(0, '#58c3e6');
-      grad.addColorStop(0.5, '#86e2f7');
-      grad.addColorStop(1, '#4eb4db');
+      if (mapId === 'demisaem') {
+        grad.addColorStop(0, '#1e857e');
+        grad.addColorStop(0.5, '#46c6bf');
+        grad.addColorStop(1, '#1a7572');
+      } else {
+        grad.addColorStop(0, '#228796');
+        grad.addColorStop(0.5, '#54c7cf');
+        grad.addColorStop(1, '#1e7788');
+      }
       ctx.fillStyle = grad;
       ctx.fillRect(x, 0, w, HEIGHT);
 
-      // 흐르는 물줄기 거품
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = 2.2;
+      // 수면 양옆 암반 그림자(협곡 깊이감)
+      ctx.fillStyle = 'rgba(12, 42, 46, 0.22)';
+      ctx.fillRect(x, 0, 5, HEIGHT);
+      ctx.fillRect(x + w - 4, 0, 4, HEIGHT);
+
+      // 흐르는 물줄기·여울 포말 애니메이션
       ctx.lineCap = 'round';
-      for (let i = 0; i < 10; i++) {
-        const y = ((i * 70 + state.time * 42) % (HEIGHT + 40)) - 20;
-        const ox = x + 12 + (i % 3) * 12;
+      for (let i = 0; i < 16; i++) {
+        const speed = mapId === 'demisaem' ? 56 : 46;
+        const y = ((i * 42 + time * speed) % (HEIGHT + 36)) - 18;
+        const ox = x + 9 + ((i * 11) % (w - 18));
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.68)' : 'rgba(205, 250, 255, 0.42)';
+        ctx.lineWidth = i % 3 === 0 ? 2.4 : 1.5;
         ctx.beginPath();
         ctx.moveTo(ox, y);
-        ctx.lineTo(ox, y + 18);
+        ctx.quadraticCurveTo(ox + Math.sin(time * 4 + i) * 2.5, y + 10, ox, y + 20);
         ctx.stroke();
       }
+
+      if (mapId === 'unilam') {
+        // 사진 4: 주자천 계곡 물속에 박힌 대형 화강암 바위 & 바위 주변 흰 포말
+        const riverRocks = [
+          { y: 66, ox: 14, r: 9 },
+          { y: 210, ox: 32, r: 10 },
+          { y: 392, ox: 16, r: 9.5 },
+          { y: 556, ox: 30, r: 8.5 },
+        ];
+        for (let i = 0; i < riverRocks.length; i++) {
+          const rr = riverRocks[i];
+          const rx = x + rr.ox;
+          const ry = rr.y;
+          // 물살이 부딪혀 생기는 하얀 물거품 고리
+          const pulse = Math.sin(time * 5 + i * 2) * 1.5;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(rx, ry - 2, rr.r + 2.5 + pulse * 0.4, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.stroke();
+          // 물속 바위 본체 (밝은 회백색 화강암)
+          ctx.fillStyle = '#c8c3b8';
+          ctx.strokeStyle = '#6f6c64';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, rr.r, rr.r * 0.76, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#e5e1d8';
+          ctx.beginPath();
+          ctx.ellipse(rx - 2, ry - 2, rr.r * 0.5, rr.r * 0.34, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (mapId === 'demisaem') {
+        // 데미샘 발원지 상류 계단식 폭포 & 흰 물보라 포말!
+        const fallY = 48;
+        ctx.fillStyle = '#5f7368';
+        ctx.fillRect(x - 3, fallY - 12, w + 6, 14);
+        // 떨어지는 폭포수 줄기
+        for (let k = 0; k < 5; k++) {
+          const fx = x + 6 + k * 8.5;
+          const shimmer = Math.sin(time * 9 + k * 1.7) * 3;
+          ctx.strokeStyle = 'rgba(242, 254, 255, 0.88)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(fx, fallY - 4);
+          ctx.lineTo(fx, fallY + 26 + shimmer);
+          ctx.stroke();
+        }
+        // 폭포 낙수 포말 구름
+        for (let p = 0; p < 6; p++) {
+          const bx = x + 7 + p * 6.8;
+          const br = 4.5 + Math.sin(time * 8 + p * 1.9) * 1.6;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+          ctx.beginPath();
+          ctx.arc(bx, fallY + 26, br, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
 
+    // 운일암반일암 흰색 철골 현수교(구름다리, 사진 4) / 데미샘 고원 이끼 목교
     drawBridges(ctx, state) {
       const col = state.mapDef.streamCol;
       const rows = state.mapDef.bridgeRows;
       if (col === null || !rows || rows.length === 0) return;
       const { TILE } = window.JinanTD.CONST;
+      const isUnilam = state.mapDef.id === 'unilam';
 
+      ctx.save();
       for (const r of rows) {
-        const x = col * TILE - 12;
-        const y = r * TILE + 10;
-        const w = TILE + 24;
-        const h = TILE - 20;
+        const x = col * TILE - 14;
+        const y = r * TILE + 9;
+        const w = TILE + 28;
+        const h = TILE - 18;
 
-        // 구름다리 나무 상판
-        ctx.fillStyle = '#c98e52';
-        ctx.strokeStyle = '#7d4f22';
-        ctx.lineWidth = 2;
-        roundRectPath(ctx, x, y, w, h, 6);
+        // 계곡 수면 위로 떨어지는 다리 그림자
+        ctx.fillStyle = 'rgba(10, 38, 44, 0.34)';
+        roundRectPath(ctx, x + 4, y + 8, w - 4, h, 6);
         ctx.fill();
-        ctx.stroke();
 
-        // 나무 판자 줄
-        ctx.strokeStyle = 'rgba(110, 65, 24, 0.45)';
-        ctx.lineWidth = 1.6;
-        for (let px = x + 10; px < x + w - 4; px += 10) {
+        if (isUnilam) {
+          // 운일암반일암 구름다리: 나무 상판 + 흰색 스틸 트러스 & 케이블 주탑 (사진 4)
+          const deckGrad = ctx.createLinearGradient(x, y, x, y + h);
+          deckGrad.addColorStop(0, '#d8a66e');
+          deckGrad.addColorStop(1, '#b07b44');
+          ctx.fillStyle = deckGrad;
+          ctx.strokeStyle = '#6c4926';
+          ctx.lineWidth = 1.8;
+          roundRectPath(ctx, x, y, w, h, 5);
+          ctx.fill();
+          ctx.stroke();
+
+          // 나무 판자 틈새
+          ctx.strokeStyle = 'rgba(90, 54, 22, 0.42)';
+          ctx.lineWidth = 1.3;
+          for (let px = x + 9; px < x + w - 4; px += 9) {
+            ctx.beginPath();
+            ctx.moveTo(px, y + 2);
+            ctx.lineTo(px, y + h - 2);
+            ctx.stroke();
+          }
+
+          // 흰색 현수교 아치 케이블 + 수직 행거 와이어
+          ctx.strokeStyle = '#f2f6fa';
+          ctx.lineWidth = 2.6;
           ctx.beginPath();
-          ctx.moveTo(px, y + 2);
-          ctx.lineTo(px, y + h - 2);
+          ctx.moveTo(x - 1, y - 4);
+          ctx.quadraticCurveTo(x + w / 2, y + 6, x + w + 1, y - 4);
+          ctx.moveTo(x - 1, y + h + 4);
+          ctx.quadraticCurveTo(x + w / 2, y + h - 6, x + w + 1, y + h + 4);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(230, 240, 250, 0.85)';
+          ctx.lineWidth = 1.2;
+          for (let px = x + 10; px < x + w - 6; px += 11) {
+            ctx.beginPath();
+            ctx.moveTo(px, y - 1);
+            ctx.lineTo(px, y + 4);
+            ctx.moveTo(px, y + h - 4);
+            ctx.lineTo(px, y + h + 1);
+            ctx.stroke();
+          }
+
+          // 양쪽 흰색 철제 주탑
+          ctx.fillStyle = '#e8eef4';
+          ctx.strokeStyle = '#6d7b8c';
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(x - 4, y - 7, 7, 11);
+          ctx.strokeRect(x - 4, y - 7, 7, 11);
+          ctx.fillRect(x + w - 3, y - 7, 7, 11);
+          ctx.strokeRect(x + w - 3, y - 7, 7, 11);
+          ctx.fillRect(x - 4, y + h - 4, 7, 11);
+          ctx.strokeRect(x - 4, y + h - 4, 7, 11);
+          ctx.fillRect(x + w - 3, y + h - 4, 7, 11);
+          ctx.strokeRect(x + w - 3, y + h - 4, 7, 11);
+        } else {
+          // 데미샘 고원 이끼 목교
+          ctx.fillStyle = '#b4824f';
+          ctx.strokeStyle = '#5e4022';
+          ctx.lineWidth = 2;
+          roundRectPath(ctx, x, y, w, h, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(72, 46, 20, 0.45)';
+          ctx.lineWidth = 1.5;
+          for (let px = x + 10; px < x + w - 4; px += 10) {
+            ctx.beginPath();
+            ctx.moveTo(px, y + 2);
+            ctx.lineTo(px, y + h - 2);
+            ctx.stroke();
+          }
+          // 통나무 난간 + 이끼 포인트
+          ctx.strokeStyle = '#6d4c2c';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(x - 2, y + 2);
+          ctx.lineTo(x + w + 2, y + 2);
+          ctx.moveTo(x - 2, y + h - 2);
+          ctx.lineTo(x + w + 2, y + h - 2);
           ctx.stroke();
         }
-
-        // 출렁다리 주황 로프 난간
-        ctx.strokeStyle = '#e8683a';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(x - 2, y + 3);
-        ctx.quadraticCurveTo(x + w / 2, y - 6, x + w + 2, y + 3);
-        ctx.moveTo(x - 2, y + h - 3);
-        ctx.quadraticCurveTo(x + w / 2, y + h + 6, x + w + 2, y + h - 3);
-        ctx.stroke();
       }
+      ctx.restore();
     }
 
     drawLilyPad(ctx, x, y, r, notchAngle) {
-      ctx.fillStyle = '#5eb862';
+      ctx.fillStyle = '#4ea658';
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.arc(x, y, r, notchAngle + 0.3, notchAngle + Math.PI * 2 - 0.3);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = 'rgba(182, 238, 174, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
     }
 
+    // 동적 경로 안내 화살표만 렌더링 (정적 3중 입체 도로는 오프스크린 캐시 완료)
     drawPath(ctx, state) {
       const allPaths = state.paths && state.paths.length > 0 ? state.paths : [state.pathPoints];
       const validPaths = allPaths.filter((pts) => pts && pts.length >= 2);
       if (validPaths.length === 0) return;
-      const theme = state.mapDef.theme;
-
-      const traceAll = () => {
-        ctx.beginPath();
-        for (const pts of validPaths) {
-          pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-        }
-      };
-
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      // 외곽→테두리→내부를 모든 경로에 일괄 적용해 교차로가 자연스럽게 합쳐지게 렌더링
-      ctx.strokeStyle = theme.pathOuter;
-      ctx.lineWidth = 52;
-      traceAll();
-      ctx.stroke();
-
-      ctx.strokeStyle = theme.pathBorder;
-      ctx.lineWidth = 44;
-      traceAll();
-      ctx.stroke();
-
-      ctx.strokeStyle = theme.pathInner;
-      ctx.lineWidth = 36;
-      traceAll();
-      ctx.stroke();
-
-      // 중앙 교차로 광장 연출 (TDS Crossroads 오마주)
-      if (state.mapDef.isCrossroads && state.mapDef.crossroadsCenter) {
-        const { TILE } = window.JinanTD.CONST;
-        const [cc, cr] = state.mapDef.crossroadsCenter;
-        const cx = cc * TILE + TILE / 2;
-        const cy = cr * TILE + TILE / 2;
-
-        // 넓은 석재 교차로 원형 광장
-        ctx.fillStyle = '#d3cdc2';
-        ctx.strokeStyle = '#9e978b';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 40, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // 4방향 횡단보도 줄무늬
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-        for (let i = -1; i <= 1; i++) {
-          ctx.fillRect(cx - 38, cy + i * 9 - 2.5, 11, 5); // 서
-          ctx.fillRect(cx + 27, cy + i * 9 - 2.5, 11, 5); // 동
-          ctx.fillRect(cx + i * 9 - 2.5, cy - 38, 5, 11); // 북
-          ctx.fillRect(cx + i * 9 - 2.5, cy + 27, 5, 11); // 남
-        }
-
-        // 중앙 교차로 엠블럼 링
-        ctx.fillStyle = '#efe8da';
-        ctx.strokeStyle = '#c49a45';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#7c5d1c';
-        ctx.font = '800 9.5px "Noto Sans KR", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('교차로', cx, cy + 3.5);
-      }
-
-      ctx.strokeStyle = 'rgba(210, 174, 120, 0.45)';
-      ctx.lineWidth = 4;
-      ctx.setLineDash([4, 24]);
-      traceAll();
-      ctx.stroke();
-      ctx.setLineDash([]);
 
       if (state.wave === 0 || !state.waveActive) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
         const dashOffset = -(state.time * 28) % 48;
         validPaths.forEach((pts, pIdx) => {
-          ctx.strokeStyle = pIdx === 1 ? 'rgba(62, 134, 224, 0.44)' : 'rgba(230, 132, 46, 0.38)';
-          ctx.lineWidth = 3;
-          ctx.setLineDash([8, 40]);
+          ctx.strokeStyle = pIdx === 1 ? 'rgba(84, 168, 255, 0.56)' : 'rgba(255, 168, 66, 0.52)';
+          ctx.lineWidth = 3.2;
+          ctx.setLineDash([9, 39]);
           ctx.lineDashOffset = dashOffset;
           ctx.beginPath();
           pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
           ctx.stroke();
         });
         ctx.setLineDash([]);
+        ctx.restore();
       }
-      ctx.restore();
     }
 
+    // 고지대 미점유 라벨만 동적 표시 (입체 암반 베이스는 오프스크린 캐시 완료)
     drawCliffTiles(ctx, state) {
       const cliffs = state.mapDef.cliffTiles;
       if (!cliffs || cliffs.length === 0) return;
       const { TILE } = window.JinanTD.CONST;
 
       ctx.save();
+      ctx.font = '800 9.5px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
       for (const [c, r] of cliffs) {
-        const x = c * TILE + 4;
-        const y = r * TILE + 4;
-        const w = TILE - 8;
-        const h = TILE - 8;
-
-        // 고지대(Cliff) 입체 언덕 그림자 및 돌단
-        ctx.fillStyle = 'rgba(78, 66, 46, 0.25)';
-        roundRectPath(ctx, x, y + 4, w, h, 12);
-        ctx.fill();
-
-        ctx.fillStyle = '#b9ad94';
-        ctx.strokeStyle = '#7e735c';
-        ctx.lineWidth = 2;
-        roundRectPath(ctx, x, y, w, h - 2, 12);
-        ctx.fill();
-        ctx.stroke();
-
-        // 상단 밝은 고원 잔디-석판
-        ctx.fillStyle = '#dce8c5';
-        roundRectPath(ctx, x + 4, y + 3, w - 8, h - 10, 8);
-        ctx.fill();
-
-        // 타워가 아직 없으면 고지대 라벨 표시
         const occupied = state.towers.some((t) => t.col === c && t.row === r);
         if (!occupied) {
-          ctx.fillStyle = '#5e5642';
-          ctx.font = '800 10px "Noto Sans KR", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText('⛰️고지대', c * TILE + TILE / 2, r * TILE + TILE / 2 + 3);
+          const cx = c * TILE + TILE / 2;
+          const cy = r * TILE + TILE / 2;
+          ctx.fillStyle = 'rgba(255, 252, 236, 0.65)';
+          roundRectPath(ctx, cx - 22, cy - 9, 44, 15, 6);
+          ctx.fill();
+          ctx.fillStyle = '#4e4736';
+          ctx.fillText('⛰️고지대', cx, cy + 2);
         }
       }
       ctx.restore();
@@ -397,6 +1521,7 @@
 
     drawGroundDecor(ctx, state) {
       const { TILE } = window.JinanTD.CONST;
+      const mapId = state.mapDef.id;
       for (const d of state.mapDef.decor) {
         if (d.type !== 'bush' && d.type !== 'flower') continue;
         if (state.towers.some((t) => t.col === d.col && t.row === d.row)) continue;
@@ -405,16 +1530,49 @@
         const cy = d.row * TILE + TILE / 2;
 
         if (d.type === 'bush') {
-          ctx.fillStyle = 'rgba(65, 110, 45, 0.18)';
-          ctx.beginPath();
-          ctx.ellipse(cx, cy + 10, 17, 7, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#6ec25a';
-          ctx.beginPath();
-          ctx.arc(cx - 8, cy + 4, 10, 0, Math.PI * 2);
-          ctx.arc(cx + 8, cy + 4, 10, 0, Math.PI * 2);
-          ctx.arc(cx, cy - 2, 12, 0, Math.PI * 2);
-          ctx.fill();
+          if (mapId === 'jucheon') {
+            // 주천생태공원: 바람에 흔들리는 은빛·황금빛 갈대 군락 (사진 8)
+            ctx.fillStyle = 'rgba(38, 62, 30, 0.20)';
+            ctx.beginPath();
+            ctx.ellipse(cx + 3, cy + 12, 18, 7, 0, 0, Math.PI * 2);
+            ctx.fill();
+            for (let i = -3; i <= 3; i++) {
+              const sway = Math.sin(state.time * 2.3 + d.col + i * 0.7) * 2.5;
+              const rx = cx + i * 4.5;
+              ctx.strokeStyle = i % 2 === 0 ? '#9c8b52' : '#7f8c54';
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.moveTo(rx, cy + 12);
+              ctx.quadraticCurveTo(rx + sway * 0.5, cy, rx + sway, cy - 10 - (Math.abs(i) % 2) * 4);
+              ctx.stroke();
+              ctx.fillStyle = '#efe3c6';
+              ctx.beginPath();
+              ctx.ellipse(rx + sway, cy - 11 - (Math.abs(i) % 2) * 4, 2.3, 4.8, 0.15, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            // 입체 대각선 그림자 + 2.5D 다층 관목
+            ctx.fillStyle = 'rgba(32, 56, 26, 0.24)';
+            ctx.beginPath();
+            ctx.ellipse(cx + 4, cy + 11, 18, 7.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#428a3d';
+            ctx.beginPath();
+            ctx.arc(cx - 8, cy + 5, 10, 0, Math.PI * 2);
+            ctx.arc(cx + 9, cy + 5, 10, 0, Math.PI * 2);
+            ctx.arc(cx, cy - 1, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#6ec25a';
+            ctx.beginPath();
+            ctx.arc(cx - 7, cy + 2, 8.2, 0, Math.PI * 2);
+            ctx.arc(cx + 7, cy + 2, 8, 0, Math.PI * 2);
+            ctx.arc(cx - 1, cy - 3, 9.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#99dc7a';
+            ctx.beginPath();
+            ctx.arc(cx - 4, cy - 6, 4.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
         } else if (d.type === 'flower') {
           const sway = Math.sin(state.time * 2.5 + d.col * 1.3) * 1.4;
           this.drawTinyFlower(ctx, cx - 9 + sway, cy - 6, d.color, 5);
@@ -438,169 +1596,611 @@
       ctx.fill();
     }
 
-    // 마이산 말귀 쌍봉 일러스트 (암마이봉·수마이봉)
+    // 마이산 암마이봉·수마이봉 쌍봉 + 타포니(벌집 풍화혈) + 탑사 대웅전 기와처마 (사진 1)
     drawMaisanPeaks(ctx, cx, cy, time) {
       ctx.save();
-      // 그림자
-      ctx.fillStyle = 'rgba(60, 88, 45, 0.22)';
+      // 거대한 대각선 산 그림자
+      ctx.fillStyle = 'rgba(34, 52, 26, 0.30)';
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 16, 78, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 8, cy + 17, 88, 15, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 암마이봉 (왼쪽, 약간 둥글고 높음)
-      ctx.fillStyle = '#8b9987';
-      ctx.strokeStyle = '#5c695a';
-      ctx.lineWidth = 2.2;
+      // 암마이봉 (왼쪽, 웅장한 역암 봉우리)
+      const gLeft = ctx.createLinearGradient(cx - 75, cy - 42, cx, cy + 18);
+      gLeft.addColorStop(0, '#b5a892');
+      gLeft.addColorStop(0.55, '#8c8475');
+      gLeft.addColorStop(1, '#686357');
+      ctx.fillStyle = gLeft;
+      ctx.strokeStyle = '#4c473e';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(cx - 72, cy + 16);
-      ctx.quadraticCurveTo(cx - 50, cy - 42, cx - 22, cy - 30);
-      ctx.quadraticCurveTo(cx - 5, cy - 12, cx + 4, cy + 16);
+      ctx.moveTo(cx - 80, cy + 16);
+      ctx.quadraticCurveTo(cx - 56, cy - 46, cx - 26, cy - 33);
+      ctx.quadraticCurveTo(cx - 6, cy - 12, cx + 6, cy + 16);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // 수마이봉 (오른쪽, 뾰족한 말귀 모양)
-      ctx.fillStyle = '#9aa895';
+      // 수마이봉 (오른쪽, 뾰족한 말귀 암봉)
+      const gRight = ctx.createLinearGradient(cx - 6, cy - 44, cx + 76, cy + 18);
+      gRight.addColorStop(0, '#c2b59e');
+      gRight.addColorStop(0.55, '#968e7e');
+      gRight.addColorStop(1, '#6d685c');
+      ctx.fillStyle = gRight;
       ctx.beginPath();
-      ctx.moveTo(cx - 10, cy + 16);
-      ctx.quadraticCurveTo(cx + 18, cy - 40, cx + 42, cy - 26);
-      ctx.quadraticCurveTo(cx + 62, cy - 4, cx + 74, cy + 16);
+      ctx.moveTo(cx - 12, cy + 16);
+      ctx.quadraticCurveTo(cx + 18, cy - 46, cx + 44, cy - 29);
+      ctx.quadraticCurveTo(cx + 66, cy - 6, cx + 82, cy + 16);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // 봉우리 하이라이트 & 초록 이끼
-      ctx.fillStyle = '#73b366';
+      // 마이산 특유의 세로 줄무늬 & 타포니(벌집 모양 풍화혈) 음영 (사진 1 핵심 특징!)
+      const tafoni = [
+        [-54, -4, 3.2], [-44, -14, 2.8], [-34, -22, 2.5], [-46, 3, 3.4],
+        [-32, -8, 3.0], [-22, -16, 2.4], [-25, 2, 2.8], [-38, -2, 2.2],
+        [16, -18, 2.6], [26, -24, 2.4], [34, -14, 3.1], [22, -6, 3.0],
+        [40, -4, 2.8], [50, 2, 3.2], [30, 4, 2.6], [12, 1, 2.4],
+      ];
+      for (const [ox, oy, r] of tafoni) {
+        ctx.fillStyle = 'rgba(46, 40, 32, 0.56)';
+        ctx.beginPath();
+        ctx.ellipse(cx + ox, cy + oy, r, r * 0.72, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(225, 214, 192, 0.34)';
+        ctx.beginPath();
+        ctx.arc(cx + ox - 0.8, cy + oy - 0.8, r * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 산기슭 숲
+      ctx.fillStyle = '#4e8a48';
       ctx.beginPath();
-      ctx.ellipse(cx - 32, cy + 9, 26, 7, 0, 0, Math.PI * 2);
-      ctx.ellipse(cx + 28, cy + 9, 28, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - 46, cy + 12, 30, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 46, cy + 12, 32, 7, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 떠다니는 작은 구름
-      const drift = Math.sin(time * 0.8) * 6;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      // 절벽 아래 마이산 탑사 대웅전 기와지붕 & 단청 처마 (사진 1)
+      ctx.fillStyle = '#3b434c';
+      ctx.strokeStyle = '#252a30';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(cx + drift - 5, cy - 16, 7, 0, Math.PI * 2);
-      ctx.arc(cx + drift + 5, cy - 17, 9, 0, Math.PI * 2);
-      ctx.arc(cx + drift + 14, cy - 15, 6, 0, Math.PI * 2);
+      ctx.moveTo(cx - 24, cy + 4);
+      ctx.quadraticCurveTo(cx, cy - 8, cx + 24, cy + 4);
+      ctx.lineTo(cx + 20, cy + 10);
+      ctx.lineTo(cx - 20, cy + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 단청 청록 처마선 + 기둥
+      ctx.fillStyle = '#2d8a7e';
+      ctx.fillRect(cx - 17, cy + 10, 34, 3);
+      ctx.fillStyle = '#8b4232';
+      ctx.fillRect(cx - 15, cy + 13, 3, 5);
+      ctx.fillRect(cx - 4, cy + 13, 3, 5);
+      ctx.fillRect(cx + 4, cy + 13, 3, 5);
+      ctx.fillRect(cx + 12, cy + 13, 3, 5);
+
+      // 떠다니는 산허리 구름
+      const drift = Math.sin(time * 0.75) * 8;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+      ctx.beginPath();
+      ctx.arc(cx + drift - 12, cy - 22, 6.5, 0, Math.PI * 2);
+      ctx.arc(cx + drift - 2, cy - 24, 8.5, 0, Math.PI * 2);
+      ctx.arc(cx + drift + 8, cy - 21, 6, 0, Math.PI * 2);
       ctx.fill();
 
+      // 이름 배지
+      ctx.fillStyle = 'rgba(42, 38, 30, 0.62)';
+      roundRectPath(ctx, cx - 24, cy + 15, 48, 14, 7);
+      ctx.fill();
       ctx.fillStyle = '#fffdf5';
-      ctx.font = '800 11px "Noto Sans KR", sans-serif';
+      ctx.font = '800 9.5px "Noto Sans KR", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('마이산', cx, cy + 11);
+      ctx.fillText('마이산', cx, cy + 25);
       ctx.restore();
     }
 
-    drawSolidDecor(ctx, d, time) {
+    // 2.5D 지형물 & 진안 10개 명소별 특화 랜드마크 오브젝트
+    drawSolidDecor(ctx, d, time, mapId) {
       const x = d.col * 60 + 30;
       const y = d.row * 60 + 34;
-      const sway = Math.sin(time * 1.7 + d.col) * 1.4;
+      const sway = Math.sin(time * 1.7 + d.col * 1.3 + d.row * 0.7) * 1.4;
+
+      ctx.save();
+
+      // [특화 랜드마크 1] 천황사 천년 은행나무 (사진 6) — (7, 2) pagoda 타일
+      if (mapId === 'cheonhwangsa' && d.type === 'pagoda') {
+        this.drawCheonhwangsaGinkgo(ctx, x, y, time, sway);
+        ctx.restore();
+        return;
+      }
+
+      // [특화 랜드마크 2] 진안 가위박물관 거대 가위 조형물 + 지구본 + 빠망 (사진 9) — (8, 1) rock 타일
+      if (mapId === 'scissors' && d.type === 'rock' && d.col === 8 && d.row === 1) {
+        this.drawScissorsMonument(ctx, x, y, time);
+        ctx.restore();
+        return;
+      }
+
+      // [특화 랜드마크 3] 가위박물관 앤티크 황금 가위 전시 석대 (사진 10) — 나머지 rock 타일
+      if (mapId === 'scissors' && d.type === 'rock') {
+        this.drawAntiqueScissorsPedestal(ctx, x, y);
+        ctx.restore();
+        return;
+      }
+
+      // [특화 랜드마크 4] 구봉산 붉은색 구름전망대 + 출렁다리 (사진 5) — (6, 0) rock 타일
+      if (mapId === 'gubong' && d.type === 'rock' && d.col === 6 && d.row === 0) {
+        this.drawGubongObservatory(ctx, x, y, time);
+        ctx.restore();
+        return;
+      }
+
+      // [특화 랜드마크 5] 모래재 단풍 고갯마루 팔각정 — (0, 7) rock 타일
+      if (mapId === 'moraejae' && d.type === 'rock' && d.col === 0 && d.row === 7) {
+        this.drawOctagonalPavilion(ctx, x, y);
+        ctx.restore();
+        return;
+      }
+
+      // 공통 대각선 그림자 헬퍼 (우측 하단으로 드리워진 2.5D 그림자)
+      const drawDiagShadow = (rx, ry, ox = 7, oy = 17) => {
+        ctx.fillStyle = 'rgba(22, 38, 20, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(x + ox, y + oy, rx, ry, 0.18, 0, Math.PI * 2);
+        ctx.fill();
+      };
 
       if (d.type === 'cherry') {
-        // 마이산 벚꽃나무
-        ctx.fillStyle = 'rgba(56, 94, 42, 0.2)';
-        ctx.beginPath();
-        ctx.ellipse(x, y + 18, 22, 9, 0, 0, Math.PI * 2);
+        // 마이산 왕벚나무 (사진 2 — 짙은 수피 + 다층 분홍 꽃구름)
+        drawDiagShadow(24, 10, 8, 18);
+        ctx.fillStyle = '#5c3b28';
+        ctx.strokeStyle = '#3b2416';
+        ctx.lineWidth = 1.4;
+        roundRectPath(ctx, x - 5, y - 5, 10, 23, 4);
         ctx.fill();
-        ctx.fillStyle = '#8f5e3c';
-        roundRectPath(ctx, x - 5, y - 4, 10, 22, 4);
-        ctx.fill();
-        ctx.fillStyle = '#ffadc6';
+        ctx.stroke();
+
+        // 하부 그늘진 벚꽃층
+        ctx.fillStyle = '#f28eb0';
         ctx.beginPath();
-        ctx.arc(x - 11 + sway, y - 9, 13, 0, Math.PI * 2);
-        ctx.arc(x + 11 + sway, y - 9, 13, 0, Math.PI * 2);
-        ctx.arc(x + sway, y - 19, 15, 0, Math.PI * 2);
+        ctx.arc(x - 12 + sway, y - 7, 13.5, 0, Math.PI * 2);
+        ctx.arc(x + 12 + sway, y - 7, 13.5, 0, Math.PI * 2);
+        ctx.arc(x + sway, y - 16, 15.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffd1e0';
+
+        // 중간 화사한 벚꽃층
+        ctx.fillStyle = '#ffbdd4';
         ctx.beginPath();
-        ctx.arc(x - 4 + sway, y - 20, 9, 0, Math.PI * 2);
-        ctx.arc(x + 7 + sway, y - 11, 7, 0, Math.PI * 2);
+        ctx.arc(x - 10 + sway, y - 11, 11.5, 0, Math.PI * 2);
+        ctx.arc(x + 10 + sway, y - 11, 11.5, 0, Math.PI * 2);
+        ctx.arc(x + sway, y - 20, 13.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 상단 햇빛 하이라이트
+        ctx.fillStyle = '#ffe6ef';
+        ctx.beginPath();
+        ctx.arc(x - 5 + sway, y - 23, 8.5, 0, Math.PI * 2);
+        ctx.arc(x + 7 + sway, y - 14, 6.5, 0, Math.PI * 2);
         ctx.fill();
       } else if (d.type === 'pagoda') {
-        // 마이산 신비의 돌탑
-        ctx.fillStyle = 'rgba(56, 94, 42, 0.2)';
-        ctx.beginPath();
-        ctx.ellipse(x, y + 16, 18, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const layers = [
-          { w: 28, h: 9, oy: 10 },
-          { w: 22, h: 8, oy: 2 },
-          { w: 16, h: 7, oy: -5 },
-          { w: 11, h: 6, oy: -11 },
-          { w: 7, h: 5, oy: -16 },
+        // 마이산 원뿔형 자연석 돌탑 군락 (사진 1 — 촘촘히 쌓은 천연 돌멩이들)
+        drawDiagShadow(22, 8.5, 7, 17);
+        const rows = [
+          { w: 30, count: 6, oy: 12 },
+          { w: 24, count: 5, oy: 5 },
+          { w: 18, count: 4, oy: -2 },
+          { w: 13, count: 3, oy: -8 },
+          { w: 8, count: 2, oy: -14 },
         ];
-        layers.forEach((l, idx) => {
-          ctx.fillStyle = idx % 2 === 0 ? '#a8a296' : '#c0b9ac';
-          ctx.strokeStyle = '#6f695e';
-          ctx.lineWidth = 1.6;
-          roundRectPath(ctx, x - l.w / 2, y + l.oy - l.h / 2, l.w, l.h, 3);
-          ctx.fill();
-          ctx.stroke();
+        rows.forEach((row, rIdx) => {
+          const step = row.w / row.count;
+          for (let i = 0; i < row.count; i++) {
+            const sx = x - row.w / 2 + step * (i + 0.5);
+            const sy = y + row.oy;
+            ctx.fillStyle = (i + rIdx) % 3 === 0 ? '#a9a295' : (i + rIdx) % 3 === 1 ? '#c5beb0' : '#8d867a';
+            ctx.strokeStyle = '#5c564c';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.ellipse(sx, sy, step * 0.56, 3.8, ((i - 1) * 0.1), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
         });
+        // 탑 꼭대기 뾰족한 상륜석
+        ctx.fillStyle = '#d4cdc0';
+        ctx.strokeStyle = '#5c564c';
+        ctx.lineWidth = 1.2;
+        roundRectPath(ctx, x - 3, y - 25, 6, 10, 2.5);
+        ctx.fill();
+        ctx.stroke();
       } else if (d.type === 'meta') {
-        // 부귀 메타세쿼이아 (키 크고 뾰족한 갈색/초록 가로수)
-        ctx.fillStyle = 'rgba(56, 94, 42, 0.22)';
-        ctx.beginPath();
-        ctx.ellipse(x, y + 18, 17, 7, 0, 0, Math.PI * 2);
+        // 부귀·주천·모래재 키 큰 원추형 메타세쿼이아 (사진 8 반영)
+        drawDiagShadow(20, 8, 9, 18);
+        ctx.fillStyle = '#6f462a';
+        roundRectPath(ctx, x - 4, y + 1, 8, 17, 3);
         ctx.fill();
-        ctx.fillStyle = '#8b5a36';
-        roundRectPath(ctx, x - 4, y + 2, 8, 16, 3);
-        ctx.fill();
-        const isAutumn = (d.col + d.row) % 2 === 0;
-        const c1 = isAutumn ? '#e08b44' : '#4a9e52';
-        const c2 = isAutumn ? '#f2ab5e' : '#65bd69';
-        [0, -10, -20].forEach((oy, idx) => {
-          const halfW = 16 - idx * 3.5;
-          ctx.fillStyle = idx === 2 ? c2 : c1;
+
+        let pal;
+        if (mapId === 'jucheon') {
+          pal = (d.col + d.row) % 2 === 0
+            ? ['#9e3418', '#c84b22', '#e57b34']
+            : ['#b84a1e', '#de6a28', '#f29e44'];
+        } else if (mapId === 'moraejae') {
+          pal = (d.col + d.row) % 2 === 0
+            ? ['#a8261c', '#d84028', '#f27834']
+            : ['#c4621c', '#e68c28', '#f7be42'];
+        } else {
+          // 용담호 & 부귀 메타세쿼이아길: 진녹색 + 가을빛 믹스
+          pal = (d.col + d.row) % 3 === 0
+            ? ['#b85e24', '#de8038', '#f5aa54']
+            : ['#2b6e39', '#3f8f4a', '#64b868'];
+        }
+
+        [2, -7, -16, -24].forEach((oy, idx) => {
+          const halfW = 17.5 - idx * 3.4;
+          const topY = y + oy - 13;
+          ctx.fillStyle = pal[Math.min(2, Math.floor(idx / 1.3))];
           ctx.beginPath();
-          ctx.moveTo(x + sway * (idx + 1) * 0.4, y + oy - 16);
+          ctx.moveTo(x + sway * (idx + 1) * 0.35, topY);
           ctx.lineTo(x - halfW, y + oy + 6);
           ctx.lineTo(x + halfW, y + oy + 6);
           ctx.closePath();
           ctx.fill();
+          // 좌측 햇빛 면 하이라이트
+          ctx.fillStyle = 'rgba(255, 248, 220, 0.16)';
+          ctx.beginPath();
+          ctx.moveTo(x + sway * (idx + 1) * 0.35, topY);
+          ctx.lineTo(x - halfW, y + oy + 6);
+          ctx.lineTo(x, y + oy + 6);
+          ctx.closePath();
+          ctx.fill();
         });
       } else if (d.type === 'pine') {
-        ctx.fillStyle = 'rgba(56, 94, 42, 0.2)';
-        ctx.beginPath();
-        ctx.ellipse(x, y + 17, 18, 7, 0, 0, Math.PI * 2);
+        // 천황사 전나무 / 구봉산·운일암·데미샘 고원 소나무
+        drawDiagShadow(20, 8, 8, 17);
+        ctx.fillStyle = '#6c4429';
+        roundRectPath(ctx, x - 4, y + 1, 8, 16, 3);
         ctx.fill();
-        ctx.fillStyle = '#7e5233';
-        roundRectPath(ctx, x - 4, y + 2, 8, 15, 3);
-        ctx.fill();
-        ctx.fillStyle = '#3f8a4c';
-        ctx.beginPath();
-        ctx.moveTo(x + sway, y - 26);
-        ctx.lineTo(x - 16, y + 4);
-        ctx.lineTo(x + 16, y + 4);
-        ctx.closePath();
-        ctx.fill();
+        const dark = mapId === 'cheonhwangsa' ? '#1f5432' : '#296b3d';
+        const mid = mapId === 'cheonhwangsa' ? '#2e7545' : '#3d8d50';
+        const hi = mapId === 'cheonhwangsa' ? '#4a995d' : '#63b56c';
+        [4, -6, -15].forEach((oy, idx) => {
+          const hw = 17 - idx * 3.8;
+          ctx.fillStyle = idx === 0 ? dark : idx === 1 ? mid : hi;
+          ctx.beginPath();
+          ctx.moveTo(x + sway * (idx + 1) * 0.35, y + oy - 15);
+          ctx.lineTo(x - hw, y + oy + 5);
+          ctx.lineTo(x + hw, y + oy + 5);
+          ctx.closePath();
+          ctx.fill();
+        });
       } else if (d.type === 'rock') {
-        // 구봉산 기암괴석
-        ctx.fillStyle = 'rgba(56, 94, 42, 0.22)';
-        ctx.beginPath();
-        ctx.ellipse(x, y + 15, 22, 8, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#9aa0a6';
-        ctx.strokeStyle = '#646b73';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x - 18, y + 14);
-        ctx.lineTo(x - 12, y - 8);
-        ctx.lineTo(x + 2, y - 14);
-        ctx.lineTo(x + 17, y - 2);
-        ctx.lineTo(x + 19, y + 14);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#c5cbd1';
-        ctx.beginPath();
-        ctx.moveTo(x - 8, y - 4);
-        ctx.lineTo(x + 1, y - 10);
-        ctx.lineTo(x + 7, y - 2);
-        ctx.closePath();
-        ctx.fill();
+        // 운일암반일암 화강암 기암괴석 / 구봉산 암릉 / 데미샘 이끼바위
+        drawDiagShadow(24, 9, 8, 16);
+        const isWhiteGranite = mapId === 'unilam';
+        const isMossy = mapId === 'demisaem';
+        const isUrban = mapId === 'crossroads';
+
+        if (isUrban) {
+          // 진안읍 도심 화강암 조경 화단석
+          ctx.fillStyle = '#b4b8be';
+          ctx.strokeStyle = '#6b7078';
+          ctx.lineWidth = 1.8;
+          roundRectPath(ctx, x - 20, y - 4, 40, 20, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#539e4b';
+          ctx.beginPath();
+          ctx.arc(x - 7, y - 4, 9, 0, Math.PI * 2);
+          ctx.arc(x + 7, y - 4, 9, 0, Math.PI * 2);
+          ctx.arc(x, y - 10, 10, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const rGrad = ctx.createLinearGradient(x - 18, y - 16, x + 18, y + 16);
+          rGrad.addColorStop(0, isWhiteGranite ? '#e4dfd6' : '#b8b6ad');
+          rGrad.addColorStop(0.6, isWhiteGranite ? '#bdb7ac' : '#8d8e8a');
+          rGrad.addColorStop(1, '#646664');
+          ctx.fillStyle = rGrad;
+          ctx.strokeStyle = '#4e504e';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(x - 21, y + 14);
+          ctx.lineTo(x - 15, y - 8);
+          ctx.lineTo(x - 2, y - 19);
+          ctx.lineTo(x + 12, y - 11);
+          ctx.lineTo(x + 21, y + 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // 암석 면 분할 햇빛 하이라이트
+          ctx.fillStyle = isWhiteGranite ? 'rgba(255, 253, 246, 0.58)' : 'rgba(232, 234, 228, 0.42)';
+          ctx.beginPath();
+          ctx.moveTo(x - 13, y - 5);
+          ctx.lineTo(x - 2, y - 16);
+          ctx.lineTo(x + 5, y - 4);
+          ctx.lineTo(x - 4, y + 4);
+          ctx.closePath();
+          ctx.fill();
+
+          // 데미샘 이끼 덮개
+          if (isMossy) {
+            ctx.fillStyle = '#4ba65d';
+            ctx.beginPath();
+            ctx.ellipse(x - 3, y - 12, 9, 4.2, -0.2, 0, Math.PI * 2);
+            ctx.ellipse(x + 8, y - 5, 6, 3.2, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
+      ctx.restore();
+    }
+
+    // [특화 랜드마크] 천황사 천년 황금 은행나무 (사진 6)
+    drawCheonhwangsaGinkgo(ctx, x, y, time, sway) {
+      // 발밑 황금 낙엽 카펫 + 그림자
+      ctx.fillStyle = 'rgba(245, 192, 26, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 17, 29, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(38, 46, 20, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x + 7, y + 19, 24, 9, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 굵고 장엄한 고목 줄기 & 가지
+      ctx.fillStyle = '#4e3f32';
+      ctx.strokeStyle = '#2f251d';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x - 8, y + 18);
+      ctx.lineTo(x - 5, y - 4);
+      ctx.lineTo(x + 5, y - 4);
+      ctx.lineTo(x + 8, y + 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 눈부신 황금빛 은행잎 수관 (3단계 명암)
+      ctx.fillStyle = '#d98a00';
+      ctx.beginPath();
+      ctx.arc(x - 14 + sway, y - 8, 14, 0, Math.PI * 2);
+      ctx.arc(x + 14 + sway, y - 8, 14, 0, Math.PI * 2);
+      ctx.arc(x + sway, y - 20, 17, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffcb1f';
+      ctx.beginPath();
+      ctx.arc(x - 11 + sway, y - 12, 12.5, 0, Math.PI * 2);
+      ctx.arc(x + 11 + sway, y - 12, 12.5, 0, Math.PI * 2);
+      ctx.arc(x + sway, y - 24, 15.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      const glow = 0.78 + Math.sin(time * 2.5) * 0.16;
+      ctx.fillStyle = `rgba(255, 248, 145, ${glow})`;
+      ctx.beginPath();
+      ctx.arc(x - 5 + sway, y - 27, 9.5, 0, Math.PI * 2);
+      ctx.arc(x + 8 + sway, y - 16, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // [특화 랜드마크] 진안 가위박물관 거대 가위 조형물 + 지구본 + 빨간 빠망 (사진 9)
+    drawScissorsMonument(ctx, x, y, time) {
+      // 원형 화강암 기단 그림자 & 본체
+      ctx.fillStyle = 'rgba(28, 38, 28, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(x + 6, y + 17, 25, 10, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#a2a7ad';
+      ctx.strokeStyle = '#5c6269';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 14, 22, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ced3d9';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 11, 20, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 거대 네이비 가위 손잡이 고리 (좌·우 비대칭 D자/원형 고리 — 사진 9 충실 반영)
+      ctx.strokeStyle = '#1f3b64';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(x - 10, y + 1, 7.5, 9.5, -0.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(x + 9, y + 2, 8.5, 11.5, 0.15, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 네이비 중앙 축 기둥
+      ctx.fillStyle = '#1d365c';
+      ctx.fillRect(x - 4, y - 11, 8, 22);
+
+      // 하늘로 뻗은 스테인리스 은빛 가위 날
+      const bladeGrad = ctx.createLinearGradient(x - 5, y - 42, x + 5, y - 10);
+      bladeGrad.addColorStop(0, '#eef4fa');
+      bladeGrad.addColorStop(0.5, '#9cb0c8');
+      bladeGrad.addColorStop(1, '#586d85');
+      ctx.fillStyle = bladeGrad;
+      ctx.strokeStyle = '#36495e';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x - 4.5, y - 10);
+      ctx.lineTo(x - 1.5, y - 39);
+      ctx.lineTo(x + 1.5, y - 39);
+      ctx.lineTo(x + 4.5, y - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 황금 원형 중심축 볼트
+      ctx.fillStyle = '#e5ebf2';
+      ctx.beginPath();
+      ctx.arc(x, y - 11, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e2a832';
+      ctx.strokeStyle = '#8f5e0c';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(x, y - 11, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 꼭대기 파란 지구본 (회전 반짝임)
+      ctx.fillStyle = '#1a75cf';
+      ctx.strokeStyle = '#0e447d';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(x, y - 43, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#8ce2ff';
+      ctx.beginPath();
+      ctx.arc(x - 2 + Math.sin(time * 1.2) * 1.5, y - 44.5, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 기단 앞 귀여운 진안 마스코트 빨간 '빠망' 실루엣 (사진 9)
+      ctx.fillStyle = '#e6392e';
+      ctx.beginPath();
+      ctx.arc(x + 2, y + 13, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2b4da8';
+      ctx.fillRect(x, y + 16.5, 4, 4.5);
+    }
+
+    // [특화 랜드마크] 앤티크 황금 가위 전시 화강암 석대 (사진 10)
+    drawAntiqueScissorsPedestal(ctx, x, y) {
+      ctx.fillStyle = 'rgba(32, 42, 28, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(x + 5, y + 15, 19, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#b4b0a6';
+      ctx.strokeStyle = '#6b675e';
+      ctx.lineWidth = 1.6;
+      roundRectPath(ctx, x - 16, y - 4, 32, 18, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#dcd7cc';
+      roundRectPath(ctx, x - 13, y - 8, 26, 12, 4);
+      ctx.fill();
+
+      // 황금 앤티크 가위 엠블럼
+      ctx.strokeStyle = '#c89226';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x - 7, y - 14);
+      ctx.lineTo(x + 6, y - 1);
+      ctx.moveTo(x + 7, y - 14);
+      ctx.lineTo(x - 6, y - 1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x - 7, y + 1, 3.2, 0, Math.PI * 2);
+      ctx.arc(x + 7, y + 1, 3.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // [특화 랜드마크] 구봉산 붉은색 구름전망대 + 출렁다리 (사진 5)
+    drawGubongObservatory(ctx, x, y, time) {
+      // 가파른 화강암 암봉
+      ctx.fillStyle = 'rgba(26, 38, 28, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(x + 8, y + 17, 29, 10, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      const rg = ctx.createLinearGradient(x - 24, y - 18, x + 24, y + 16);
+      rg.addColorStop(0, '#c6bfb0');
+      rg.addColorStop(0.55, '#8f897c');
+      rg.addColorStop(1, '#5e5a52');
+      ctx.fillStyle = rg;
+      ctx.strokeStyle = '#47433c';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x - 26, y + 15);
+      ctx.lineTo(x - 16, y - 12);
+      ctx.lineTo(x + 16, y - 12);
+      ctx.lineTo(x + 26, y + 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 암봉 좌측으로 이어지는 붉은/금속 출렁다리(구름다리) span
+      ctx.strokeStyle = '#b9382e';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x - 42, y - 8);
+      ctx.quadraticCurveTo(x - 28, y - 2, x - 14, y - 10);
+      ctx.stroke();
+      ctx.strokeStyle = '#d9b07e';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(x - 42, y - 4);
+      ctx.quadraticCurveTo(x - 28, y + 1, x - 14, y - 7);
+      ctx.stroke();
+
+      // 정상부 아이코닉 붉은색 난간 전망대 (사진 5)
+      ctx.fillStyle = '#9e683e';
+      roundRectPath(ctx, x - 18, y - 17, 36, 7, 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c42e2e';
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(x - 17, y - 25, 34, 9);
+      ctx.lineWidth = 1.5;
+      for (let px = x - 12; px <= x + 12; px += 6) {
+        ctx.beginPath();
+        ctx.moveTo(px, y - 25);
+        ctx.lineTo(px, y - 16);
+        ctx.stroke();
+      }
+      // 전망대 깃발
+      const flutter = Math.sin(time * 5) * 2;
+      ctx.strokeStyle = '#eef2f6';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 25);
+      ctx.lineTo(x, y - 34);
+      ctx.stroke();
+      ctx.fillStyle = '#e53935';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 34);
+      ctx.lineTo(x + 9, y - 31 + flutter * 0.5);
+      ctx.lineTo(x, y - 28);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // [특화 랜드마크] 모래재 단풍 고갯마루 팔각정
+    drawOctagonalPavilion(ctx, x, y) {
+      ctx.fillStyle = 'rgba(34, 28, 18, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x + 6, y + 17, 23, 9, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 석조 기단 + 붉은 기둥
+      ctx.fillStyle = '#c8bfb0';
+      roundRectPath(ctx, x - 16, y + 5, 32, 10, 3);
+      ctx.fill();
+      ctx.fillStyle = '#8b2e24';
+      ctx.fillRect(x - 12, y - 7, 3.5, 13);
+      ctx.fillRect(x - 1.5, y - 7, 3.5, 13);
+      ctx.fillRect(x + 8.5, y - 7, 3.5, 13);
+
+      // 우아한 곡선 기와 팔각 지붕
+      ctx.fillStyle = '#3f474f';
+      ctx.strokeStyle = '#24292e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x - 23, y - 5);
+      ctx.quadraticCurveTo(x, y - 26, x + 23, y - 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e6b84c';
+      ctx.beginPath();
+      ctx.arc(x, y - 19, 2.8, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     drawStartAndGoal(ctx, state) {
@@ -612,6 +2212,7 @@
       const labels = ['A', 'B'];
       const shake = state.houseShake > 0 ? Math.sin(state.time * 55) * 4 * state.houseShake : 0;
       const goalType = state.mapDef.goalType;
+      const mapId = state.mapDef.id;
 
       // 1. 각 경로 입구 표지판
       validPaths.forEach((pts, idx) => {
@@ -623,80 +2224,259 @@
         const signText = isMulti ? `${labels[idx] || idx + 1}${fromTop ? ' ▼' : ' ▶'}` : 'IN ▶';
 
         ctx.save();
-        ctx.fillStyle = '#a87248';
-        ctx.fillRect(sx - 3, sy - 20, 6, 14);
-        ctx.fillStyle = isMulti && idx === 1 ? '#e2f0ff' : '#f8e5be';
-        ctx.strokeStyle = isMulti && idx === 1 ? '#366cb0' : '#9c683e';
+        ctx.fillStyle = 'rgba(24, 34, 20, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(sx + 3, sy - 4, 14, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8b5a34';
+        ctx.fillRect(sx - 3, sy - 20, 6, 15);
+        ctx.fillStyle = isMulti && idx === 1 ? '#e2f0ff' : '#fff0cf';
+        ctx.strokeStyle = isMulti && idx === 1 ? '#2b63a8' : '#8b572d';
         ctx.lineWidth = 2;
         roundRectPath(ctx, sx - 18, sy - 34, 36, 18, 5);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = isMulti && idx === 1 ? '#23599c' : '#d96b38';
+        ctx.fillStyle = isMulti && idx === 1 ? '#1e5091' : '#c85a26';
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(signText, sx, sy - 21);
         ctx.restore();
       });
 
-      // 2. 각 경로 출구(기지) 건물
+      // 2. 각 경로 출구(기지) 명소 건축물
       validPaths.forEach((pts, idx) => {
         const end = pts[pts.length - 1];
         const hx = end.x - 10 + shake;
         const hy = end.y;
-        this.drawGoalHouse(ctx, hx, hy, goalType, state.time, isMulti ? `기지 ${labels[idx] || idx + 1}` : null);
+        this.drawGoalHouse(ctx, hx, hy, goalType, state.time, isMulti ? `기지 ${labels[idx] || idx + 1}` : null, mapId);
       });
     }
 
-    drawGoalHouse(ctx, hx, hy, goalType, time, customLabel = null) {
+    drawGoalHouse(ctx, hx, hy, goalType, time, customLabel = null, mapId = null) {
       ctx.save();
-      ctx.fillStyle = 'rgba(65, 92, 42, 0.26)';
+      // 대각선 건물 그림자
+      ctx.fillStyle = 'rgba(26, 40, 22, 0.30)';
       ctx.beginPath();
-      ctx.ellipse(hx, hy + 24, 28, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(hx + 6, hy + 25, 31, 11, 0.08, 0, Math.PI * 2);
       ctx.fill();
 
-      if (goalType === 'pagodaHouse') {
-        // 마이산 천지탑(돌탑 사당)
-        const tiers = [
-          { w: 42, h: 10, oy: 16 },
-          { w: 34, h: 9, oy: 6 },
-          { w: 26, h: 8, oy: -3 },
-          { w: 19, h: 7, oy: -11 },
-          { w: 12, h: 6, oy: -18 },
-        ];
-        tiers.forEach((t, i) => {
-          ctx.fillStyle = i % 2 === 0 ? '#b7b0a2' : '#d0c8b8';
-          ctx.strokeStyle = '#6f6759';
-          ctx.lineWidth = 2;
-          roundRectPath(ctx, hx - t.w / 2, hy + t.oy - t.h / 2, t.w, t.h, 4);
-          ctx.fill();
-          ctx.stroke();
-        });
-        ctx.fillStyle = '#ffd54f';
-        ctx.strokeStyle = '#b57b00';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(hx, hy - 26, 5.5, 0, Math.PI * 2);
+      // [명소 기지 1] 진안읍 중앙 교차로 → 진안군청 청사 (사진 11!)
+      if (mapId === 'crossroads') {
+        // 3층 연청회색 현대식 군청 본관
+        const bGrad = ctx.createLinearGradient(hx - 28, hy - 18, hx + 28, hy + 20);
+        bGrad.addColorStop(0, '#c2ccd6');
+        bGrad.addColorStop(1, '#98a6b5');
+        ctx.fillStyle = bGrad;
+        ctx.strokeStyle = '#536273';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, hx - 28, hy - 16, 56, 38, 4);
         ctx.fill();
         ctx.stroke();
+
+        // 3개 층 유리창 격자
+        for (let row = 0; row < 3; row++) {
+          for (let col = 0; col < 6; col++) {
+            ctx.fillStyle = col % 2 === 0 ? '#4d6175' : '#6c8299';
+            ctx.fillRect(hx - 24 + col * 8.2, hy - 11 + row * 9, 6, 5.5);
+          }
+        }
+
+        // 옥상 하늘색 '미래 진안' 현수막 간판 (사진 11 핵심!)
+        ctx.fillStyle = '#1b8ce0';
+        ctx.strokeStyle = '#0f5d9c';
+        ctx.lineWidth = 1.2;
+        roundRectPath(ctx, hx - 25, hy - 26, 50, 11, 2.5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 7.5px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('미래 진안', hx, hy - 18);
+
+        // 옥상 태극기 & 진안군기 게양대
+        const wave = Math.sin(time * 4.5) * 1.4;
+        ctx.strokeStyle = '#758290';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(hx - 6, hy - 26);
+        ctx.lineTo(hx - 6, hy - 35);
+        ctx.moveTo(hx + 6, hy - 26);
+        ctx.lineTo(hx + 6, hy - 35);
+        ctx.stroke();
+        // 태극기
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(hx + 6, hy - 35, 9, 6 + wave * 0.2);
+        ctx.fillStyle = '#d93829';
+        ctx.beginPath();
+        ctx.arc(hx + 10.5, hy - 32, 1.8, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#1d56a8';
+        ctx.beginPath();
+        ctx.arc(hx + 10.5, hy - 32, 1.8, 0, Math.PI);
+        ctx.fill();
+        // 군기
+        ctx.fillStyle = '#e8f5ff';
+        ctx.fillRect(hx - 6, hy - 35, 8, 5.5);
+        ctx.fillStyle = '#1b8ce0';
+        ctx.beginPath();
+        ctx.arc(hx - 2, hy - 32.2, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 정면 베이지 캐노피 현관
+        ctx.fillStyle = '#e6decb';
+        ctx.strokeStyle = '#7d7564';
+        ctx.lineWidth = 1.4;
+        roundRectPath(ctx, hx - 12, hy + 11, 24, 11, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#334152';
+        ctx.font = '800 7.5px "Noto Sans KR", sans-serif';
+        ctx.fillText(customLabel || '진안군청', hx, hy + 19.5);
+        ctx.restore();
+        return;
+      }
+
+      // [명소 기지 2] 천황사 대웅전 (사진 7 — 전통 기와지붕 + 쌍석등 + 대웅전 현판)
+      if (mapId === 'cheonhwangsa') {
+        // 석축 기단
+        ctx.fillStyle = '#b4ab9c';
+        ctx.strokeStyle = '#6b6458';
+        ctx.lineWidth = 1.6;
+        roundRectPath(ctx, hx - 26, hy + 12, 52, 11, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // 대웅전 목조 벽체·문살
+        ctx.fillStyle = '#dfc8a2';
+        ctx.strokeStyle = '#6c4928';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(hx - 22, hy - 5, 44, 18);
+        ctx.strokeRect(hx - 22, hy - 5, 44, 18);
+        ctx.fillStyle = '#784826';
+        ctx.fillRect(hx - 16, hy - 1, 9, 13);
+        ctx.fillRect(hx - 4.5, hy - 1, 9, 13);
+        ctx.fillRect(hx + 7, hy - 1, 9, 13);
+
+        // 웅장한 팔작 기와지붕
+        const roofGrad = ctx.createLinearGradient(hx, hy - 28, hx, hy - 3);
+        roofGrad.addColorStop(0, '#505862');
+        roofGrad.addColorStop(1, '#2f353d');
+        ctx.fillStyle = roofGrad;
+        ctx.strokeStyle = '#1f2329';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(hx - 30, hy - 3);
+        ctx.quadraticCurveTo(hx, hy - 30, hx + 30, hy - 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 용마루선
+        ctx.strokeStyle = '#9aa3ad';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(hx - 14, hy - 19);
+        ctx.lineTo(hx + 14, hy - 19);
+        ctx.stroke();
+
+        // 황금 '대웅전' 현판
+        ctx.fillStyle = '#2b241c';
+        ctx.fillRect(hx - 10, hy - 7, 20, 7);
+        ctx.fillStyle = '#ffd54f';
+        ctx.font = '800 6.5px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('대웅전', hx, hy - 1.5);
+
+        // 앞마당 쌍 석등
+        for (const sx of [hx - 19, hx + 19]) {
+          ctx.fillStyle = '#d4cec2';
+          ctx.strokeStyle = '#6c665c';
+          ctx.lineWidth = 1.2;
+          ctx.fillRect(sx - 2.5, hy + 13, 5, 8);
+          ctx.strokeRect(sx - 2.5, hy + 13, 5, 8);
+          ctx.fillStyle = '#ffda66';
+          ctx.fillRect(sx - 1.8, hy + 14.5, 3.6, 2.5);
+        }
+        ctx.restore();
+        return;
+      }
+
+      // [명소 기지 3] 가위박물관 전시관 (사진 9, 10)
+      if (mapId === 'scissors') {
+        ctx.fillStyle = '#edf1f5';
+        ctx.strokeStyle = '#4e5f73';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, hx - 25, hy - 10, 50, 32, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#24426b';
+        roundRectPath(ctx, hx - 27, hy - 21, 54, 13, 5);
+        ctx.fill();
+        // 지붕 위 황금 가위 아이콘
+        ctx.strokeStyle = '#f2c144';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(hx - 6, hy - 19);
+        ctx.lineTo(hx + 6, hy - 11);
+        ctx.moveTo(hx + 6, hy - 19);
+        ctx.lineTo(hx - 6, hy - 11);
+        ctx.stroke();
+        ctx.fillStyle = '#24426b';
+        ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('가위박물관', hx, hy + 11);
+        ctx.restore();
+        return;
+      }
+
+      if (goalType === 'pagodaHouse') {
+        // 마이산 천지탑 / 구봉산 구름전망대 기지
+        if (mapId === 'gubong') {
+          this.drawGubongObservatory(ctx, hx, hy + 4, time);
+        } else {
+          // 자연석 천지탑 돌탑 사당
+          const tiers = [
+            { w: 44, h: 10, oy: 16 },
+            { w: 36, h: 9, oy: 6 },
+            { w: 28, h: 8, oy: -3 },
+            { w: 20, h: 7, oy: -11 },
+            { w: 13, h: 6, oy: -18 },
+          ];
+          tiers.forEach((t, i) => {
+            ctx.fillStyle = i % 2 === 0 ? '#b7b0a2' : '#d2cab9';
+            ctx.strokeStyle = '#655e50';
+            ctx.lineWidth = 1.8;
+            roundRectPath(ctx, hx - t.w / 2, hy + t.oy - t.h / 2, t.w, t.h, 4);
+            ctx.fill();
+            ctx.stroke();
+          });
+          ctx.fillStyle = '#ffd54f';
+          ctx.strokeStyle = '#b57b00';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(hx, hy - 26, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       } else if (goalType === 'spaHouse') {
-        ctx.fillStyle = '#f5e2c4';
-        ctx.strokeStyle = '#a87c4f';
+        // 진안홍삼스파 / 데미샘 옹달샘 정자
+        ctx.fillStyle = mapId === 'demisaem' ? '#dceee4' : '#f5e2c4';
+        ctx.strokeStyle = mapId === 'demisaem' ? '#4a7c66' : '#a87c4f';
         ctx.lineWidth = 2.2;
         roundRectPath(ctx, hx - 24, hy - 10, 48, 32, 10);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#ff9852';
+        ctx.fillStyle = mapId === 'demisaem' ? '#36b5c4' : '#ff9852';
         ctx.beginPath();
         ctx.ellipse(hx, hy + 4, 17, 10, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffbe76';
+        ctx.fillStyle = mapId === 'demisaem' ? '#8ce8f2' : '#ffbe76';
         ctx.beginPath();
         ctx.ellipse(hx, hy + 3, 12, 6, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#d9534f';
-        ctx.strokeStyle = '#992c29';
+        ctx.fillStyle = mapId === 'demisaem' ? '#366e56' : '#d9534f';
+        ctx.strokeStyle = mapId === 'demisaem' ? '#1f4535' : '#992c29';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(hx - 28, hy - 8);
@@ -723,10 +2503,10 @@
         ctx.stroke();
 
         for (let i = 0; i < 5; i++) {
-          ctx.fillStyle = i % 2 === 0 ? '#ff6b6b' : '#fff5e6';
+          ctx.fillStyle = i % 2 === 0 ? '#e65c5c' : '#fff5e6';
           ctx.fillRect(hx - 25 + i * 10, hy - 20, 10, 14);
         }
-        ctx.strokeStyle = '#c04444';
+        ctx.strokeStyle = '#b83c3c';
         ctx.lineWidth = 2;
         roundRectPath(ctx, hx - 25, hy - 20, 50, 14, 5);
         ctx.stroke();
@@ -737,7 +2517,7 @@
         ctx.fillStyle = '#8b4513';
         ctx.font = '800 9.5px "Noto Sans KR", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(customLabel || '장터', hx, hy + 10);
+        ctx.fillText(customLabel || (mapId === 'jucheon' ? '생태쉼터' : mapId === 'moraejae' ? '휴게소' : '장터'), hx, hy + 10);
       }
 
       ctx.restore();
@@ -1757,29 +3537,86 @@
 
     drawCherryPetals(ctx, state) {
       const theme = state.mapDef.theme;
-      if (theme.petals || theme.autumnLeaves) {
+      const mapId = state.mapDef.id;
+      const time = state.time;
+
+      // 1. 흩날리는 꽃잎·은행잎·단풍잎 파티클
+      const hasPetals = theme.petals || mapId === 'maisan';
+      const hasGinkgo = mapId === 'cheonhwangsa';
+      const hasAutumn = theme.autumnLeaves || mapId === 'moraejae' || mapId === 'yongdam' || mapId === 'jucheon';
+
+      if (hasPetals || hasGinkgo || hasAutumn) {
         ctx.save();
-        for (let i = 0; i < this.petals.length; i++) {
+        const count = (mapId === 'yongdam' || mapId === 'jucheon') ? 12 : this.petals.length;
+        for (let i = 0; i < count; i++) {
           const p = this.petals[i];
-          const x = ((p.x + state.time * p.speed + Math.sin(state.time * 2 + p.sway) * 16) % 920) - 10;
-          const y = ((p.y + state.time * p.speed * 0.7) % 620) - 10;
-          ctx.fillStyle = theme.autumnLeaves
-            ? (i % 2 === 0 ? 'rgba(232, 98, 46, 0.80)' : 'rgba(245, 174, 52, 0.82)')
-            : 'rgba(255, 186, 208, 0.78)';
-          ctx.beginPath();
-          ctx.ellipse(x, y, p.size * (theme.autumnLeaves ? 1.25 : 1), p.size * 0.55, state.time + p.sway, 0, Math.PI * 2);
-          ctx.fill();
+          const x = ((p.x + time * p.speed + Math.sin(time * 2 + p.sway) * 18) % 920) - 10;
+          const y = ((p.y + time * p.speed * 0.68) % 620) - 10;
+          const rot = time * 1.4 + p.sway;
+
+          if (hasGinkgo) {
+            // 황금 은행잎 (부채꼴 느낌)
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 212, 32, 0.85)' : 'rgba(248, 178, 22, 0.80)';
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rot);
+            ctx.beginPath();
+            ctx.moveTo(0, 3);
+            ctx.arc(0, 3, p.size * 1.35, -Math.PI * 0.85, -Math.PI * 0.15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          } else if (hasAutumn) {
+            ctx.fillStyle = i % 3 === 0
+              ? 'rgba(218, 62, 34, 0.82)'
+              : i % 3 === 1
+                ? 'rgba(242, 134, 38, 0.82)'
+                : 'rgba(248, 192, 52, 0.82)';
+            ctx.beginPath();
+            ctx.ellipse(x, y, p.size * 1.3, p.size * 0.62, rot, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 224, 236, 0.86)' : 'rgba(255, 176, 204, 0.82)';
+            ctx.beginPath();
+            ctx.ellipse(x, y, p.size * 1.08, p.size * 0.56, rot, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         ctx.restore();
       }
-      if (theme.mist) {
+
+      // 2. 고원 운해(구봉산) & 은은한 호수·습지·계곡 물안개(용담호, 주천, 데미샘)
+      const hasSeaOfClouds = mapId === 'gubong';
+      const hasWaterMist = theme.mist || mapId === 'yongdam' || mapId === 'jucheon' || mapId === 'demisaem';
+
+      if (hasSeaOfClouds) {
         ctx.save();
-        for (let i = 0; i < 4; i++) {
-          const mx = ((i * 250 + state.time * 14) % 1040) - 70;
-          const my = 70 + i * 135;
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        for (let i = 0; i < 6; i++) {
+          const mx = ((i * 190 + time * (11 + (i % 3) * 4)) % 1120) - 110;
+          const my = 55 + i * 96 + Math.sin(time * 0.5 + i) * 10;
+          const grad = ctx.createRadialGradient(mx, my, 12, mx, my, 130);
+          grad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+          grad.addColorStop(0.55, 'rgba(240, 248, 255, 0.12)');
+          grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.ellipse(mx, my, 95, 24, 0, 0, Math.PI * 2);
+          ctx.ellipse(mx, my, 130, 34, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (hasWaterMist) {
+        ctx.save();
+        const mistCount = mapId === 'jucheon' ? 5 : 4;
+        const maxAlpha = mapId === 'jucheon' ? 0.22 : 0.16;
+        for (let i = 0; i < mistCount; i++) {
+          const mx = ((i * 220 + time * (10 + i * 2)) % 1080) - 90;
+          const my = 80 + i * 115;
+          const grad = ctx.createRadialGradient(mx, my, 8, mx, my, 105);
+          grad.addColorStop(0, `rgba(244, 252, 255, ${maxAlpha})`);
+          grad.addColorStop(1, 'rgba(244, 252, 255, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(mx, my, 105, 28, 0, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
