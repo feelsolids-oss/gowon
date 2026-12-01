@@ -5404,13 +5404,16 @@ body.sim-mode #app {
   bottom: 0;
   width: 100% !important;
   min-height: 100%;
+  max-height: 54dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   z-index: 30;
   margin: 0;
-  padding: 7px 9px 8px;
-  border-radius: 15px;
+  padding: 9px 10px 9px;
+  border-radius: 16px;
   border: 2.5px solid #4ba847;
   background: linear-gradient(180deg, #ffffff 0%, #f4fceb 100%);
-  box-shadow: 0 -6px 24px rgba(26, 62, 22, 0.24), 0 0 0 3px rgba(95, 184, 91, 0.18);
+  box-shadow: 0 -8px 26px rgba(26, 62, 22, 0.26), 0 0 0 3px rgba(95, 184, 91, 0.18);
   animation: dockOverlaySlideUp 0.14s ease-out;
 }
 
@@ -5428,7 +5431,7 @@ body.sim-mode #app {
 #game-screen #inspector-box.inspector-dock-overlay .inspector-detail {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-head {
@@ -5442,15 +5445,15 @@ body.sim-mode #app {
 #game-screen #inspector-box.inspector-dock-overlay .insp-title-wrap {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-emoji {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
   flex-shrink: 0;
 }
 
@@ -5461,15 +5464,13 @@ body.sim-mode #app {
 #game-screen #inspector-box.inspector-dock-overlay .insp-name-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex-wrap: nowrap;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay #insp-name {
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 13.5px;
+  line-height: 1.2;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .level-badge {
@@ -5480,7 +5481,11 @@ body.sim-mode #app {
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-role {
-  display: none;
+  display: block;
+  font-size: 10.5px;
+  color: #5b724c;
+  font-weight: 700;
+  margin-top: 1px;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-head-right {
@@ -5498,68 +5503,136 @@ body.sim-mode #app {
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .mini-pill-btn {
-  padding: 3px 7px;
-  font-size: 10px;
+  padding: 3px 8px;
+  font-size: 10.5px;
   border-radius: 999px;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .close-mini {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   font-size: 13px;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-compact-meta {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: 5px;
   margin: 0;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .stat-item {
-  padding: 3px 4px;
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 4px;
+  border-radius: 9px;
   text-align: center;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .stat-item span {
-  font-size: 9px;
+  font-size: 9.5px;
+  line-height: 1.15;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .stat-item strong {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.2;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-badges {
-  display: none !important;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+}
+
+#game-screen #inspector-box.inspector-dock-overlay .insp-badges.hidden {
+  display: none;
+}
+
+#game-screen #inspector-box.inspector-dock-overlay .trait-chip {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.trait-chip.weak {
+  background: #fff1f2;
+  border: 1.5px solid #fda4af;
+  color: #be123c;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-special {
-  display: none;
+  display: block;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #3e5235;
+  background: #f5faee;
+  border: 1px solid #d9e8c8;
+  border-radius: 8px;
+  white-space: normal;
+  word-break: keep-all;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-next {
   margin: 0;
-  padding: 3px 7px;
-  font-size: 10.5px;
-  border-radius: 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 5px 8px;
+  font-size: 11px;
+  line-height: 1.38;
+  border-radius: 9px;
+  background: #fffbeb;
+  border: 1.5px solid #f6d57a;
+  color: #5c3d07;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+#game-screen #inspector-box.inspector-dock-overlay .insp-next.hidden {
+  display: none;
+}
+
+.insp-next-stats {
+  font-size: 11px;
+  font-weight: 700;
+  word-break: keep-all;
+}
+
+.insp-next-unlock {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #e6f9de;
+  border: 1px solid #8bd478;
+  color: #1f641a;
+  font-size: 11px;
+  font-weight: 800;
+  word-break: keep-all;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-evo-box {
   margin: 0;
-  padding: 5px;
+  padding: 6px;
   border-radius: 10px;
 }
 
@@ -5567,14 +5640,14 @@ body.sim-mode #app {
   display: grid;
   grid-template-columns: 1.7fr 1fr;
   gap: 6px;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 #game-screen #inspector-box.inspector-dock-overlay .insp-actions .action-btn {
-  min-height: 38px;
-  height: 38px;
+  min-height: 40px;
+  height: 40px;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: 12.5px;
   border-radius: 11px;
   display: inline-flex;
   align-items: center;

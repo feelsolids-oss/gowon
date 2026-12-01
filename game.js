@@ -5533,6 +5533,37 @@
       if (t.rangeBuff > 0 && !t.isNonCombat()) chips.push({ text: `📡 사거리 +${Math.round(t.rangeBuff * 100)}%`, cls: 'buff' });
       if (t.discountBuff > 0) chips.push({ text: `🏷️ 업글 -${Math.round(t.discountBuff * 100)}%`, cls: 'buff' });
 
+      // 전투 타워 취약/상성(카운터) 안내 칩: 현재 약한 속성 + 미래 해금 레벨 표시
+      if (!t.isNonCombat()) {
+        const findUnlockLv = (pred) => {
+          for (let i = t.level + 1; i < def.levels.length; i++) {
+            if (pred(def.levels[i])) return i + 1;
+          }
+          return 0;
+        };
+        if (!t.hasLeadPierce() && !t.hasArmorPierce()) {
+          const lv = findUnlockLv((lvDef) => lvDef.leadPierce || lvDef.armorPierce);
+          chips.push({
+            text: lv ? `⚠️ 장갑·납 취약 (Lv.${lv} 해금)` : '⚠️ 장갑·납 취약',
+            cls: 'weak',
+          });
+        }
+        if (!t.hasHiddenDetect()) {
+          const lv = findUnlockLv((lvDef) => lvDef.hiddenDetect);
+          chips.push({
+            text: lv ? `⚠️ 은신 불가 (Lv.${lv} 해금)` : '⚠️ 은신 감지 불가',
+            cls: 'weak',
+          });
+        }
+        if (!t.hasFlyingDetect()) {
+          const lv = findUnlockLv((lvDef) => lvDef.flyingDetect);
+          chips.push({
+            text: lv ? `⚠️ 비행 불가 (Lv.${lv} 해금)` : '⚠️ 비행 공격 불가',
+            cls: 'weak',
+          });
+        }
+      }
+
       this.el.inspBadges.innerHTML = '';
       if (chips.length > 0) {
         this.el.inspBadges.classList.remove('hidden');
@@ -5591,13 +5622,12 @@
         }
       } else {
         const rate = t.getEffectiveFireRate();
-        const cdSec = rate > 0 ? (1 / rate).toFixed(2) : '-';
         this.el.inspStat1Label.textContent = '공격력';
         this.el.inspDmg.textContent = `${t.getEffectiveDamage()}`;
         this.el.inspStat2Label.textContent = '사거리';
         this.el.inspRange.textContent = `${t.getRange()}`;
-        this.el.inspStat3Label.textContent = '공속(쿨타임)';
-        this.el.inspRate.textContent = `${rate.toFixed(2)}/s (${cdSec}s)`;
+        this.el.inspStat3Label.textContent = '공격속도';
+        this.el.inspRate.textContent = `${rate.toFixed(2)}/s`;
         this.el.inspStat4Label.textContent = '처치 수';
         this.el.inspKills.textContent = `${t.kills}`;
         this.el.targetModeRow.classList.remove('hidden');
@@ -5631,8 +5661,11 @@
           parts.push(`사거리 ${stats.range}→${next.range}`);
           parts.push(`공속 ${stats.fireRate}→${next.fireRate}`);
         }
-        const unlock = next.unlockNote ? ` · 🔓 ${next.unlockNote}` : '';
-        this.el.inspNext.textContent = `다음 Lv.${displayLv + 1}: ${parts.join(' / ')}${unlock}`;
+        const statLine = `<div class="insp-next-stats"><strong>다음 Lv.${displayLv + 1}</strong> · ${parts.join(' / ')}</div>`;
+        const unlockLine = next.unlockNote
+          ? `<div class="insp-next-unlock">🔓 해금: ${next.unlockNote}</div>`
+          : '';
+        this.el.inspNext.innerHTML = `${statLine}${unlockLine}`;
         this.el.inspNext.classList.remove('hidden');
       } else {
         this.el.inspNext.classList.add('hidden');
