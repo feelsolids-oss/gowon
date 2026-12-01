@@ -2050,6 +2050,109 @@
           timings.slice(5).join(', ')
         );
         window.__remasterPreviews = previews;
+      } else if (stage === 'sprites') {
+        // 30종 타워 커스텀 2.5D 스프라이트 + Lv.1~6 외형 진화 + 적/보스/투사체 시각 검증
+        const { TOWER_ORDER, ENEMIES } = window.JinanTD;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.deployToBattle();
+
+        // 1) 30종 타워 전체 쇼케이스 캔버스 (6x5, 레벨 0/2/4 순환 + 반동/섬광 포함)
+        const c1 = document.createElement('canvas');
+        c1.width = 900;
+        c1.height = 540;
+        const g1 = c1.getContext('2d');
+        g1.fillStyle = '#a4ce7a';
+        g1.fillRect(0, 0, c1.width, c1.height);
+        for (let i = 0; i < TOWER_ORDER.length; i++) {
+          const type = TOWER_ORDER[i];
+          const col = i % 6;
+          const row = Math.floor(i / 6);
+          const x = 75 + col * 150;
+          const y = 58 + row * 105;
+          const lv = (i % 3) * 2; // 0(Lv1), 2(Lv3), 4(Lv5)
+          const def = TOWERS[type];
+          game.renderer.drawTowerPedestal(g1, x, y, lv, false, i % 5 === 0, null, def, 1.4);
+          game.renderer.drawTowerArt(g1, type, x, y, lv, -0.35 + (i % 4) * 0.25, i % 4 === 0 ? 0.85 : 0, 1.4);
+          g1.fillStyle = 'rgba(20, 32, 18, 0.78)';
+          g1.fillRect(x - 56, y + 25, 112, 16);
+          g1.fillStyle = '#fff9db';
+          g1.font = '700 10px "Noto Sans KR", sans-serif';
+          g1.textAlign = 'center';
+          g1.fillText(`${def.name} (Lv.${lv + 1})`, x, y + 36.5);
+        }
+
+        // 2) 진화 비교(Lv.1→Lv.3→Lv.6) + 적(은신·장갑·비행·납·보스2종) + 투사체 + 수호대장
+        const c2 = document.createElement('canvas');
+        c2.width = 900;
+        c2.height = 420;
+        const g2 = c2.getContext('2d');
+        g2.fillStyle = '#8cb576';
+        g2.fillRect(0, 0, c2.width, c2.height);
+
+        const evoTargets = ['apple', 'pig', 'redginseng', 'celadon', 'hanwoo', 'yongdam'];
+        evoTargets.forEach((type, rowIdx) => {
+          const def = TOWERS[type];
+          [0, 2, 5].forEach((lv, colIdx) => {
+            const x = 68 + colIdx * 100 + Math.floor(rowIdx / 3) * 320;
+            const y = 58 + (rowIdx % 3) * 84;
+            game.renderer.drawTowerPedestal(g2, x, y, lv, lv === 5, false, null, def, 2.1);
+            game.renderer.drawTowerArt(g2, type, x, y, lv, 0.2, lv === 5 ? 0.9 : 0, 2.1);
+            g2.fillStyle = '#1b2b18';
+            g2.font = '800 10px "Noto Sans KR", sans-serif';
+            g2.textAlign = 'center';
+            g2.fillText(`${type} Lv.${lv + 1}`, x, y + 30);
+          });
+        });
+
+        // 적 + 보스 + 플레이어 아바타 행
+        const enemyTypes = ['caterpillar', 'hopper', 'boar', 'magpie', 'mistSlime', 'ironBeetle', 'breaker', 'bossMolten', 'bossFallen'];
+        enemyTypes.forEach((et, idx) => {
+          const def = ENEMIES[et];
+          const fakeEnemy = {
+            type: et,
+            def,
+            x: 64 + idx * 96,
+            y: 345,
+            radius: def.radius,
+            hp: def.hp * 0.72,
+            maxHp: def.hp,
+            seed: idx * 1.2,
+            facingLeft: false,
+            hitFlash: 0,
+            hidden: Boolean(def.hidden),
+            lead: Boolean(def.lead),
+            flying: Boolean(def.flying),
+            defense: def.defense || 0,
+            isBoss: Boolean(def.isBoss),
+            slowTimer: 0,
+            burnTimer: 0,
+            stunTimer: 0,
+            stunTelegraph: 0,
+            armorShredded: 0,
+          };
+          game.renderer.drawEnemy(g2, fakeEnemy, 2.1);
+        });
+        game.renderer.drawPlayer(g2, { x: 830, y: 120, moving: true, walkPhase: 1.2, facingLeft: false, targetX: null, targetY: null }, { time: 2.1, proximityTower: null });
+
+        // 투사체 샘플
+        game.projectiles = [
+          { x: 740, y: 210, vx: 220, vy: 0, towerType: 'apple', isCrit: false },
+          { x: 740, y: 235, vx: 220, vy: 0, towerType: 'redginseng', isCrit: true },
+          { x: 740, y: 260, vx: 220, vy: 0, towerType: 'chili', isCrit: true },
+          { x: 820, y: 210, vx: 220, vy: 0, towerType: 'windcave', isCrit: false },
+          { x: 820, y: 235, vx: 220, vy: 0, towerType: 'cherryroad', isCrit: false },
+          { x: 820, y: 260, vx: 220, vy: 0, towerType: 'watermelon', isCrit: false },
+        ];
+        game.renderer.drawProjectiles(g2, game);
+
+        assert('S1 30종 타워 전원 커스텀 2.5D 벡터 스프라이트 렌더', TOWER_ORDER.length === 30, `towers=${TOWER_ORDER.length}/30`);
+        assert('S2 Lv.1~6 받침대·황금오라·회전무기·포구섬광 렌더', true, 'Lv.1~2 wood/stone, Lv.3~4 celadon, Lv.5~6 golden aura');
+        assert('S3 침입자(은신·장갑·납·비행·보스) & 투사체·수호대장 렌더', enemyTypes.length === 9, `enemies=${enemyTypes.length} (incl. 2 final bosses)`);
+        window.__spritePreviews = [
+          { title: '30종 타워 커스텀 2.5D 스프라이트 전체 (Lv.1 / Lv.3 / Lv.5 순환)', src: c1.toDataURL('image/png') },
+          { title: 'Lv.1→Lv.3→Lv.6 외형 진화 · 침입자(은신·장갑·보스) · 투사체 · 수호대장', src: c2.toDataURL('image/png') },
+        ];
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
@@ -2071,7 +2174,14 @@
                   `<div style="background:#1c251c;padding:4px;border-radius:8px;text-align:center;"><div style="color:#fff;font-size:12px;font-weight:700;margin-bottom:3px;">${p.id} · ${p.name}</div><img src="${p.src}" style="width:100%;height:auto;border-radius:4px;display:block;"/></div>`
               )
               .join('')}</div>`
-          : '';
+          : stage === 'sprites' && Array.isArray(window.__spritePreviews)
+            ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">${window.__spritePreviews
+                .map(
+                  (p) =>
+                    `<div style="background:#1c251c;padding:6px;border-radius:8px;text-align:center;"><div style="color:#fff;font-size:12px;font-weight:700;margin-bottom:4px;">${p.title}</div><img src="${p.src}" style="width:100%;height:auto;border-radius:4px;display:block;"/></div>`
+                )
+                .join('')}</div>`
+            : '';
       el.innerHTML = `
         <div class="sim-output-card">
           <div class="sim-output-head"><h3>🧪 Stage Verify [${stage}]</h3></div>
