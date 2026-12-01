@@ -2545,11 +2545,12 @@
       } else if (stage === 'commanders') {
         const { COMMANDERS, COMMANDER_ORDER, CommanderArt } = window.JinanTD;
 
-        // C1: 5인의 지휘관 데이터 & SVG 아트 확인
+        // C1: 4인의 지휘관 데이터(효비 제거 확인) & 3종 전용 스프라이트 시트 로드 확인
         const c1Ok =
-          JSON.stringify(COMMANDER_ORDER) === JSON.stringify(['hipmangi', 'ppamangi', 'kkuljumeok', 'beongaebal', 'hyobi']) &&
-          COMMANDER_ORDER.every((id) => COMMANDERS[id] && CommanderArt.getDataUri(id).startsWith('data:image/svg+xml'));
-        assert('C1 5인의 지휘관 데이터·SVG 일러스트 로드', c1Ok, `ids=${COMMANDER_ORDER.join('/')}`);
+          JSON.stringify(COMMANDER_ORDER) === JSON.stringify(['hipmangi', 'ppamangi', 'kkuljumeok', 'beongaebal']) &&
+          !COMMANDERS.hyobi &&
+          COMMANDER_ORDER.every((id) => COMMANDERS[id] && CommanderArt.getDataUri(id).startsWith('data:image/'));
+        assert('C1 4인의 지휘관 구성(효비 제거) & 일러스트 로드', c1Ok, `ids=${COMMANDER_ORDER.join('/')}, hasHyobi=${Boolean(COMMANDERS.hyobi)}`);
 
         // C2: ① 힙망이 — 사거리 +12% 패시브 & [고원 함성] (일반 5s / 보스 2.5s 기절 + 아군 스턴 해제)
         game.unlockedCommanders = new Set(COMMANDER_ORDER);
@@ -2659,23 +2660,19 @@
           `speed=${bgSpeed}, hiddenShared=${sharedHidden}, fr=${frBefore.toFixed(2)}->${frAfter.toFixed(2)}`
         );
 
-        // C6: ⑤ 효비 — 공+10%/공속+10% 패시브 & [범바위 황금포효] 35% 둔화 + 골드 2배
-        game.selectedCommanderId = 'hyobi';
-        game.resetState('maisan');
-        game.started = true;
-        game.inLobby = false;
-        game.coins = 5000;
-        game.waveActive = true;
-        game.activeSpawners = [{ waveNum: 3, timer: 0, queue: [{ time: 0, type: 'boar', hpScale: 1, speedScale: 1, pathIndex: 0 }] }];
-        game.update(0.05);
-        game.spaCooldown = 0;
-        game.triggerSpaSkill();
-        const hyoEnemy = game.enemies[0];
-        const goldDoubleOn = game.ultGoldDoubleTimer >= 11.9;
+        // C6: 3종 신규 지휘관 전용 스프라이트 시트(5×5) 크롭·투명화 프레임 수 검증
+        const shPpa = CommanderArt.getSheet('ppamangi');
+        const shKj = CommanderArt.getSheet('kkuljumeok');
+        const shBg = CommanderArt.getSheet('beongaebal');
+        const sheetsReady = Boolean(
+          shPpa && shPpa.ready && shPpa.frames.idle.length === 5 && shPpa.frames.walk.length === 5 && shPpa.frames.skill.length === 5 &&
+          shKj && shKj.ready && shKj.frames.idle.length === 5 && shKj.frames.walk.length === 5 && shKj.frames.skill.length === 5 &&
+          shBg && shBg.ready && shBg.frames.idle.length === 5 && shBg.frames.walk.length === 5 && shBg.frames.skill.length === 5
+        );
         assert(
-          'C6 효비 (공/공속+10% & 범바위 황금포효 35%둔화·골드2배)',
-          Boolean(hyoEnemy) && hyoEnemy.slowFactor <= 0.66 && hyoEnemy.slowTimer >= 11.9 && goldDoubleOn,
-          `slowFactor=${hyoEnemy?.slowFactor}, slowTimer=${hyoEnemy?.slowTimer}, gold2xTimer=${game.ultGoldDoubleTimer}`
+          'C6 빠망이·꿀주먹·번개발 5×5 스프라이트 시트 크롭·투명화 검증',
+          sheetsReady,
+          `ppamangi=${shPpa?.frames.idle.length}/${shPpa?.frames.walk.length}/${shPpa?.frames.skill.length}, kkuljumeok=${shKj?.frames.idle.length}/${shKj?.frames.walk.length}/${shKj?.frames.skill.length}, beongaebal=${shBg?.frames.idle.length}/${shBg?.frames.walk.length}/${shBg?.frames.skill.length}`
         );
 
         const outEl = document.getElementById('sim-output');
@@ -2743,6 +2740,18 @@
         if (verifyStage === 'hipmangi' && window.jinanGame.renderer && window.jinanGame.renderer.hipmangi && !window.jinanGame.renderer.hipmangi.ready) {
           setTimeout(waitV, 25);
           return;
+        }
+        if (verifyStage === 'commanders' && window.JinanTD && window.JinanTD.CommanderArt) {
+          const ca = window.JinanTD.CommanderArt;
+          const ids = ['ppamangi', 'kkuljumeok', 'beongaebal'];
+          const pending = ids.some((id) => {
+            const s = ca.getSheet(id);
+            return s && !s.ready && !s.failed;
+          });
+          if (pending) {
+            setTimeout(waitV, 35);
+            return;
+          }
         }
         setTimeout(() => runStageVerify(verifyStage), 30);
       };

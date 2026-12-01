@@ -3900,15 +3900,15 @@ a.title-live-ticker:hover {
   color: #991b1b !important;
 }
 
-/* ==================== 5인의 수호 지휘관 선택 패널 ==================== */
+/* ==================== 4인의 수호 지휘관 선택 패널 ==================== */
 .lobby-commander-panel {
   grid-column: 1 / -1;
 }
 
 .lobby-commander-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .cmd-card {
@@ -3946,8 +3946,8 @@ a.title-live-ticker:hover {
 }
 
 .cmd-avatar-box {
-  width: 54px;
-  height: 54px;
+  width: 58px;
+  height: 58px;
   border-radius: 14px;
   display: flex;
   align-items: center;
@@ -3958,8 +3958,8 @@ a.title-live-ticker:hover {
 }
 
 .cmd-avatar-img {
-  width: 48px;
-  height: 48px;
+  width: 54px;
+  height: 54px;
   object-fit: contain;
   display: block;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18));

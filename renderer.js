@@ -5976,8 +5976,13 @@
 
       const useHipSheet = !p.id || p.id === 'hipmangi' || p.useHipmangiSheet;
       const hipFrame = useHipSheet && this.hipmangi ? this.hipmangi.getFrame(frameName) : null;
+      const cmdAnimKey = inSkill ? 'skill' : p.moving ? 'walk' : isCommanding ? 'command' : 'idle';
+      const cmdSheetFrame =
+        !hipFrame && !useHipSheet && window.JinanTD && window.JinanTD.CommanderArt
+          ? window.JinanTD.CommanderArt.getAnimatedFrame(p.id, cmdAnimKey, time, p.walkPhase)
+          : null;
       const cmdSvgImg =
-        !hipFrame && window.JinanTD && window.JinanTD.CommanderArt
+        !hipFrame && !cmdSheetFrame && window.JinanTD && window.JinanTD.CommanderArt
           ? window.JinanTD.CommanderArt.getCanvasImage(p.id || 'hipmangi')
           : null;
 
@@ -6002,21 +6007,39 @@
         const dh = hipFrame.height * sc;
         ctx.drawImage(hipFrame, -dw / 2, -dh, dw, dh);
         ctx.restore();
-      } else if (cmdSvgImg) {
-        // 빠망이·꿀주먹·번개발·효비 (및 힙망이 폴백) 커스텀 SVG 고퀄리티 필드 스프라이트
-        const breath = Math.sin(time * 3.6);
-        const walkBounce = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 4.8 : 0;
-        const walkTilt = p.moving ? Math.sin(p.walkPhase) * 0.075 : 0;
-        const skillPop = inSkill ? 1 + Math.sin(Math.min(1, p.skillPoseTimer / 1.5) * Math.PI) * 0.18 : 1;
-        const lookLeft = (p.moveDx || 0) < 0 || ((p.moveDx || 0) === 0 && p.facingLeft);
+      } else if (cmdSheetFrame) {
+        // 빠망이·꿀주먹·번개발 5×5 전용 스프라이트 시트 멀티프레임 애니메이션 렌더링
+        const breath = Math.sin(time * 3.4);
+        const walkBounce = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.6 : 0;
+        const skillPop = inSkill ? 1 + Math.sin(Math.min(1, p.skillPoseTimer / 1.5) * Math.PI) * 0.14 : 1;
+        const lookLeft = p.moving
+          ? ((p.moveDx || 0) < 0 || ((p.moveDx || 0) === 0 && p.facingLeft))
+          : (isCommanding && prox ? prox.x < p.x - 4 : p.facingLeft);
 
-        const sx = (inSkill ? skillPop : p.moving ? 1 : 1 - breath * 0.025) * (lookLeft ? -1 : 1);
-        const sy = inSkill ? skillPop : p.moving ? 1 : 1 + breath * 0.036;
-        const size = inSkill ? 64 : isCommanding ? 58 : 54;
+        const sx = (inSkill ? skillPop : p.moving ? 1 : 1 - breath * 0.02) * (lookLeft ? -1 : 1);
+        const sy = inSkill ? skillPop : p.moving ? 1 : 1 + breath * 0.028;
 
         ctx.save();
         ctx.translate(0, 15 - walkBounce);
-        ctx.rotate(walkTilt);
+        ctx.scale(sx, sy);
+
+        const maxH = inSkill ? 72 : isCommanding ? 60 : 58;
+        const maxW = inSkill ? 76 : 62;
+        const sc = Math.min(maxW / cmdSheetFrame.width, maxH / cmdSheetFrame.height);
+        const dw = cmdSheetFrame.width * sc;
+        const dh = cmdSheetFrame.height * sc;
+        ctx.drawImage(cmdSheetFrame, -dw / 2, -dh, dw, dh);
+        ctx.restore();
+      } else if (cmdSvgImg) {
+        // 시트 디코딩 전 1프레임 폴백 SVG 스프라이트
+        const breath = Math.sin(time * 3.6);
+        const walkBounce = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 4.8 : 0;
+        const lookLeft = (p.moveDx || 0) < 0 || ((p.moveDx || 0) === 0 && p.facingLeft);
+        const sx = (p.moving ? 1 : 1 - breath * 0.025) * (lookLeft ? -1 : 1);
+        const sy = p.moving ? 1 : 1 + breath * 0.036;
+        const size = 54;
+        ctx.save();
+        ctx.translate(0, 15 - walkBounce);
         ctx.scale(sx, sy);
         ctx.drawImage(cmdSvgImg, -size / 2, -size, size, size);
         ctx.restore();

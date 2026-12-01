@@ -440,6 +440,11 @@
       this.updateWavePreview();
       this.initTitleScreen();
       this.initCloud();
+      if (CommanderArt && typeof CommanderArt.onAnyReady === 'function') {
+        CommanderArt.onAnyReady(() => {
+          if (this.inLobby && !this.simMode) this.renderLobby();
+        });
+      }
 
       requestAnimationFrame((t) => this.loop(t));
     }
@@ -4328,19 +4333,6 @@
           this.addFloatingText(t.x, t.y - 22, '⚡공속 +70%!', '#7dd3fc', false);
         }
         this.showToast('⚡ [꿈동산 번개발 · 오버드라이브] 10초간 전 타워 공격속도 +70% 폭발 상승!', { durationMs: 3800 });
-      } else if (cmd.id === 'hyobi') {
-        // ⑤ 효비 [범바위 황금포효]: 12초간 전체 적 35% 둔화 + 획득 골드 2배 증폭
-        this.ultGoldDoubleTimer = 12.0;
-        this.ultActiveTimer = 12.0;
-        for (const e of this.enemies) {
-          e.slowFactor = Math.min(e.slowFactor, 0.65);
-          e.slowTimer = Math.max(e.slowTimer, 12.0);
-          this.spawnBurst(e.x, e.y, '#fde047', 7);
-        }
-        if (this.player) {
-          this.particles.push({ kind: 'ring', x: this.player.x, y: this.player.y, startR: 18, endR: 250, life: 0.7, maxLife: 0.7, color: '#f59e0b' });
-        }
-        this.showToast('🐯 [효비 · 범바위 황금포효] 12초간 적 이동속도 35% 둔화 + 획득 골드 2배!', { durationMs: 3800 });
       }
 
       if (this.selectedTower) this.updateInspector();
