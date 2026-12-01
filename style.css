@@ -2507,3 +2507,325 @@ html, body {
   padding: 9px 14px;
   font-size: 13.5px;
 }
+
+/* ==================== ACCOUNT MODAL & JINAN RANKING BOARD ==================== */
+.auth-btn {
+  background: linear-gradient(180deg, #eef7ff, #d9ecff) !important;
+  border-color: #9dc4ea !important;
+  color: #1f4f82 !important;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-btn.logged-in {
+  background: linear-gradient(180deg, #eefbe8, #d6f1cc) !important;
+  border-color: #7cc06c !important;
+  color: #255a20 !important;
+}
+
+.auth-card {
+  max-width: 520px;
+  width: min(calc(100vw - 24px), 520px);
+  box-sizing: border-box;
+  text-align: left;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.auth-tab {
+  flex: 1;
+  border: 2px solid #dce6cc;
+  background: #f7faf2;
+  color: var(--text-soft);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: #5fb85b;
+  border-color: #4aa046;
+  color: #fff;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-signup-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auth-field span {
+  font-size: 12px;
+  font-weight: 800;
+  color: #496638;
+}
+
+.auth-field input,
+.auth-field select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 2px solid #d9e5c7;
+  border-radius: 11px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  background: #fbfdf7;
+  color: var(--text-main);
+}
+
+.auth-field input:focus,
+.auth-field select:focus {
+  outline: none;
+  border-color: #63b55a;
+  background: #fff;
+}
+
+.auth-feedback {
+  padding: 8px 11px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.auth-feedback.error {
+  background: #ffefef;
+  border: 1.5px solid #f0b0b0;
+  color: #a62c2c;
+}
+
+.auth-feedback.success {
+  background: #ecfae8;
+  border: 1.5px solid #9bd88e;
+  color: #256422;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.auth-member-summary {
+  background: #f5faee;
+  border: 2px solid #d5e6c2;
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.auth-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.auth-member-row strong {
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 18px;
+  color: #345c26;
+}
+
+.auth-member-email {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b7d5b;
+}
+
+.auth-member-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.auth-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.auth-member-actions .action-btn {
+  flex: 1 1 130px;
+  padding: 9px 10px;
+  font-size: 13px;
+}
+
+/* ==================== JINAN COMPETITION RANKING TAB ==================== */
+.lobby-loadout-grid.ranking-board-grid {
+  display: block;
+}
+
+.ranking-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ranking-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #fff8e3 0%, #eef9e4 100%);
+  border: 2px solid #dfcf98;
+}
+
+.ranking-banner-title {
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 17px;
+  color: #4b5d22;
+}
+
+.ranking-banner-sub {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #6b7251;
+  margin-top: 2px;
+}
+
+.ranking-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ranking-subtabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ranking-subtab {
+  border: 2px solid #dce6cc;
+  background: #f7faf2;
+  color: var(--text-soft);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ranking-subtab.active {
+  background: #e89b2d;
+  border-color: #cf8219;
+  color: #fff;
+}
+
+.ranking-table-wrap {
+  overflow-x: auto;
+  border: 2px solid #e1ebd2;
+  border-radius: 14px;
+  background: #fcfef9;
+}
+
+.ranking-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.ranking-table th,
+.ranking-table td {
+  padding: 9px 11px;
+  border-bottom: 1px solid #e8f0dd;
+  white-space: nowrap;
+}
+
+.ranking-table th {
+  background: #f1f8e7;
+  color: #3f632f;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.ranking-table tr.is-mine {
+  background: #fff9df;
+  font-weight: 800;
+}
+
+.rank-medal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 12px;
+  background: #eef4e5;
+  color: #4b613c;
+}
+
+.rank-medal.rank-1 { background: #ffe484; color: #7c5200; }
+.rank-medal.rank-2 { background: #e6ebf2; color: #405066; }
+.rank-medal.rank-3 { background: #f6d4b3; color: #7a4212; }
+
+.ranking-score-cell {
+  font-weight: 800;
+  color: #b4690e;
+}
+
+.ranking-empty {
+  text-align: center;
+  padding: 28px 16px;
+  color: #6c7c5a;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .auth-card {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+    padding: 14px 14px !important;
+  }
+  .auth-card .book-header h2 {
+    font-size: 18px;
+  }
+  .auth-row-2 {
+    grid-template-columns: 1fr;
+  }
+  .auth-member-stats {
+    grid-template-columns: 1fr;
+  }
+}

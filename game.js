@@ -18,6 +18,9 @@
     ACHIEVEMENTS,
     RESEARCH_BRANCHES,
     RESEARCH_NODES,
+    JINAN_REGIONS,
+    JINAN_SCHOOLS,
+    CloudClient,
     getWaveDef,
     getWaveClearBonus,
     getSkipBonus,
@@ -349,6 +352,11 @@
       this.activeLobbyTab = 'inventory';
       this.activeFamily = 'all';
       this.activeBookTab = 'specialties';
+      this.activeRankSubtab = 'schools';
+      this.authMode = 'login';
+      this.authOpen = false;
+      this._cloudSaveTimer = null;
+      this.cloud = CloudClient ? new CloudClient() : null;
 
       // 로비(대기실)에서 시작!
       this.inLobby = true;
@@ -366,6 +374,7 @@
 
       this.resetState(this.selectedMapId);
       this.cacheDOM();
+      this.populateAffiliationSelects();
       this.renderLobby();
       this.buildShopUI();
       this.renderEncyclopedia();
@@ -373,6 +382,7 @@
       this.updateHUD();
       this.updateInspector();
       this.updateWavePreview();
+      this.initCloud();
 
       requestAnimationFrame((t) => this.loop(t));
     }
@@ -559,26 +569,97 @@
       return spec;
     }
 
-    saveProfile() {
+    serializeProfile() {
+      return {
+        version: 3,
+        lobbyCoins: this.lobbyCoins,
+        unlockedTowers: [...this.unlockedTowers],
+        loadout: this.isDailyRun && this._savedNormalLoadout ? this._savedNormalLoadout : this.loadout,
+        clearedMaps: [...this.clearedMaps],
+        clearedModes: [...this.clearedModes],
+        records: this.records || {},
+        achievements: this.achievements || {},
+        research: this.research ? [...this.research] : [],
+        stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0, lv6Count: 0, evolutionsCount: 0 },
+        daily: this.daily || null,
+        updatedAt: Date.now(),
+      };
+    }
+
+    saveProfile(skipCloud = false) {
       if (this.simMode) return;
+      const payload = this.serializeProfile();
       try {
-        localStorage.setItem(
-          STORAGE_KEY_PROFILE,
-          JSON.stringify({
-            version: 3,
-            lobbyCoins: this.lobbyCoins,
-            unlockedTowers: [...this.unlockedTowers],
-            loadout: this.isDailyRun && this._savedNormalLoadout ? this._savedNormalLoadout : this.loadout,
-            clearedMaps: [...this.clearedMaps],
-            clearedModes: [...this.clearedModes],
-            records: this.records || {},
-            achievements: this.achievements || {},
-            research: this.research ? [...this.research] : [],
-            stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0, lv6Count: 0, evolutionsCount: 0 },
-            daily: this.daily || null,
-          })
-        );
+        localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(payload));
       } catch (e) {}
+      if (!skipCloud) {
+        this.scheduleCloudSave();
+      }
+    }
+
+    scheduleCloudSave() {
+      if (this.simMode || !this.cloud || !this.cloud.isLoggedIn()) return;
+      clearTimeout(this._cloudSaveTimer);
+      this._cloudSaveTimer = setTimeout(() => {
+        if (!this.simMode && this.cloud && this.cloud.isLoggedIn()) {
+          this.cloud.pushCloudSave(this.serializeProfile());
+        }
+      }, 1200);
+    }
+
+    applyMergedCloudSave(cloudSave) {
+      if (!cloudSave || typeof cloudSave !== 'object' || !CloudClient) return;
+      const localObj = this.serializeProfile();
+      const merged = CloudClient.mergeProfiles(localObj, cloudSave);
+      try {
+        localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(merged));
+      } catch (_) {}
+      this.loadProfile();
+      this.renderLobby();
+    }
+
+    async initCloud() {
+      if (this.simMode || !this.cloud || !this.cloud.isConfigured()) return;
+      try {
+        if (this.cloud.isLoggedIn()) {
+          const res = await this.cloud.restoreSession();
+          if (res.ok) {
+            if (res.cloudSave) {
+              this.applyMergedCloudSave(res.cloudSave);
+            } else {
+              await this.cloud.pushCloudSave(this.serializeProfile());
+            }
+            this.renderLobby();
+          }
+        }
+      } catch (_) {}
+    }
+
+    submitCloudBattleScore({ mapId, diffId, wave, kills, stars, isVictory, isEndless }) {
+      if (this.simMode || !this.cloud || !this.cloud.isLoggedIn() || !wave || wave < 1) return;
+      const totalStars = this.getTotalStars();
+      const clearedMaps = this.clearedMaps ? this.clearedMaps.size : 0;
+      this.cloud
+        .submitBattleScore({
+          mapId,
+          diffId,
+          wave,
+          kills,
+          stars,
+          isVictory,
+          isEndless,
+          totalStars,
+          clearedMaps,
+        })
+        .then((res) => {
+          if (res && res.ok && res.result && typeof res.result.score === 'number') {
+            this.cloud.leaderboards.loadedAt = 0; // 다음 대항전 탭 진입 시 최신화
+            if (this.inLobby) {
+              this.renderLobby();
+            }
+          }
+        })
+        .catch(() => {});
     }
 
     getResearchBonuses() {
@@ -656,6 +737,39 @@
         lobbyCoins: document.getElementById('lobby-coins'),
         lobbyCleared: document.getElementById('lobby-cleared'),
         btnLobbyBook: document.getElementById('btn-lobby-book'),
+        btnAuthOpen: document.getElementById('btn-auth-open'),
+        authOverlay: document.getElementById('auth-overlay'),
+        btnCloseAuth: document.getElementById('btn-close-auth'),
+        authGuestView: document.getElementById('auth-guest-view'),
+        authMemberView: document.getElementById('auth-member-view'),
+        authTabLogin: document.getElementById('auth-tab-login'),
+        authTabSignup: document.getElementById('auth-tab-signup'),
+        authForm: document.getElementById('auth-form'),
+        authEmail: document.getElementById('auth-email'),
+        authPassword: document.getElementById('auth-password'),
+        authSignupFields: document.getElementById('auth-signup-fields'),
+        authNickname: document.getElementById('auth-nickname'),
+        authRegion: document.getElementById('auth-region'),
+        authSchool: document.getElementById('auth-school'),
+        authCustomSchoolWrap: document.getElementById('auth-custom-school-wrap'),
+        authCustomSchool: document.getElementById('auth-custom-school'),
+        authFeedback: document.getElementById('auth-feedback'),
+        btnAuthSubmit: document.getElementById('btn-auth-submit'),
+        authMemberNick: document.getElementById('auth-member-nick'),
+        authMemberEmail: document.getElementById('auth-member-email'),
+        authMemberTotal: document.getElementById('auth-member-total'),
+        authMemberBest: document.getElementById('auth-member-best'),
+        authMemberWave: document.getElementById('auth-member-wave'),
+        authProfileForm: document.getElementById('auth-profile-form'),
+        profNickname: document.getElementById('prof-nickname'),
+        profRegion: document.getElementById('prof-region'),
+        profSchool: document.getElementById('prof-school'),
+        profCustomSchoolWrap: document.getElementById('prof-custom-school-wrap'),
+        profCustomSchool: document.getElementById('prof-custom-school'),
+        profFeedback: document.getElementById('prof-feedback'),
+        btnProfSave: document.getElementById('btn-prof-save'),
+        btnCloudSyncNow: document.getElementById('btn-cloud-sync-now'),
+        btnAuthLogout: document.getElementById('btn-auth-logout'),
         dailyDateLabel: document.getElementById('daily-date-label'),
         dailyStreakBadge: document.getElementById('daily-streak-badge'),
         dailySpecLine: document.getElementById('daily-spec-line'),
@@ -1049,13 +1163,17 @@
       if (this.el.lobbyFamilyFilters) {
         this.el.lobbyFamilyFilters.classList.toggle(
           'hidden',
-          this.activeLobbyTab === 'achievements' || this.activeLobbyTab === 'research'
+          this.activeLobbyTab === 'achievements' ||
+            this.activeLobbyTab === 'research' ||
+            this.activeLobbyTab === 'ranking'
         );
         this.el.lobbyFamilyFilters.querySelectorAll('.family-chip').forEach((chip) => {
           chip.classList.toggle('active', chip.dataset.family === this.activeFamily);
         });
       }
       this.el.lobbyLoadoutGrid.classList.toggle('research-tree-grid', this.activeLobbyTab === 'research');
+      this.el.lobbyLoadoutGrid.classList.toggle('ranking-board-grid', this.activeLobbyTab === 'ranking');
+      this.updateAuthButton();
 
       const filteredOrder = this.activeFamily === 'all'
         ? TOWER_ORDER
@@ -1229,6 +1347,8 @@
 
           this.el.lobbyLoadoutGrid.appendChild(col);
         }
+      } else if (this.activeLobbyTab === 'ranking') {
+        this.renderRankingTab();
       }
 
       // 5. 하단 출격 요약 바
@@ -1245,6 +1365,435 @@
         this.el.summaryDeck.appendChild(chip);
       }
       this.el.btnDeploy.disabled = this.loadout.length === 0;
+    }
+
+    getRegionLabel(regionId) {
+      const r = (JINAN_REGIONS || []).find((x) => x.id === regionId);
+      return r ? `${r.emoji} ${r.name}` : '⛰️ 진안읍';
+    }
+
+    escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    updateAuthButton() {
+      if (!this.el || !this.el.btnAuthOpen) return;
+      if (this.cloud && this.cloud.isLoggedIn()) {
+        const p = this.cloud.profile;
+        const nick = p && p.nickname ? p.nickname : (this.cloud.getUserEmail().split('@')[0] || '수호자');
+        const aff = p && p.school_id && p.school_id !== 'none'
+          ? p.school_name
+          : this.getRegionLabel(p ? p.region_id : 'jinan_eup');
+        this.el.btnAuthOpen.classList.add('logged-in');
+        this.el.btnAuthOpen.textContent = `👤 ${nick} · ${aff}`;
+      } else {
+        this.el.btnAuthOpen.classList.remove('logged-in');
+        this.el.btnAuthOpen.textContent = '☁️ 로그인 · 대항전';
+      }
+    }
+
+    populateAffiliationSelects() {
+      const regions = JINAN_REGIONS || [];
+      const schools = JINAN_SCHOOLS || [];
+      const fillRegion = (sel) => {
+        if (!sel) return;
+        sel.innerHTML = '';
+        for (const r of regions) {
+          const opt = document.createElement('option');
+          opt.value = r.id;
+          opt.textContent = `${r.emoji} ${r.name}`;
+          sel.appendChild(opt);
+        }
+      };
+      const fillSchool = (sel) => {
+        if (!sel) return;
+        sel.innerHTML = '';
+        const groups = ['일반', '초등학교', '중학교', '고등학교', '기타'];
+        for (const g of groups) {
+          const items = schools.filter((s) => s.group === g);
+          if (items.length === 0) continue;
+          const og = document.createElement('optgroup');
+          og.label = g;
+          for (const s of items) {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.name;
+            og.appendChild(opt);
+          }
+          sel.appendChild(og);
+        }
+      };
+      fillRegion(this.el.authRegion);
+      fillRegion(this.el.profRegion);
+      fillSchool(this.el.authSchool);
+      fillSchool(this.el.profSchool);
+    }
+
+    toggleAuthModal(open, preferredMode = null) {
+      this.authOpen = typeof open === 'boolean' ? open : !this.authOpen;
+      if (preferredMode) this.authMode = preferredMode;
+      if (this.el.authOverlay) {
+        this.el.authOverlay.classList.toggle('hidden', !this.authOpen);
+      }
+      if (this.authOpen) {
+        this.renderAuthModal();
+      }
+    }
+
+    setAuthMode(mode) {
+      this.authMode = mode === 'signup' ? 'signup' : 'login';
+      if (this.el.authTabLogin) this.el.authTabLogin.classList.toggle('active', this.authMode === 'login');
+      if (this.el.authTabSignup) this.el.authTabSignup.classList.toggle('active', this.authMode === 'signup');
+      if (this.el.authSignupFields) {
+        this.el.authSignupFields.classList.toggle('hidden', this.authMode !== 'signup');
+      }
+      if (this.el.authNickname) {
+        this.el.authNickname.required = this.authMode === 'signup';
+      }
+      if (this.el.btnAuthSubmit) {
+        this.el.btnAuthSubmit.textContent = this.authMode === 'signup' ? '✨ 회원가입 & 대항전 참가' : '🔑 로그인하기';
+      }
+      this.showAuthFeedback(null, '');
+    }
+
+    showAuthFeedback(el, msg, isSuccess = false) {
+      const target = el || this.el.authFeedback;
+      if (!target) return;
+      if (!msg) {
+        target.classList.add('hidden');
+        target.textContent = '';
+        target.classList.remove('error', 'success');
+        return;
+      }
+      target.textContent = msg;
+      target.classList.remove('hidden', 'error', 'success');
+      target.classList.add(isSuccess ? 'success' : 'error');
+    }
+
+    renderAuthModal() {
+      const loggedIn = Boolean(this.cloud && this.cloud.isLoggedIn());
+      if (this.el.authGuestView) this.el.authGuestView.classList.toggle('hidden', loggedIn);
+      if (this.el.authMemberView) this.el.authMemberView.classList.toggle('hidden', !loggedIn);
+
+      if (!loggedIn) {
+        this.setAuthMode(this.authMode);
+        return;
+      }
+
+      const p = this.cloud.profile || {};
+      if (this.el.authMemberNick) this.el.authMemberNick.textContent = p.nickname || '진안수호자';
+      if (this.el.authMemberEmail) this.el.authMemberEmail.textContent = this.cloud.getUserEmail();
+      if (this.el.authMemberTotal) this.el.authMemberTotal.textContent = Number(p.total_score || 0).toLocaleString();
+      if (this.el.authMemberBest) this.el.authMemberBest.textContent = Number(p.best_score || 0).toLocaleString();
+      if (this.el.authMemberWave) this.el.authMemberWave.textContent = `W${p.best_wave || 0}`;
+
+      if (this.el.profNickname) this.el.profNickname.value = p.nickname || '';
+      if (this.el.profRegion) this.el.profRegion.value = p.region_id || 'jinan_eup';
+
+      if (this.el.profSchool) {
+        const knownSchool = (JINAN_SCHOOLS || []).some((s) => s.id === p.school_id && s.id !== 'custom');
+        if (knownSchool) {
+          this.el.profSchool.value = p.school_id;
+          if (this.el.profCustomSchoolWrap) this.el.profCustomSchoolWrap.classList.add('hidden');
+          if (this.el.profCustomSchool) this.el.profCustomSchool.value = '';
+        } else if (p.school_id && String(p.school_id).startsWith('custom:')) {
+          this.el.profSchool.value = 'custom';
+          if (this.el.profCustomSchoolWrap) this.el.profCustomSchoolWrap.classList.remove('hidden');
+          if (this.el.profCustomSchool) this.el.profCustomSchool.value = p.school_name || '';
+        } else {
+          this.el.profSchool.value = 'none';
+          if (this.el.profCustomSchoolWrap) this.el.profCustomSchoolWrap.classList.add('hidden');
+        }
+      }
+      this.showAuthFeedback(this.el.profFeedback, '');
+    }
+
+    async handleAuthSubmit(e) {
+      e.preventDefault();
+      if (!this.cloud) return;
+      const email = this.el.authEmail ? this.el.authEmail.value.trim() : '';
+      const password = this.el.authPassword ? this.el.authPassword.value : '';
+      if (this.el.btnAuthSubmit) this.el.btnAuthSubmit.disabled = true;
+      this.showAuthFeedback(this.el.authFeedback, '⏳ 서버 확인 중...', true);
+
+      try {
+        if (this.authMode === 'signup') {
+          const nickname = this.el.authNickname ? this.el.authNickname.value.trim() : '';
+          const regionId = this.el.authRegion ? this.el.authRegion.value : 'jinan_eup';
+          const schoolId = this.el.authSchool ? this.el.authSchool.value : 'none';
+          const customSchoolName = this.el.authCustomSchool ? this.el.authCustomSchool.value.trim() : '';
+          const res = await this.cloud.signUp({ email, password, nickname, regionId, schoolId, customSchoolName });
+          if (!res.ok) {
+            this.showAuthFeedback(this.el.authFeedback, res.error, false);
+            return;
+          }
+          if (res.needsEmailConfirm) {
+            this.showAuthFeedback(this.el.authFeedback, res.message, true);
+            return;
+          }
+          await this.cloud.pushCloudSave(this.serializeProfile());
+          this.sound.upgrade();
+          this.showLobbyToast(`🎉 환영합니다, ${this.cloud.profile?.nickname || nickname}님! 클라우드 저장이 활성화됐어요.`);
+          this.cloud.leaderboards.loadedAt = 0;
+          this.toggleAuthModal(false);
+          this.renderLobby();
+        } else {
+          const res = await this.cloud.signIn({ email, password });
+          if (!res.ok) {
+            this.showAuthFeedback(this.el.authFeedback, res.error, false);
+            return;
+          }
+          if (res.cloudSave) {
+            this.applyMergedCloudSave(res.cloudSave);
+          } else {
+            await this.cloud.pushCloudSave(this.serializeProfile());
+          }
+          this.sound.upgrade();
+          this.showLobbyToast(`☁️ ${this.cloud.profile?.nickname || '수호자'}님 로그인 & 데이터 동기화 완료!`);
+          this.cloud.leaderboards.loadedAt = 0;
+          this.toggleAuthModal(false);
+          this.renderLobby();
+        }
+      } finally {
+        if (this.el.btnAuthSubmit) this.el.btnAuthSubmit.disabled = false;
+      }
+    }
+
+    async handleProfileSave(e) {
+      e.preventDefault();
+      if (!this.cloud || !this.cloud.isLoggedIn()) return;
+      if (this.el.btnProfSave) this.el.btnProfSave.disabled = true;
+      try {
+        const nickname = this.el.profNickname ? this.el.profNickname.value.trim() : '';
+        const regionId = this.el.profRegion ? this.el.profRegion.value : 'jinan_eup';
+        const schoolId = this.el.profSchool ? this.el.profSchool.value : 'none';
+        const customSchoolName = this.el.profCustomSchool ? this.el.profCustomSchool.value.trim() : '';
+        const res = await this.cloud.upsertProfile({ nickname, regionId, schoolId, customSchoolName });
+        if (!res.ok) {
+          this.showAuthFeedback(this.el.profFeedback, res.error, false);
+          return;
+        }
+        this.cloud.leaderboards.loadedAt = 0;
+        this.showAuthFeedback(this.el.profFeedback, '✅ 닉네임과 학교·읍면 소속이 저장되었습니다!', true);
+        this.renderAuthModal();
+        this.renderLobby();
+      } finally {
+        if (this.el.btnProfSave) this.el.btnProfSave.disabled = false;
+      }
+    }
+
+    async handleManualCloudSync() {
+      if (!this.cloud || !this.cloud.isLoggedIn()) return;
+      if (this.el.btnCloudSyncNow) this.el.btnCloudSyncNow.disabled = true;
+      try {
+        const cloudSave = await this.cloud.fetchCloudSave();
+        if (cloudSave) this.applyMergedCloudSave(cloudSave);
+        const pushRes = await this.cloud.pushCloudSave(this.serializeProfile());
+        await this.cloud.fetchOwnProfile();
+        this.showAuthFeedback(
+          this.el.profFeedback,
+          pushRes.ok ? '☁️ 최신 클라우드 데이터와 동기화 완료!' : '동기화에 실패했습니다. 네트워크를 확인해 주세요.',
+          pushRes.ok
+        );
+        this.renderAuthModal();
+      } finally {
+        if (this.el.btnCloudSyncNow) this.el.btnCloudSyncNow.disabled = false;
+      }
+    }
+
+    async handleLogout() {
+      if (!this.cloud) return;
+      await this.cloud.signOut();
+      this.toggleAuthModal(false);
+      this.showLobbyToast('🚪 로그아웃했습니다. 로컬 게스트 모드로 계속 플레이할 수 있어요.');
+      this.renderLobby();
+    }
+
+    renderRankingTab() {
+      const container = this.el.lobbyLoadoutGrid;
+      if (!container) return;
+
+      const shell = document.createElement('div');
+      shell.className = 'ranking-shell';
+
+      const loggedIn = Boolean(this.cloud && this.cloud.isLoggedIn());
+      const myProf = loggedIn ? this.cloud.profile : null;
+
+      // 상단 참가 배너
+      const banner = document.createElement('div');
+      banner.className = 'ranking-banner';
+      if (loggedIn && myProf) {
+        banner.innerHTML = `
+          <div>
+            <div class="ranking-banner-title">🏆 진안군 학교 · 읍면 수호 대항전 참가 중!</div>
+            <div class="ranking-banner-sub">
+              내 소속: <strong>${this.escapeHtml(myProf.nickname)}</strong> · ${this.escapeHtml(this.getRegionLabel(myProf.region_id))} · ${this.escapeHtml(myProf.school_name)} · 누적 <strong>${Number(myProf.total_score || 0).toLocaleString()}점</strong>
+            </div>
+          </div>
+          <div class="ranking-banner-actions">
+            <button type="button" class="action-btn secondary-btn" id="btn-rank-edit-prof">✏️ 소속 변경</button>
+            <button type="button" class="action-btn primary-btn" id="btn-rank-refresh">🔄 랭킹 새로고침</button>
+          </div>
+        `;
+      } else {
+        banner.innerHTML = `
+          <div>
+            <div class="ranking-banner-title">🏆 진안군 학교 · 읍면 점수 대항전</div>
+            <div class="ranking-banner-sub">계정을 만들고 내 학교와 진안 읍·면을 선택하면, 전투할 때마다 점수가 실시간 대항전에 합산되고 데이터도 영구 저장돼요!</div>
+          </div>
+          <div class="ranking-banner-actions">
+            <button type="button" class="action-btn primary-btn" id="btn-rank-join">✨ 계정 만들고 대항전 참가</button>
+            <button type="button" class="action-btn secondary-btn" id="btn-rank-refresh">🔄 새로고침</button>
+          </div>
+        `;
+      }
+      shell.appendChild(banner);
+
+      // 서브탭 (학교 / 읍면 / 개인)
+      const subtabs = document.createElement('div');
+      subtabs.className = 'ranking-subtabs';
+      const tabs = [
+        { id: 'schools', label: '🏫 학교 대항전' },
+        { id: 'regions', label: '🗺️ 읍·면 대항전' },
+        { id: 'players', label: '👑 개인 랭킹 Top 50' },
+      ];
+      for (const tb of tabs) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `ranking-subtab${this.activeRankSubtab === tb.id ? ' active' : ''}`;
+        b.textContent = tb.label;
+        b.addEventListener('click', () => {
+          this.activeRankSubtab = tb.id;
+          this.renderLobby();
+        });
+        subtabs.appendChild(b);
+      }
+      shell.appendChild(subtabs);
+
+      // 데이터 영역
+      const lb = this.cloud ? this.cloud.leaderboards : { schools: [], regions: [], players: [], loadedAt: 0 };
+      const tableWrap = document.createElement('div');
+      tableWrap.className = 'ranking-table-wrap';
+
+      const medalHtml = (idx) => {
+        const rank = idx + 1;
+        const icon = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}`;
+        const cls = rank <= 3 ? ` rank-${rank}` : '';
+        return `<span class="rank-medal${cls}">${icon}</span>`;
+      };
+
+      if (!lb.loadedAt && this.cloud && !this._fetchingLeaderboards) {
+        tableWrap.innerHTML = `<div class="ranking-empty">⏳ 진안 대항전 실시간 순위를 불러오는 중...</div>`;
+        this._fetchingLeaderboards = true;
+        this.cloud.fetchLeaderboards().finally(() => {
+          this._fetchingLeaderboards = false;
+          if (this.inLobby && this.activeLobbyTab === 'ranking') {
+            this.renderLobby();
+          }
+        });
+      } else if (this.activeRankSubtab === 'schools') {
+        const rows = lb.schools || [];
+        if (rows.length === 0) {
+          tableWrap.innerHTML = `<div class="ranking-empty">🏫 아직 등록된 학교 대항전 기록이 없어요! 첫 번째 대표 수호자가 되어 학교 이름을 올려보세요!</div>`;
+        } else {
+          tableWrap.innerHTML = `
+            <table class="ranking-table">
+              <thead><tr><th>순위</th><th>학교명</th><th>누적 총점</th><th>1인 평균</th><th>참여 인원</th><th>최고 웨이브</th></tr></thead>
+              <tbody>
+                ${rows
+                  .map((r, i) => {
+                    const mine = myProf && myProf.school_id === r.school_id;
+                    return `<tr class="${mine ? 'is-mine' : ''}">
+                      <td>${medalHtml(i)}</td>
+                      <td>🏫 ${this.escapeHtml(r.school_name)}${mine ? ' ⭐' : ''}</td>
+                      <td class="ranking-score-cell">${Number(r.total_score || 0).toLocaleString()}</td>
+                      <td>${Number(r.avg_score || 0).toLocaleString()}</td>
+                      <td>${r.member_count || 0}명</td>
+                      <td>W${r.top_wave || 0}</td>
+                    </tr>`;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      } else if (this.activeRankSubtab === 'regions') {
+        const rows = lb.regions || [];
+        if (rows.length === 0) {
+          tableWrap.innerHTML = `<div class="ranking-empty">🗺️ 아직 등록된 읍·면 대항전 기록이 없어요! 내 고장의 첫 점수를 기록해 보세요!</div>`;
+        } else {
+          tableWrap.innerHTML = `
+            <table class="ranking-table">
+              <thead><tr><th>순위</th><th>진안군 읍·면</th><th>누적 총점</th><th>1인 평균</th><th>참여 인원</th><th>최고 웨이브</th></tr></thead>
+              <tbody>
+                ${rows
+                  .map((r, i) => {
+                    const mine = myProf && myProf.region_id === r.region_id;
+                    return `<tr class="${mine ? 'is-mine' : ''}">
+                      <td>${medalHtml(i)}</td>
+                      <td>${this.escapeHtml(this.getRegionLabel(r.region_id))}${mine ? ' ⭐' : ''}</td>
+                      <td class="ranking-score-cell">${Number(r.total_score || 0).toLocaleString()}</td>
+                      <td>${Number(r.avg_score || 0).toLocaleString()}</td>
+                      <td>${r.member_count || 0}명</td>
+                      <td>W${r.top_wave || 0}</td>
+                    </tr>`;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      } else {
+        const rows = lb.players || [];
+        if (rows.length === 0) {
+          tableWrap.innerHTML = `<div class="ranking-empty">👑 아직 등록된 수호자가 없어요! 로그인 후 한 판만 클리어해도 명예의 전당 1위에 오릅니다!</div>`;
+        } else {
+          tableWrap.innerHTML = `
+            <table class="ranking-table">
+              <thead><tr><th>순위</th><th>수호자</th><th>읍·면 / 학교</th><th>누적 점수</th><th>최고 점수</th><th>최고 웨이브</th><th>별점</th></tr></thead>
+              <tbody>
+                ${rows
+                  .map((r, i) => {
+                    const mine = myProf && myProf.user_id === r.user_id;
+                    const aff = r.school_id && r.school_id !== 'none'
+                      ? `${this.getRegionLabel(r.region_id)} · ${r.school_name}`
+                      : this.getRegionLabel(r.region_id);
+                    return `<tr class="${mine ? 'is-mine' : ''}">
+                      <td>${medalHtml(i)}</td>
+                      <td>${this.escapeHtml(r.nickname)}${mine ? ' ⭐' : ''}</td>
+                      <td>${this.escapeHtml(aff)}</td>
+                      <td class="ranking-score-cell">${Number(r.total_score || 0).toLocaleString()}</td>
+                      <td>${Number(r.best_score || 0).toLocaleString()}</td>
+                      <td>W${r.best_wave || 0}</td>
+                      <td>★${r.total_stars || 0}</td>
+                    </tr>`;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      }
+      shell.appendChild(tableWrap);
+      container.appendChild(shell);
+
+      const joinBtn = shell.querySelector('#btn-rank-join');
+      if (joinBtn) joinBtn.addEventListener('click', () => this.toggleAuthModal(true, 'signup'));
+      const editBtn = shell.querySelector('#btn-rank-edit-prof');
+      if (editBtn) editBtn.addEventListener('click', () => this.toggleAuthModal(true));
+      const refBtn = shell.querySelector('#btn-rank-refresh');
+      if (refBtn && this.cloud) {
+        refBtn.addEventListener('click', async () => {
+          refBtn.disabled = true;
+          refBtn.textContent = '⏳ 불러오는 중...';
+          await this.cloud.fetchLeaderboards();
+          if (this.inLobby && this.activeLobbyTab === 'ranking') this.renderLobby();
+        });
+      }
     }
 
     unlockTower(id) {
@@ -1629,6 +2178,20 @@
         this.lobbyCoins += r.total;
       }
       this.saveProfile();
+      if (r.completedWaves >= 1) {
+        const submitWave = r.isEndless ? r.extraWaves : r.completedWaves;
+        if (submitWave >= 1) {
+          this.submitCloudBattleScore({
+            mapId,
+            diffId,
+            wave: submitWave,
+            kills: r.kills,
+            stars: 0,
+            isVictory: false,
+            isEndless: r.isEndless,
+          });
+        }
+      }
       this.enterLobby();
 
       if (r.total > 0) {
@@ -1792,6 +2355,40 @@
     bindEvents() {
       this.el.btnDeploy.addEventListener('click', () => this.deployToBattle());
       this.el.btnLobbyBook.addEventListener('click', () => this.toggleBook(true));
+      if (this.el.btnAuthOpen) {
+        this.el.btnAuthOpen.addEventListener('click', () => this.toggleAuthModal(true));
+      }
+      if (this.el.btnCloseAuth) {
+        this.el.btnCloseAuth.addEventListener('click', () => this.toggleAuthModal(false));
+      }
+      if (this.el.authTabLogin) {
+        this.el.authTabLogin.addEventListener('click', () => this.setAuthMode('login'));
+      }
+      if (this.el.authTabSignup) {
+        this.el.authTabSignup.addEventListener('click', () => this.setAuthMode('signup'));
+      }
+      if (this.el.authSchool && this.el.authCustomSchoolWrap) {
+        this.el.authSchool.addEventListener('change', () => {
+          this.el.authCustomSchoolWrap.classList.toggle('hidden', this.el.authSchool.value !== 'custom');
+        });
+      }
+      if (this.el.profSchool && this.el.profCustomSchoolWrap) {
+        this.el.profSchool.addEventListener('change', () => {
+          this.el.profCustomSchoolWrap.classList.toggle('hidden', this.el.profSchool.value !== 'custom');
+        });
+      }
+      if (this.el.authForm) {
+        this.el.authForm.addEventListener('submit', (e) => this.handleAuthSubmit(e));
+      }
+      if (this.el.authProfileForm) {
+        this.el.authProfileForm.addEventListener('submit', (e) => this.handleProfileSave(e));
+      }
+      if (this.el.btnCloudSyncNow) {
+        this.el.btnCloudSyncNow.addEventListener('click', () => this.handleManualCloudSync());
+      }
+      if (this.el.btnAuthLogout) {
+        this.el.btnAuthLogout.addEventListener('click', () => this.handleLogout());
+      }
       if (this.el.btnDailyStart) {
         this.el.btnDailyStart.addEventListener('click', () => this.startDailyChallenge());
       }
@@ -1948,6 +2545,10 @@
       });
 
       window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.authOpen) {
+          this.toggleAuthModal(false);
+          return;
+        }
         if (e.key === 'Escape' && this.exitModalOpen) {
           this.cancelExitConfirm();
           return;
@@ -1956,7 +2557,7 @@
           this.toggleBook(false);
           return;
         }
-        if (this.inLobby || !this.started || this.bookOpen || this.gameOver || this.exitModalOpen) return;
+        if (this.inLobby || !this.started || this.bookOpen || this.gameOver || this.exitModalOpen || this.authOpen) return;
 
         const moveKey = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         if (['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(moveKey)) {
@@ -3238,6 +3839,25 @@
         this.renderEncyclopedia();
       }
       this.saveProfile();
+      if (this.wave >= 1) {
+        const submitWave = this.endlessMode && !isVictory
+          ? Math.max(0, this.wave - maxW)
+          : this.wave;
+        const submitKills = this.endlessMode && !isVictory
+          ? Math.max(0, this.totalKills - (this.endlessStartKills || 0))
+          : this.totalKills;
+        if (submitWave >= 1) {
+          this.submitCloudBattleScore({
+            mapId,
+            diffId,
+            wave: submitWave,
+            kills: submitKills,
+            stars: earnedStars,
+            isVictory,
+            isEndless: Boolean(this.endlessMode && !isVictory),
+          });
+        }
+      }
 
       this.el.resultOverlay.classList.remove('hidden');
       if (this.el.btnRetry) {

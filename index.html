@@ -33,6 +33,9 @@
           <button id="btn-lobby-book" class="icon-toggle-btn book-btn">
             📖 진안 도감
           </button>
+          <button id="btn-auth-open" class="icon-toggle-btn auth-btn" title="계정 로그인 · 클라우드 저장 · 진안 대항전">
+            ☁️ 로그인
+          </button>
         </div>
       </header>
 
@@ -90,6 +93,7 @@
             <button class="lobby-subtab" data-ltab="shop">🛒 타워 상점 (30종)</button>
             <button class="lobby-subtab" data-ltab="achievements">🏅 업적 (<span id="lobby-ach-count">0/26</span>)</button>
             <button class="lobby-subtab" data-ltab="research">🔬 수호 연구소 (<span id="lobby-res-count">0/9</span>)</button>
+            <button class="lobby-subtab" data-ltab="ranking">🏆 진안 대항전</button>
           </div>
           <div id="lobby-family-filters" class="lobby-family-filters">
             <button class="family-chip active" data-family="all">전체 (30)</button>
@@ -390,12 +394,117 @@
       </div>
     </div>
 
+    <!-- 영구 계정 · 클라우드 저장 · 소속 관리 모달 -->
+    <div id="auth-overlay" class="global-overlay hidden">
+      <div class="modal-card auth-card">
+        <div class="book-header">
+          <div>
+            <h2 id="auth-modal-title">☁️ 진안 수호대 계정 · 대항전 등록</h2>
+            <p id="auth-modal-sub" class="book-sub">로그인하면 브루코인·타워·연구소 기록이 클라우드에 영구 저장되고, 진안군 학교·읍면 대항전에 참가합니다!</p>
+          </div>
+          <button id="btn-close-auth" class="close-mini large-close">✕</button>
+        </div>
+
+        <!-- 비로그인 상태: 로그인 / 회원가입 탭 -->
+        <div id="auth-guest-view">
+          <div class="auth-tabs">
+            <button type="button" id="auth-tab-login" class="auth-tab active" data-amode="login">🔑 로그인</button>
+            <button type="button" id="auth-tab-signup" class="auth-tab" data-amode="signup">✨ 회원가입</button>
+          </div>
+          <form id="auth-form" class="auth-form">
+            <label class="auth-field">
+              <span>이메일 아이디</span>
+              <input id="auth-email" type="email" autocomplete="email" placeholder="example@email.com" required />
+            </label>
+            <label class="auth-field">
+              <span>비밀번호 (6자 이상)</span>
+              <input id="auth-password" type="password" autocomplete="current-password" minlength="6" placeholder="••••••" required />
+            </label>
+            <div id="auth-signup-fields" class="auth-signup-fields hidden">
+              <label class="auth-field">
+                <span>수호자 닉네임 (랭킹 표시)</span>
+                <input id="auth-nickname" type="text" maxlength="20" placeholder="예: 마이산불주먹" />
+              </label>
+              <div class="auth-row-2">
+                <label class="auth-field">
+                  <span>진안군 읍·면 소속</span>
+                  <select id="auth-region"></select>
+                </label>
+                <label class="auth-field">
+                  <span>진안군 학교 소속</span>
+                  <select id="auth-school"></select>
+                </label>
+              </div>
+              <label id="auth-custom-school-wrap" class="auth-field hidden">
+                <span>학교 이름 직접 입력</span>
+                <input id="auth-custom-school" type="text" maxlength="28" placeholder="예: ○○초등학교" />
+              </label>
+            </div>
+            <div id="auth-feedback" class="auth-feedback hidden"></div>
+            <button type="submit" id="btn-auth-submit" class="action-btn primary-btn large auth-submit-btn">🔑 로그인하기</button>
+          </form>
+        </div>
+
+        <!-- 로그인 상태: 내 계정 요약 & 소속 변경 -->
+        <div id="auth-member-view" class="hidden">
+          <div class="auth-member-summary">
+            <div class="auth-member-row">
+              <strong id="auth-member-nick">진안수호자</strong>
+              <span id="auth-member-email" class="auth-member-email"></span>
+            </div>
+            <div class="auth-member-stats">
+              <div class="r-stat">
+                <span>누적 대항전 점수</span>
+                <strong id="auth-member-total">0</strong>
+              </div>
+              <div class="r-stat">
+                <span>최고 단일 점수</span>
+                <strong id="auth-member-best">0</strong>
+              </div>
+              <div class="r-stat">
+                <span>최고 웨이브</span>
+                <strong id="auth-member-wave">W0</strong>
+              </div>
+            </div>
+          </div>
+
+          <form id="auth-profile-form" class="auth-form">
+            <label class="auth-field">
+              <span>닉네임 변경</span>
+              <input id="prof-nickname" type="text" maxlength="20" required />
+            </label>
+            <div class="auth-row-2">
+              <label class="auth-field">
+                <span>읍·면 소속</span>
+                <select id="prof-region"></select>
+              </label>
+              <label class="auth-field">
+                <span>학교 소속</span>
+                <select id="prof-school"></select>
+              </label>
+            </div>
+            <label id="prof-custom-school-wrap" class="auth-field hidden">
+              <span>학교 이름 직접 입력</span>
+              <input id="prof-custom-school" type="text" maxlength="28" placeholder="예: ○○초등학교" />
+            </label>
+            <div id="prof-feedback" class="auth-feedback hidden"></div>
+            <div class="auth-member-actions">
+              <button type="submit" id="btn-prof-save" class="action-btn primary-btn large">💾 소속·닉네임 저장</button>
+              <button type="button" id="btn-cloud-sync-now" class="action-btn secondary-btn large">☁️ 지금 동기화</button>
+              <button type="button" id="btn-auth-logout" class="action-btn sell-btn large">🚪 로그아웃</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
     <!-- 밸런스 시뮬레이션 결과 출력 영역 (?sim=1) -->
     <section id="sim-output" class="sim-output hidden"></section>
   </div>
 
   <script defer src="sound.js"></script>
   <script defer src="data.js"></script>
+  <script defer src="cloud.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="game.js"></script>
   <script defer src="sim.js"></script>

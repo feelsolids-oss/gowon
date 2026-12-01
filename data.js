@@ -2452,6 +2452,69 @@
   window.JinanTD.ACHIEVEMENTS = ACHIEVEMENTS;
   window.JinanTD.RESEARCH_BRANCHES = RESEARCH_BRANCHES;
   window.JinanTD.RESEARCH_NODES = RESEARCH_NODES;
+  // ==================== 진안군 학교 · 읍면 점수대항전 마스터 데이터 & Supabase 공개 설정 ====================
+  const SUPABASE_CONFIG = {
+    url: 'https://jlxsngavjjsflsmuzryk.supabase.co',
+    publishableKey: 'sb_publishable_ngK_Vk-kiXooV5eCx5HPwQ_0Ftj6UcK',
+  };
+
+  const JINAN_REGIONS = [
+    { id: 'jinan_eup', name: '진안읍', emoji: '⛰️' },
+    { id: 'yongdam', name: '용담면', emoji: '🌊' },
+    { id: 'ancheon', name: '안천면', emoji: '🏞️' },
+    { id: 'donghyang', name: '동향면', emoji: '🍉' },
+    { id: 'sangjeon', name: '상전면', emoji: '🌿' },
+    { id: 'baegun', name: '백운면', emoji: '💧' },
+    { id: 'seongsu', name: '성수면', emoji: '🌲' },
+    { id: 'maryeong', name: '마령면', emoji: '🌾' },
+    { id: 'bugwi', name: '부귀면', emoji: '🛣️' },
+    { id: 'jeongcheon', name: '정천면', emoji: '🍂' },
+    { id: 'jucheon', name: '주천면', emoji: '🪨' },
+    { id: 'other', name: '타지역 응원단', emoji: '🚩' },
+  ];
+
+  const JINAN_SCHOOLS = [
+    { id: 'none', name: '일반·직장인 (학교 미소속)', group: '일반' },
+    // 초등학교
+    { id: 'jinan_es', name: '진안초등학교', group: '초등학교' },
+    { id: 'jinan_jungang_es', name: '진안중앙초등학교', group: '초등학교' },
+    { id: 'ocheon_es', name: '오천초등학교', group: '초등학교' },
+    { id: 'maryeong_es', name: '마령초등학교', group: '초등학교' },
+    { id: 'bugwi_es', name: '부귀초등학교', group: '초등학교' },
+    { id: 'baegun_es', name: '백운초등학교', group: '초등학교' },
+    { id: 'seongsu_es', name: '성수초등학교', group: '초등학교' },
+    { id: 'ancheon_es', name: '안천초등학교', group: '초등학교' },
+    { id: 'donghyang_es', name: '동향초등학교', group: '초등학교' },
+    { id: 'sangjeon_es', name: '상전초등학교', group: '초등학교' },
+    { id: 'yongdam_es', name: '용담초등학교', group: '초등학교' },
+    { id: 'jeongcheon_es', name: '정천초등학교', group: '초등학교' },
+    { id: 'jucheon_es', name: '주천초등학교', group: '초등학교' },
+    { id: 'jorim_es', name: '조림초등학교', group: '초등학교' },
+    { id: 'jangseung_es', name: '장승초등학교', group: '초등학교' },
+    // 중학교
+    { id: 'jinan_ms', name: '진안중학교', group: '중학교' },
+    { id: 'jinan_girls_ms', name: '진안여자중학교', group: '중학교' },
+    { id: 'maryeong_ms', name: '마령중학교', group: '중학교' },
+    { id: 'bugwi_ms', name: '부귀중학교', group: '중학교' },
+    { id: 'baegun_ms', name: '백운중학교', group: '중학교' },
+    { id: 'seongsu_ms', name: '성수중학교', group: '중학교' },
+    { id: 'ancheon_ms', name: '안천중학교', group: '중학교' },
+    { id: 'donghyang_ms', name: '동향중학교', group: '중학교' },
+    { id: 'yongdam_ms', name: '용담중학교', group: '중학교' },
+    { id: 'jucheon_ms', name: '주천중학교', group: '중학교' },
+    // 고등학교
+    { id: 'jinan_jeil_hs', name: '진안제일고등학교', group: '고등학교' },
+    { id: 'maryeong_hs', name: '마령고등학교', group: '고등학교' },
+    { id: 'korea_hanbang_hs', name: '한국한방고등학교', group: '고등학교' },
+    { id: 'jinan_tech_hs', name: '진안공업고등학교', group: '고등학교' },
+    { id: 'ancheon_hs', name: '안천고등학교', group: '고등학교' },
+    // 직접 입력
+    { id: 'custom', name: '기타 학교 (직접 입력)', group: '기타' },
+  ];
+
+  window.JinanTD.SUPABASE_CONFIG = SUPABASE_CONFIG;
+  window.JinanTD.JINAN_REGIONS = JINAN_REGIONS;
+  window.JinanTD.JINAN_SCHOOLS = JINAN_SCHOOLS;
   window.JinanTD.getWaveDef = getWaveDef;
   window.JinanTD.getWaveClearBonus = getWaveClearBonus;
   window.JinanTD.getSkipBonus = getSkipBonus;

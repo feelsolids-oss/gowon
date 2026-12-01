@@ -1645,6 +1645,82 @@
         );
         assert('E4 정산 확인 중복 호출 시 이중 지급 차단', noDoublePay, `coins=${game.lobbyCoins}`);
       }
+
+      if (stage === 'cloud') {
+        const regions = window.JinanTD.JINAN_REGIONS || [];
+        const schools = window.JinanTD.JINAN_SCHOOLS || [];
+        const cfg = window.JinanTD.SUPABASE_CONFIG || {};
+        assert(
+          'C1 진안 읍·면(12) · 학교(32) · Supabase 설정 로드',
+          regions.length === 12 && schools.length === 32 && Boolean(cfg.url && cfg.publishableKey),
+          `regions=${regions.length}, schools=${schools.length}, hasUrl=${Boolean(cfg.url)}`
+        );
+
+        const CC = window.JinanTD.CloudClient;
+        const merged = CC.mergeProfiles(
+          {
+            version: 3,
+            lobbyCoins: 400,
+            unlockedTowers: ['apple', 'pig'],
+            loadout: ['apple', 'pig'],
+            clearedMaps: ['maisan'],
+            clearedModes: ['maisan:easy'],
+            achievements: { col_10: true },
+            research: ['eco_start_cash'],
+            records: { maisan: { easy: { stars: 2, bestWave: 25, bestTime: 220, bestKills: 180, noLeak: false } } },
+            stats: { towerUses: { apple: 5 }, killsByType: { total: 200 }, noLeakWins: 0, lv6Count: 2, evolutionsCount: 1 },
+            updatedAt: 1000,
+          },
+          {
+            version: 3,
+            lobbyCoins: 650,
+            unlockedTowers: ['apple', 'seongsu'],
+            loadout: ['apple', 'seongsu'],
+            clearedMaps: ['yongdam'],
+            clearedModes: ['yongdam:easy'],
+            achievements: { clear_easy_25: true },
+            research: ['off_fire_rate'],
+            records: { maisan: { easy: { stars: 3, bestWave: 35, bestTime: 195, bestKills: 300, noLeak: true } } },
+            stats: { towerUses: { seongsu: 3 }, killsByType: { total: 350 }, noLeakWins: 1, lv6Count: 4, evolutionsCount: 2 },
+            updatedAt: 2000,
+          }
+        );
+        const mergeOk =
+          merged.lobbyCoins === 650 &&
+          merged.unlockedTowers.length === 3 &&
+          merged.research.length === 2 &&
+          merged.clearedMaps.length === 2 &&
+          Boolean(merged.achievements.col_10 && merged.achievements.clear_easy_25) &&
+          merged.records.maisan.easy.stars === 3 &&
+          merged.records.maisan.easy.bestWave === 35 &&
+          merged.records.maisan.easy.bestTime === 195 &&
+          merged.stats.evolutionsCount === 2;
+        assert('C2 클라우드 세이브 v3 병합(mergeProfiles) 무손실 검증', mergeOk, `coins=${merged.lobbyCoins}, towers=${merged.unlockedTowers.length}, res=${merged.research.length}`);
+
+        // C3: 계정 모달 & 소속 드롭다운 검증
+        game.enterLobby();
+        game.toggleAuthModal(true, 'signup');
+        const authVisible = !document.getElementById('auth-overlay').classList.contains('hidden');
+        const regionOpts = document.getElementById('auth-region').options.length;
+        const schoolOpts = document.getElementById('auth-school').options.length;
+        document.getElementById('auth-school').value = 'custom';
+        document.getElementById('auth-school').dispatchEvent(new Event('change'));
+        const customShown = !document.getElementById('auth-custom-school-wrap').classList.contains('hidden');
+        game.toggleAuthModal(false);
+        assert(
+          'C3 계정/회원가입 모달 & 읍면/학교/직접입력 드롭다운',
+          authVisible && regionOpts === 12 && schoolOpts === 32 && customShown,
+          `visible=${authVisible}, regions=${regionOpts}, schools=${schoolOpts}, customShown=${customShown}`
+        );
+
+        // C4: 로비 5번째 탭 진안 대항전 렌더링 검증
+        game.activeLobbyTab = 'ranking';
+        game.renderLobby();
+        const subtabCount = document.querySelectorAll('#lobby-loadout-grid .ranking-subtab').length;
+        const hasBanner = Boolean(document.querySelector('#lobby-loadout-grid .ranking-banner'));
+        game.activeLobbyTab = 'inventory';
+        assert('C4 로비 진안 대항전 탭 & 3개 랭킹 서브탭 렌더링', subtabCount === 3 && hasBanner, `subtabs=${subtabCount}, banner=${hasBanner}`);
+      }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));
     } finally {
