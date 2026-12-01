@@ -34,6 +34,9 @@
     SoundManager,
     JinanRenderer,
     TowerIcons,
+    COMMANDERS,
+    COMMANDER_ORDER,
+    CommanderArt,
   } = window.JinanTD;
 
   function renderTowerIcon(towerId, cls = 'tower-svg-icon', fallback = '') {
@@ -188,8 +191,14 @@
 
       // 서포트 버프 (동일 버프 중복 불가 — 최대치 1개만 적용)
       this.fireRateBuff = 0;
-      this.commanderBuff = 0; // 지휘관 힙망이 근접 지휘 버프 (+18%)
-      this.spaBuff = 0;       // 액티브 홍삼스파 공속 버프 (+30%)
+      this.commanderBuff = 0;         // 지휘관 근접 공속 오라
+      this.commanderRangeBuff = 0;    // 지휘관 근접 사거리 오라 (힙망이 +12%)
+      this.commanderDmgBuff = 0;      // 지휘관 근접 공격력 오라 (빠망이 +8% / 꿀주먹 +15% / 효비 +10%)
+      this.commanderHiddenDetect = false; // 지휘관 근접 은신 감지 (번개발)
+      this.ultDmgBuff = 0;            // 꿀주먹 궁극기 (+65% 공격력)
+      this.ultFireRateBuff = 0;       // 번개발 궁극기 (+70% 공속)
+      this.ultArmorPierce = false;    // 꿀주먹 궁극기 (장갑 무시 관통)
+      this.spaBuff = 0;               // 액티브 공속 버프
       this.discountBuff = 0;
       this.rangeBuff = 0;
       this.sharedHiddenDetect = false;
@@ -255,7 +264,7 @@
     }
 
     hasHiddenDetect() {
-      return Boolean(this.getStats().hiddenDetect || this.sharedHiddenDetect);
+      return Boolean(this.getStats().hiddenDetect || this.sharedHiddenDetect || this.commanderHiddenDetect);
     }
 
     hasFlyingDetect() {
@@ -263,11 +272,11 @@
     }
 
     hasLeadPierce() {
-      return Boolean(this.getStats().leadPierce);
+      return Boolean(this.getStats().leadPierce || this.ultArmorPierce);
     }
 
     hasArmorPierce() {
-      return Boolean(this.getStats().armorPierce);
+      return Boolean(this.getStats().armorPierce || this.ultArmorPierce);
     }
 
     getRange() {
@@ -277,19 +286,25 @@
         return Math.round(base * (this.researchSupportRangeMult || 1));
       }
       const cliffBonus = this.onCliff ? CONST.CLIFF_RANGE_BONUS : 0;
-      return Math.round(base * (1 + this.rangeBuff + cliffBonus));
+      return Math.round(base * (1 + this.rangeBuff + cliffBonus + (this.commanderRangeBuff || 0)));
     }
 
     getEffectiveDamage() {
       const base = this.getStats().damage;
       if (!base) return 0;
-      return Math.max(1, Math.round(base * (this.researchDamageMult || 1)));
+      const dmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0);
+      return Math.max(1, Math.round(base * dmgMult * (this.researchDamageMult || 1)));
     }
 
     getEffectiveFireRate() {
       const base = this.getStats().fireRate;
       if (!base) return 0;
-      return base * (1 + this.fireRateBuff + (this.commanderBuff || 0) + (this.spaBuff || 0)) * (this.waveFireRateMult || 1) * (this.researchFireRateMult || 1);
+      return (
+        base *
+        (1 + this.fireRateBuff + (this.commanderBuff || 0) + (this.ultFireRateBuff || 0) + (this.spaBuff || 0)) *
+        (this.waveFireRateMult || 1) *
+        (this.researchFireRateMult || 1)
+      );
     }
 
     getBaseUpgradeCost() {
@@ -461,6 +476,19 @@
       } else {
         this.unlockedTowers = new Set(DEFAULT_UNLOCKED);
       }
+
+      // 5인의 수호 지휘관 해금·장착 상태 복원 (힙망이 기본 해금)
+      const savedCmds = profile && Array.isArray(profile.unlockedCommanders)
+        ? profile.unlockedCommanders.filter((id) => COMMANDERS && COMMANDERS[id])
+        : [];
+      this.unlockedCommanders = new Set(['hipmangi', ...savedCmds]);
+      const savedSelectedCmd = profile && typeof profile.selectedCommanderId === 'string'
+        ? profile.selectedCommanderId
+        : 'hipmangi';
+      this.selectedCommanderId =
+        COMMANDERS && COMMANDERS[savedSelectedCmd] && this.unlockedCommanders.has(savedSelectedCmd)
+          ? savedSelectedCmd
+          : 'hipmangi';
 
       if (profile && Array.isArray(profile.loadout) && profile.loadout.length > 0) {
         const savedLoadout = profile.loadout
@@ -641,6 +669,8 @@
         version: 3,
         lobbyCoins: this.lobbyCoins,
         unlockedTowers: [...this.unlockedTowers],
+        unlockedCommanders: this.unlockedCommanders ? [...this.unlockedCommanders] : ['hipmangi'],
+        selectedCommanderId: this.selectedCommanderId || 'hipmangi',
         loadout: this.isDailyRun && this._savedNormalLoadout ? this._savedNormalLoadout : this.loadout,
         clearedMaps: [...this.clearedMaps],
         clearedModes: [...this.clearedModes],
@@ -920,7 +950,12 @@
         mapCornerBadge: document.getElementById('map-corner-badge'),
 
         btnSkillSpa: document.getElementById('btn-skill-spa'),
+        skillSpaIcon: document.getElementById('skill-spa-icon'),
+        skillSpaLabel: document.getElementById('skill-spa-label'),
         skillSpaCd: document.getElementById('skill-spa-cd'),
+        lobbyCommanderGrid: document.getElementById('lobby-commander-grid'),
+        lobbyCommanderBadge: document.getElementById('lobby-commander-badge'),
+        summaryCommander: document.getElementById('summary-commander'),
         btnSkillPagoda: document.getElementById('btn-skill-pagoda'),
         skillPagodaCd: document.getElementById('skill-pagoda-cd'),
 
@@ -1028,6 +1063,54 @@
       return this.getDifficulty().sellRate || 0.70;
     }
 
+    getCommander() {
+      const id = this.selectedCommanderId || 'hipmangi';
+      return (COMMANDERS && COMMANDERS[id]) || (COMMANDERS && COMMANDERS.hipmangi) || {
+        id: 'hipmangi',
+        name: '힙망이',
+        emoji: '📣',
+        badge: '🚩 힙망이',
+        role: '군중제어형',
+        themeColor: '#f59e0b',
+        auraRgba: '255, 214, 72',
+        useHipmangiSheet: true,
+        passive: { rangeBuff: 0.12, dmgBuff: 0, fireRateBuff: 0, speedMult: 1.0, shareHidden: false, healEveryWaves: 0 },
+        ultimate: { id: 'highland_roar', name: '고원 함성', icon: '📣', cooldown: 55, duration: 5.0, maxUses: null, vfxTheme: 'earthquake', btnGradient: '' },
+      };
+    }
+
+    selectCommander(cmdId) {
+      if (!COMMANDERS || !COMMANDERS[cmdId]) return false;
+      if (!this.unlockedCommanders || !this.unlockedCommanders.has(cmdId)) return false;
+      this.selectedCommanderId = cmdId;
+      this.saveProfile();
+      this.sound.upgrade();
+      this.showLobbyToast(`🎖️ 출격 지휘관을 [${COMMANDERS[cmdId].name}]으로 변경했습니다!`);
+      this.renderLobby();
+      return true;
+    }
+
+    unlockCommander(cmdId) {
+      const cmd = COMMANDERS && COMMANDERS[cmdId];
+      if (!cmd) return false;
+      if (this.unlockedCommanders.has(cmdId)) {
+        return this.selectCommander(cmdId);
+      }
+      if (this.lobbyCoins < cmd.unlockCost) {
+        this.sound.error();
+        this.showLobbyToast(`💰 브루코인이 부족해요! (${cmd.unlockCost - this.lobbyCoins} 더 필요)`);
+        return false;
+      }
+      this.lobbyCoins -= cmd.unlockCost;
+      this.unlockedCommanders.add(cmdId);
+      this.selectedCommanderId = cmdId;
+      this.saveProfile();
+      this.sound.upgrade();
+      this.showLobbyToast(`🎉 지휘관 [${cmd.name}] 영구 해금 & 출격 장착 완료!`);
+      this.renderLobby();
+      return true;
+    }
+
     getMaxWaves() {
       return this.getDifficulty().maxWaves;
     }
@@ -1036,6 +1119,7 @@
       this.selectedMapId = MAPS[mapId] ? mapId : 'maisan';
       this.mapDef = MAPS[this.selectedMapId];
       const diff = this.getDifficulty();
+      const cmd = this.getCommander();
       this.paths = getAllPathPixelPoints
         ? getAllPathPixelPoints(this.mapDef)
         : [getPathPixelPoints(this.mapDef)];
@@ -1049,6 +1133,16 @@
       this.lives = this.maxLives;
       this.coins = this.mapDef.startCoins + (diff.coinBonus || 0) + rb.startCashAdd;
       this.spaBuffTimer = 0;
+      this.ultUsesLeft = cmd.ultimate && cmd.ultimate.maxUses !== null && cmd.ultimate.maxUses !== undefined
+        ? cmd.ultimate.maxUses
+        : null;
+      this.ultActiveTimer = 0;
+      this.ultTheme = cmd.ultimate ? cmd.ultimate.vfxTheme : 'earthquake';
+      this.ultDmgTimer = 0;
+      this.ultFireRateTimer = 0;
+      this.ultGoldDoubleTimer = 0;
+      this.baseImmuneTimer = 0;
+      this.ultFlash = 0;
       this.damageCashBank = 0;
       this.firstTowerPlaced = false;
       this.utilityPulseAcc = 0;
@@ -1085,12 +1179,16 @@
       this.proximityTower = null;
       this.hoverTile = null;
 
-      // 자유 활보 중앙 지휘관 '힙망이'
+      // 자유 활보 중앙 출격 지휘관 (선택된 5인 중 1명)
       this.player = {
-        name: '힙망이',
+        id: cmd.id,
+        name: cmd.name,
+        badge: cmd.badge,
+        auraRgba: cmd.auraRgba || '255, 214, 72',
+        useHipmangiSheet: Boolean(cmd.useHipmangiSheet),
         x: Math.round(CONST.WIDTH * 0.5),
         y: Math.round(CONST.HEIGHT * 0.52),
-        speed: 195,
+        speed: Math.round(195 * ((cmd.passive && cmd.passive.speedMult) || 1)),
         facingLeft: false,
         moveDx: 0,
         moveDy: 1,
@@ -1238,6 +1336,69 @@
           this.renderLobby();
         });
         this.el.lobbyDiffList.appendChild(btn);
+      }
+
+      // 2-2. 출격 지휘관 5인 선택 카드
+      if (this.el.lobbyCommanderGrid && COMMANDERS && Array.isArray(COMMANDER_ORDER)) {
+        const curCmd = this.getCommander();
+        if (this.el.lobbyCommanderBadge) {
+          this.el.lobbyCommanderBadge.textContent = `출격: ${curCmd.badge} · ${curCmd.role}`;
+        }
+        const sheet = this.renderer && this.renderer.hipmangi;
+        const hipPortrait = sheet && sheet.ready ? sheet.getDataURL('portrait_confident') : null;
+
+        this.el.lobbyCommanderGrid.innerHTML = '';
+        for (const cmdId of COMMANDER_ORDER) {
+          const c = COMMANDERS[cmdId];
+          if (!c) continue;
+          const unlocked = this.unlockedCommanders && this.unlockedCommanders.has(cmdId);
+          const selected = curCmd.id === cmdId;
+          const canBuy = !unlocked && this.lobbyCoins >= c.unlockCost;
+          const avatarHtml =
+            cmdId === 'hipmangi' && hipPortrait
+              ? `<img class="cmd-avatar-img" src="${hipPortrait}" alt="${c.name}" draggable="false" />`
+              : CommanderArt
+                ? CommanderArt.renderImg(cmdId, 'cmd-avatar-img', c.name)
+                : `<span>${c.emoji}</span>`;
+          const limitHtml = c.ultimate.maxUses
+            ? `<span class="cmd-limit-tag">최대 ${c.ultimate.maxUses}회/판</span>`
+            : '';
+
+          const card = document.createElement('div');
+          card.className = `cmd-card${selected ? ' selected' : ''}${!unlocked ? ' locked' : ''}`;
+          card.dataset.commander = cmdId;
+          card.innerHTML = `
+            <div class="cmd-top">
+              <div class="cmd-avatar-box" style="background:${c.bgColor}">${avatarHtml}</div>
+              <div class="cmd-head-info">
+                <div class="cmd-name">${c.name}</div>
+                <span class="cmd-role-tag" style="background:${c.themeColor}">${c.role}</span>
+              </div>
+            </div>
+            <div class="cmd-skill-box">
+              <strong>${c.ultimate.icon} [${c.ultimate.name}]${limitHtml}</strong>
+              ${c.ultimate.desc}
+            </div>
+            <div class="cmd-passive-box">✨ ${c.passive.desc}</div>
+            ${
+              selected
+                ? `<button type="button" class="cmd-action-btn is-equipped" disabled>✅ 출격 장착 중</button>`
+                : unlocked
+                  ? `<button type="button" class="cmd-action-btn is-equip">🎖️ 출격 장착하기</button>`
+                  : `<button type="button" class="cmd-action-btn is-buy" ${canBuy ? '' : 'disabled'}>${
+                      canBuy ? `🔓 💰${c.unlockCost} 영구 해금` : `💰 ${c.unlockCost - this.lobbyCoins} 코인 부족`
+                    }</button>`
+            }
+          `;
+          const actBtn = card.querySelector('.cmd-action-btn');
+          if (actBtn && !selected) {
+            actBtn.addEventListener('click', () => {
+              if (unlocked) this.selectCommander(cmdId);
+              else this.unlockCommander(cmdId);
+            });
+          }
+          this.el.lobbyCommanderGrid.appendChild(card);
+        }
       }
 
       // 3. 상단 5슬롯 덱 바 (클릭 시 해제)
@@ -1506,6 +1667,9 @@
       const curDiff = this.getDifficulty();
       this.el.summaryMap.textContent = `${curMap.icon} ${curMap.name}`;
       this.el.summaryDiff.textContent = curDiff.badge;
+      if (this.el.summaryCommander) {
+        this.el.summaryCommander.textContent = this.getCommander().badge;
+      }
       this.el.summaryDeck.innerHTML = '';
       for (const id of this.loadout) {
         const def = TOWERS[id];
@@ -3878,6 +4042,14 @@
         mods: this.activeWaveMods ? [...this.activeWaveMods] : [],
       };
 
+      // 빠망이 패시브: 5웨이브 클리어마다 기지 체력 +1 회복 (최대치 초과 불가)
+      const cmd = this.getCommander();
+      if (cmd && cmd.passive && cmd.passive.healEveryWaves > 0 && waveNum % cmd.passive.healEveryWaves === 0 && this.lives < this.maxLives) {
+        this.lives = Math.min(this.maxLives, this.lives + 1);
+        const endPt = this.pathPoints && this.pathPoints[this.pathPoints.length - 1];
+        if (endPt) this.addFloatingText(endPt.x - 10, endPt.y - 26, '+1 ❤️ (빠망이)', '#34d399', true);
+      }
+
       this.sound.coin();
       const modTag = hasDrought ? ' [☀️가뭄-30%]' : hasHarvest ? ' [🌾풍년+25%]' : '';
       const farmPart = farmIncomeTotal > 0 ? ` · 농장 +${farmIncomeTotal}🪙` : '';
@@ -4073,49 +4245,104 @@
 
     triggerSpaSkill() {
       if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
+      const cmd = this.getCommander();
+      const ult = cmd.ultimate;
+
+      if (this.ultUsesLeft !== null && this.ultUsesLeft <= 0) {
+        this.sound.error();
+        this.showToast(`${ult.icon} [${ult.name}] 사용 횟수(${ult.maxUses}/${ult.maxUses})를 모두 소진했어요!`);
+        return;
+      }
       if (this.spaCooldown > 0) {
         this.sound.error();
         return;
       }
-      const hasStunnedTowers = this.towers.some((t) => t.stunTimer > 0);
-      if (this.enemies.length === 0 && !hasStunnedTowers) {
-        this.showToast('♨️ 침입자가 몰려오거나 보스 포효로 타워가 기절했을 때 홍삼스파를 써보세요!');
-        return;
-      }
 
       const rb = this.getResearchBonuses();
-      this.spaCooldown = Math.round(CONST.SPA_COOLDOWN * (1 - rb.skillCooldownReduce) * 10) / 10;
+      this.spaCooldown = Math.round(ult.cooldown * (1 - rb.skillCooldownReduce) * 10) / 10;
+      if (this.ultUsesLeft !== null) {
+        this.ultUsesLeft = Math.max(0, this.ultUsesLeft - 1);
+      }
       this.spaFlash = 1.0;
-      this.spaBuffTimer = 5.0;
+      this.ultFlash = 1.0;
+      this.ultTheme = ult.vfxTheme || 'earthquake';
       if (this.player) {
         this.player.skillPose = 'spa';
         this.player.skillPoseTimer = 1.5;
       }
       this.sound.skillSpa();
 
-      // 모든 기절 타워 즉시 해제 + 5초간 전 타워 공속 +30% 버프
-      let cleansed = 0;
-      for (const t of this.towers) {
-        if (t.stunTimer > 0) {
-          t.stunTimer = 0;
-          cleansed += 1;
-          this.addFloatingText(t.x, t.y - 24, '✨기절 해제!', '#7ef282', false);
-        }
-        t.spaBuff = 0.30;
-      }
-      if (cleansed > 0) this.recalculateAuras();
+      const endPt = this.pathPoints && this.pathPoints[this.pathPoints.length - 1];
 
-      const dmg = 55 + this.wave * 15;
-      for (const e of [...this.enemies]) {
-        if (e.shieldHp > 0) {
-          e.shieldHp = Math.floor(e.shieldHp * 0.5);
+      if (cmd.id === 'hipmangi') {
+        // ① 힙망이 [고원 함성]: 맵 전체 5초 기절(보스 2.5초) + 아군 타워 스턴 즉시 해제
+        this.ultActiveTimer = 5.0;
+        let cleansed = 0;
+        for (const t of this.towers) {
+          if (t.stunTimer > 0) {
+            t.stunTimer = 0;
+            cleansed += 1;
+            this.addFloatingText(t.x, t.y - 24, '✨기절 해제!', '#7ef282', false);
+          }
         }
-        e.stunTimer = Math.max(e.stunTimer, 2.2);
-        this.damageEnemy(e, dmg, null, { isSpecial: true, leadPierce: true, armorPierce: true });
-        this.spawnBurst(e.x, e.y, '#ffb366', 8);
+        if (cleansed > 0) this.recalculateAuras();
+        for (const e of [...this.enemies]) {
+          const stunDur = e.isBoss ? 2.5 : 5.0;
+          e.stunTimer = Math.max(e.stunTimer, stunDur);
+          this.spawnBurst(e.x, e.y, '#ffd43b', 8);
+        }
+        if (this.player) {
+          this.particles.push({ kind: 'ring', x: this.player.x, y: this.player.y, startR: 18, endR: 260, life: 0.65, maxLife: 0.65, color: '#f59e0b' });
+        }
+        const clNote = cleansed > 0 ? ` · 아군 스턴 ${cleansed}기 해제!` : '';
+        this.showToast(`📣 [힙망이 · 고원 함성] 전체 침입자 5초 완전 기절(보스 2.5초)${clNote}`, { durationMs: 3600 });
+      } else if (cmd.id === 'ppamangi') {
+        // ② 빠망이 [수호탑 완전 복구]: 기지 체력 100% 회복 + 3초 피해 면역 결계 (판당 2회 제한)
+        const healed = Math.max(0, this.maxLives - this.lives);
+        this.lives = this.maxLives;
+        this.baseImmuneTimer = 3.0;
+        this.ultActiveTimer = 3.0;
+        if (endPt) {
+          this.addFloatingText(endPt.x - 10, endPt.y - 30, healed > 0 ? `+${healed} ❤️ 완전 복구!` : '🛡️ 3초 무적 결계!', '#34d399', true);
+          this.particles.push({ kind: 'ring', x: endPt.x, y: endPt.y, startR: 16, endR: 140, life: 0.75, maxLife: 0.75, color: '#34d399' });
+        }
+        this.showToast(`💚 [빠망이 · 수호탑 완전 복구] 기지 체력 100% 회복 + 3초 피해 면역 결계! (남은 횟수 ${this.ultUsesLeft}/${ult.maxUses})`, { durationMs: 3800 });
+      } else if (cmd.id === 'kkuljumeok') {
+        // ③ 꿈동산 꿀주먹 [꿀주먹 풀파워]: 10초간 전체 타워 공격력 +65% & 장갑 무시(관통)
+        this.ultDmgTimer = 10.0;
+        this.ultActiveTimer = 10.0;
+        for (const t of this.towers) {
+          t.ultDmgBuff = 0.65;
+          t.ultArmorPierce = true;
+          this.spawnBurst(t.x, t.y, '#ff4d4f', 7);
+          this.addFloatingText(t.x, t.y - 22, '🥊+65% 관통!', '#ff6b6b', false);
+        }
+        this.showToast('🥊 [꿈동산 꿀주먹 · 꿀주먹 풀파워] 10초간 전 타워 공격력 +65% & 장갑 무시 관통!', { durationMs: 3800 });
+      } else if (cmd.id === 'beongaebal') {
+        // ④ 꿈동산 번개발 [번개발 오버드라이브]: 10초간 전체 타워 공속 +70% 폭발 상승
+        this.ultFireRateTimer = 10.0;
+        this.ultActiveTimer = 10.0;
+        for (const t of this.towers) {
+          t.ultFireRateBuff = 0.70;
+          this.spawnBurst(t.x, t.y, '#38bdf8', 7);
+          this.addFloatingText(t.x, t.y - 22, '⚡공속 +70%!', '#7dd3fc', false);
+        }
+        this.showToast('⚡ [꿈동산 번개발 · 오버드라이브] 10초간 전 타워 공격속도 +70% 폭발 상승!', { durationMs: 3800 });
+      } else if (cmd.id === 'hyobi') {
+        // ⑤ 효비 [범바위 황금포효]: 12초간 전체 적 35% 둔화 + 획득 골드 2배 증폭
+        this.ultGoldDoubleTimer = 12.0;
+        this.ultActiveTimer = 12.0;
+        for (const e of this.enemies) {
+          e.slowFactor = Math.min(e.slowFactor, 0.65);
+          e.slowTimer = Math.max(e.slowTimer, 12.0);
+          this.spawnBurst(e.x, e.y, '#fde047', 7);
+        }
+        if (this.player) {
+          this.particles.push({ kind: 'ring', x: this.player.x, y: this.player.y, startR: 18, endR: 250, life: 0.7, maxLife: 0.7, color: '#f59e0b' });
+        }
+        this.showToast('🐯 [효비 · 범바위 황금포효] 12초간 적 이동속도 35% 둔화 + 획득 골드 2배!', { durationMs: 3800 });
       }
-      const cleanseNote = cleansed > 0 ? ` · 기절 ${cleansed}기 해제!` : '';
-      this.showToast(`♨️ 진안홍삼스파 발동! 전체 ${dmg} 관통 피해 + 5초 공속 +30%${cleanseNote}`);
+
       if (this.selectedTower) this.updateInspector();
       this.updateHUD();
     }
@@ -4248,13 +4475,20 @@
       enemy.hitFlash = isDoT ? 0.05 : 0.1;
 
       const harvestCashMult = this.activeWaveMods && this.activeWaveMods.has('harvest') ? 1.25 : 1.0;
-      this.damageCashBank += actualDmg * CONST.DAMAGE_CASH_RATE * harvestCashMult;
+      const hyobiGoldMult = this.ultGoldDoubleTimer > 0 ? 2.0 : 1.0;
+      this.damageCashBank += actualDmg * CONST.DAMAGE_CASH_RATE * harvestCashMult * hyobiGoldMult;
       const earned = Math.floor(this.damageCashBank);
       if (earned >= 1) {
         this.damageCashBank -= earned;
         this.coins += earned;
         if (earned >= 3 || enemy.hp <= 0 || enemy.isBoss) {
-          this.addFloatingText(enemy.x, enemy.y - 12, `+${earned}🪙`, '#ffea80', enemy.isBoss && enemy.hp <= 0);
+          this.addFloatingText(
+            enemy.x,
+            enemy.y - 12,
+            `+${earned}🪙${hyobiGoldMult > 1 ? ' (2×)' : ''}`,
+            '#ffea80',
+            enemy.isBoss && enemy.hp <= 0
+          );
         }
         this.updateHUD();
       }
@@ -4477,7 +4711,30 @@
         this.el.btnSkip.textContent = `⏭️ 스킵 (${waitSec}초)`;
       }
 
-      if (this.spaCooldown > 0) {
+      // 첫 번째 메인 스킬 슬롯: 선택된 지휘관 고유 궁극기 동적 표시
+      const curCmd = this.getCommander();
+      const curUlt = curCmd.ultimate;
+      if (this.el.skillSpaIcon) this.el.skillSpaIcon.textContent = curUlt.icon;
+      if (this.el.skillSpaLabel) {
+        const usesTag = curUlt.maxUses ? ` (${this.ultUsesLeft ?? curUlt.maxUses}/${curUlt.maxUses})` : '';
+        this.el.skillSpaLabel.textContent = `${curUlt.name}${usesTag}`;
+      }
+      if (this.el.btnSkillSpa) {
+        if (curUlt.btnGradient) this.el.btnSkillSpa.style.background = curUlt.btnGradient;
+        this.el.btnSkillSpa.title = `[${curCmd.name}] ${curUlt.name}: ${curUlt.desc} (Space)`;
+      }
+
+      const ultExhausted = this.ultUsesLeft !== null && this.ultUsesLeft <= 0;
+      const ultRunning = (this.ultActiveTimer || 0) > 0;
+      this.el.btnSkillSpa.classList.toggle('ult-exhausted', ultExhausted);
+      this.el.btnSkillSpa.classList.toggle('ult-active', ultRunning);
+      if (ultExhausted) {
+        this.el.btnSkillSpa.classList.add('cooldown');
+        this.el.skillSpaCd.textContent = `소진 (0/${curUlt.maxUses})`;
+      } else if (ultRunning) {
+        this.el.btnSkillSpa.classList.add('cooldown');
+        this.el.skillSpaCd.textContent = `발동 ${Math.ceil(this.ultActiveTimer)}초`;
+      } else if (this.spaCooldown > 0) {
         this.el.btnSkillSpa.classList.add('cooldown');
         this.el.skillSpaCd.textContent = `${Math.ceil(this.spaCooldown)}초`;
       } else {
@@ -5235,6 +5492,16 @@
         this.pagodaCooldown = Math.max(0, this.pagodaCooldown - simDt);
         if (Math.ceil(this.pagodaCooldown) !== prev) hudDirty = true;
       }
+      if (this.ultActiveTimer > 0) {
+        const prevUlt = Math.ceil(this.ultActiveTimer);
+        this.ultActiveTimer = Math.max(0, this.ultActiveTimer - simDt);
+        if (Math.ceil(this.ultActiveTimer) !== prevUlt) hudDirty = true;
+      }
+      if (this.ultDmgTimer > 0) this.ultDmgTimer = Math.max(0, this.ultDmgTimer - simDt);
+      if (this.ultFireRateTimer > 0) this.ultFireRateTimer = Math.max(0, this.ultFireRateTimer - simDt);
+      if (this.ultGoldDoubleTimer > 0) this.ultGoldDoubleTimer = Math.max(0, this.ultGoldDoubleTimer - simDt);
+      if (this.baseImmuneTimer > 0) this.baseImmuneTimer = Math.max(0, this.baseImmuneTimer - simDt);
+      if (this.ultFlash > 0) this.ultFlash = Math.max(0, this.ultFlash - dt * 1.15);
 
       for (let i = this.activeSpawners.length - 1; i >= 0; i--) {
         const sp = this.activeSpawners[i];
@@ -5348,18 +5615,23 @@
         if (e.wpIndex >= ePath.length) {
           e.reachedEnd = true;
           e.dead = true;
-          this.lives = Math.max(0, this.lives - e.damage);
-          this.totalLeaks += e.damage;
-          this.waveLeaks[this.wave] = (this.waveLeaks[this.wave] || 0) + e.damage;
-          this.houseShake = 1.0;
-          this.sound.hurt();
           const house = ePath[ePath.length - 1];
-          this.addFloatingText(house.x - 10, house.y - 30, `-${e.damage} ❤️`, '#ff5c6c', true);
-          hudDirty = true;
-          if (this.lives <= 0) {
-            this.updateHUD();
-            this.showResultModal(false);
-            return;
+          if (this.baseImmuneTimer > 0) {
+            this.addFloatingText(house.x - 10, house.y - 30, '🛡️결계 면역!', '#34d399', true);
+            this.spawnBurst(house.x, house.y, '#34d399', 8);
+          } else {
+            this.lives = Math.max(0, this.lives - e.damage);
+            this.totalLeaks += e.damage;
+            this.waveLeaks[this.wave] = (this.waveLeaks[this.wave] || 0) + e.damage;
+            this.houseShake = 1.0;
+            this.sound.hurt();
+            this.addFloatingText(house.x - 10, house.y - 30, `-${e.damage} ❤️`, '#ff5c6c', true);
+            hudDirty = true;
+            if (this.lives <= 0) {
+              this.updateHUD();
+              this.showResultModal(false);
+              return;
+            }
           }
         }
       }
@@ -5401,17 +5673,28 @@
         }
       }
 
-      // 액티브 홍삼스파 전체 공속 버프 타이머 & 지휘관 힙망이 근접 지휘 버프(+18% 공속 · 기절 2배 회복)
+      // 지휘관 고유 패시브 오라 + 궁극기 전역 버프 적용
       if (this.spaBuffTimer > 0) {
         this.spaBuffTimer = Math.max(0, this.spaBuffTimer - simDt);
       }
       const spaActiveBuff = this.spaBuffTimer > 0 ? 0.30 : 0;
+      const activeCmd = this.getCommander();
+      const cmdP = (activeCmd && activeCmd.passive) || {};
+      const ultDmgActive = this.ultDmgTimer > 0 ? 0.65 : 0;
+      const ultFrActive = this.ultFireRateTimer > 0 ? 0.70 : 0;
+      const ultPierceActive = this.ultDmgTimer > 0;
 
       let supportRecovered = false;
       for (const t of this.towers) {
         if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - simDt * 6);
         const nearCommander = this.player && Math.hypot(t.x - this.player.x, t.y - this.player.y) <= 115;
-        t.commanderBuff = nearCommander ? 0.18 : 0;
+        t.commanderRangeBuff = nearCommander ? (cmdP.rangeBuff || 0) : 0;
+        t.commanderDmgBuff = nearCommander ? (cmdP.dmgBuff || 0) : 0;
+        t.commanderBuff = nearCommander ? (cmdP.fireRateBuff || 0) : 0;
+        t.commanderHiddenDetect = Boolean(nearCommander && cmdP.shareHidden);
+        t.ultDmgBuff = ultDmgActive;
+        t.ultFireRateBuff = ultFrActive;
+        t.ultArmorPierce = ultPierceActive;
         t.spaBuff = spaActiveBuff;
 
         if (t.stunTimer > 0) {

@@ -934,6 +934,11 @@
             ? localObj.lobbyCoins
             : 150,
         unlockedTowers: unionArr(localObj.unlockedTowers, cloudObj.unlockedTowers),
+        unlockedCommanders: unionArr(
+          Array.isArray(localObj.unlockedCommanders) ? localObj.unlockedCommanders : ['hipmangi'],
+          Array.isArray(cloudObj.unlockedCommanders) ? cloudObj.unlockedCommanders : ['hipmangi']
+        ),
+        selectedCommanderId: primary.selectedCommanderId || localObj.selectedCommanderId || 'hipmangi',
         loadout: Array.isArray(primary.loadout) && primary.loadout.length > 0 ? primary.loadout : localObj.loadout,
         clearedMaps: unionArr(localObj.clearedMaps, cloudObj.clearedMaps),
         clearedModes: unionArr(localObj.clearedModes, cloudObj.clearedModes),

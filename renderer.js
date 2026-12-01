@@ -5736,25 +5736,90 @@
 
     drawSkillOverlays(ctx, state) {
       const { WIDTH, HEIGHT } = window.JinanTD.CONST;
-      if (state.spaFlash > 0) {
-        const a = state.spaFlash;
+      const a = Math.max(state.spaFlash || 0, state.ultFlash || 0);
+      if (a > 0) {
+        const theme = state.ultTheme || 'earthquake';
         ctx.save();
-        ctx.fillStyle = `rgba(255, 168, 92, ${a * 0.34})`;
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-        for (let i = 0; i < 6; i++) {
-          const bx = 90 + i * 145;
-          const grad = ctx.createLinearGradient(bx, 0, bx + 40, HEIGHT);
-          grad.addColorStop(0, `rgba(255, 226, 138, ${a * 0.68})`);
-          grad.addColorStop(1, `rgba(255, 152, 72, 0)`);
-          ctx.fillStyle = grad;
+        if (theme === 'holy_heal') {
+          // ② 빠망이: 성스러운 초록 치유 빛기둥
+          ctx.fillStyle = `rgba(52, 211, 153, ${a * 0.28})`;
+          ctx.fillRect(0, 0, WIDTH, HEIGHT);
+          for (let i = 0; i < 7; i++) {
+            const bx = 75 + i * 125;
+            const grad = ctx.createLinearGradient(bx, HEIGHT, bx, 0);
+            grad.addColorStop(0, `rgba(167, 243, 208, ${a * 0.72})`);
+            grad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(bx - 18, 0, 36, HEIGHT);
+          }
+        } else if (theme === 'crimson_fist') {
+          // ③ 꿀주먹: 붉은 핵주먹 불꽃 오라 파동
+          ctx.fillStyle = `rgba(239, 68, 68, ${a * 0.30})`;
+          ctx.fillRect(0, 0, WIDTH, HEIGHT);
+          ctx.strokeStyle = `rgba(255, 214, 72, ${a * 0.85})`;
+          ctx.lineWidth = 6 * a;
           ctx.beginPath();
-          ctx.moveTo(bx - 22, 0);
-          ctx.lineTo(bx + 22, 0);
-          ctx.lineTo(bx + 80, HEIGHT);
-          ctx.lineTo(bx + 5, HEIGHT);
-          ctx.closePath();
-          ctx.fill();
+          ctx.arc(WIDTH * 0.5, HEIGHT * 0.5, (1 - a) * 420 + 40, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (theme === 'blue_lightning') {
+          // ④ 번개발: 푸른 번개 스파크 & 스피드 라인
+          ctx.fillStyle = `rgba(56, 189, 248, ${a * 0.28})`;
+          ctx.fillRect(0, 0, WIDTH, HEIGHT);
+          ctx.strokeStyle = `rgba(224, 242, 254, ${a * 0.92})`;
+          ctx.lineWidth = 3.2;
+          for (let i = 0; i < 6; i++) {
+            const sx = 90 + i * 145;
+            ctx.beginPath();
+            ctx.moveTo(sx, 0);
+            ctx.lineTo(sx - 24, HEIGHT * 0.33);
+            ctx.lineTo(sx + 22, HEIGHT * 0.66);
+            ctx.lineTo(sx - 12, HEIGHT);
+            ctx.stroke();
+          }
+        } else if (theme === 'golden_tiger') {
+          // ⑤ 효비: 황금 호랑이 파동 & 황금빛 광채
+          ctx.fillStyle = `rgba(245, 179, 26, ${a * 0.30})`;
+          ctx.fillRect(0, 0, WIDTH, HEIGHT);
+          for (let r = 0; r < 3; r++) {
+            ctx.strokeStyle = `rgba(254, 240, 138, ${a * (0.85 - r * 0.22)})`;
+            ctx.lineWidth = 5 - r;
+            ctx.beginPath();
+            ctx.arc(WIDTH * 0.5, HEIGHT * 0.5, (1 - a) * 380 + r * 65 + 30, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else {
+          // ① 힙망이: 대지진 황금 충격파 & 빛기둥
+          ctx.fillStyle = `rgba(255, 184, 76, ${a * 0.32})`;
+          ctx.fillRect(0, 0, WIDTH, HEIGHT);
+          for (let i = 0; i < 6; i++) {
+            const bx = 90 + i * 145;
+            const grad = ctx.createLinearGradient(bx, 0, bx + 40, HEIGHT);
+            grad.addColorStop(0, `rgba(255, 226, 138, ${a * 0.68})`);
+            grad.addColorStop(1, 'rgba(255, 152, 72, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(bx - 22, 0);
+            ctx.lineTo(bx + 22, 0);
+            ctx.lineTo(bx + 80, HEIGHT);
+            ctx.lineTo(bx + 5, HEIGHT);
+            ctx.closePath();
+            ctx.fill();
+          }
         }
+        ctx.restore();
+      }
+      // 빠망이 기지 피해 면역 결계 지속 표시
+      if (state.baseImmuneTimer > 0 && state.pathPoints && state.pathPoints.length > 0) {
+        const endPt = state.pathPoints[state.pathPoints.length - 1];
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 8);
+        ctx.save();
+        ctx.strokeStyle = `rgba(52, 211, 153, ${0.65 + pulse * 0.35})`;
+        ctx.fillStyle = `rgba(167, 243, 208, ${0.22 + pulse * 0.12})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(endPt.x, endPt.y, 44 + pulse * 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
         ctx.restore();
       }
       if (state.pagodaFlash > 0) {
@@ -5823,15 +5888,16 @@
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      // 1. 발밑 특수 오라 (타워 근처 지휘 황금 오라 / 액티브 스킬 발동 이펙트)
+      // 1. 발밑 지휘관 고유 테마 오라 (타워 근처 지휘 오라 / 액티브 궁극기 발동 이펙트)
+      const auraRgb = p.auraRgba || '255, 214, 72';
       if (inSkill) {
         const prog = Math.max(0, Math.min(1, p.skillPoseTimer / 1.5));
         const pulse = 0.5 + 0.5 * Math.sin(time * 12);
         const isSpa = p.skillPose === 'spa';
-        const auraR = 34 + pulse * 7;
+        const auraR = 36 + pulse * 8;
         const grad = ctx.createRadialGradient(0, 6, 4, 0, 6, auraR);
-        grad.addColorStop(0, isSpa ? 'rgba(255, 186, 56, 0.52)' : 'rgba(102, 224, 255, 0.52)');
-        grad.addColorStop(0.65, isSpa ? 'rgba(255, 92, 36, 0.24)' : 'rgba(255, 214, 78, 0.24)');
+        grad.addColorStop(0, isSpa ? `rgba(${auraRgb}, 0.62)` : 'rgba(102, 224, 255, 0.52)');
+        grad.addColorStop(0.65, isSpa ? `rgba(${auraRgb}, 0.26)` : 'rgba(255, 214, 78, 0.24)');
         grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -5839,36 +5905,38 @@
         ctx.fill();
 
         ctx.strokeStyle = isSpa
-          ? `rgba(255, 208, 72, ${0.45 + prog * 0.5})`
+          ? `rgba(${auraRgb}, ${0.55 + prog * 0.45})`
           : `rgba(128, 232, 255, ${0.45 + prog * 0.5})`;
         ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.ellipse(0, 12, 28 + (1 - prog) * 14, 12 + (1 - prog) * 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 12, 28 + (1 - prog) * 16, 12 + (1 - prog) * 7, 0, 0, Math.PI * 2);
         ctx.stroke();
-      } else if (isCommanding) {
-        // 타워 반경 근처 정지 시: 은은한 지휘관 황금 원형 오라
+      } else if (isCommanding || p.id !== 'hipmangi') {
+        // 지휘관 고유 색상 패시브 원형 오라
         const pulse = 0.5 + 0.5 * Math.sin(time * 4.5);
-        const cg = ctx.createRadialGradient(0, 13, 3, 0, 13, 30);
-        cg.addColorStop(0, `rgba(255, 214, 72, ${0.38 + pulse * 0.14})`);
-        cg.addColorStop(0.7, `rgba(255, 178, 36, ${0.18 + pulse * 0.08})`);
-        cg.addColorStop(1, 'rgba(255, 214, 72, 0)');
+        const cg = ctx.createRadialGradient(0, 13, 3, 0, 13, isCommanding ? 32 : 25);
+        cg.addColorStop(0, `rgba(${auraRgb}, ${(isCommanding ? 0.40 : 0.24) + pulse * 0.12})`);
+        cg.addColorStop(0.7, `rgba(${auraRgb}, ${(isCommanding ? 0.18 : 0.10) + pulse * 0.06})`);
+        cg.addColorStop(1, `rgba(${auraRgb}, 0)`);
         ctx.fillStyle = cg;
         ctx.beginPath();
-        ctx.ellipse(0, 14, 30, 13.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 14, isCommanding ? 32 : 25, isCommanding ? 14 : 11, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.save();
-        ctx.translate(0, 14);
-        ctx.scale(1, 0.45);
-        ctx.rotate(time * 1.4);
-        ctx.strokeStyle = `rgba(255, 206, 56, ${0.75 + pulse * 0.2})`;
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([7, 5]);
-        ctx.beginPath();
-        ctx.arc(0, 0, 24, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
+        if (isCommanding) {
+          ctx.save();
+          ctx.translate(0, 14);
+          ctx.scale(1, 0.45);
+          ctx.rotate(time * 1.5);
+          ctx.strokeStyle = `rgba(${auraRgb}, ${0.78 + pulse * 0.2})`;
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, 24, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
       }
 
       // 2. 발밑 그림자 & 탐색 링
@@ -5906,7 +5974,12 @@
         flipX = Boolean(prox && prox.x < p.x - 4);
       }
 
-      const hipFrame = this.hipmangi ? this.hipmangi.getFrame(frameName) : null;
+      const useHipSheet = !p.id || p.id === 'hipmangi' || p.useHipmangiSheet;
+      const hipFrame = useHipSheet && this.hipmangi ? this.hipmangi.getFrame(frameName) : null;
+      const cmdSvgImg =
+        !hipFrame && window.JinanTD && window.JinanTD.CommanderArt
+          ? window.JinanTD.CommanderArt.getCanvasImage(p.id || 'hipmangi')
+          : null;
 
       if (hipFrame) {
         const breath = Math.sin(time * 3.4);
@@ -5927,8 +6000,25 @@
         const sc = Math.min(maxW / hipFrame.width, maxH / hipFrame.height);
         const dw = hipFrame.width * sc;
         const dh = hipFrame.height * sc;
-        // 발바닥 기준(bottom-center) 정렬로 자연스러운 숨쉬기 & 바운스
         ctx.drawImage(hipFrame, -dw / 2, -dh, dw, dh);
+        ctx.restore();
+      } else if (cmdSvgImg) {
+        // 빠망이·꿀주먹·번개발·효비 (및 힙망이 폴백) 커스텀 SVG 고퀄리티 필드 스프라이트
+        const breath = Math.sin(time * 3.6);
+        const walkBounce = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 4.8 : 0;
+        const walkTilt = p.moving ? Math.sin(p.walkPhase) * 0.075 : 0;
+        const skillPop = inSkill ? 1 + Math.sin(Math.min(1, p.skillPoseTimer / 1.5) * Math.PI) * 0.18 : 1;
+        const lookLeft = (p.moveDx || 0) < 0 || ((p.moveDx || 0) === 0 && p.facingLeft);
+
+        const sx = (inSkill ? skillPop : p.moving ? 1 : 1 - breath * 0.025) * (lookLeft ? -1 : 1);
+        const sy = inSkill ? skillPop : p.moving ? 1 : 1 + breath * 0.036;
+        const size = inSkill ? 64 : isCommanding ? 58 : 54;
+
+        ctx.save();
+        ctx.translate(0, 15 - walkBounce);
+        ctx.rotate(walkTilt);
+        ctx.scale(sx, sy);
+        ctx.drawImage(cmdSvgImg, -size / 2, -size, size, size);
         ctx.restore();
       } else {
         // 힙망이 시트 로딩 전 1~2프레임 폴백 벡터 아바타
@@ -5962,14 +6052,16 @@
         ctx.restore();
       }
 
-      // 4. 발밑 이름표 ("🚩 힙망이")
+      // 4. 발밑 지휘관 이름표 (선택된 지휘관 표시)
+      const badgeLabel = p.badge || '🚩 힙망이';
+      ctx.font = '800 9px "Noto Sans KR", sans-serif';
+      const bw = Math.max(46, Math.ceil(ctx.measureText(badgeLabel).width + 14));
       ctx.fillStyle = isCommanding ? 'rgba(138, 82, 8, 0.92)' : 'rgba(38, 68, 34, 0.90)';
-      roundRectPath(ctx, -23, 17, 46, 13.5, 6.5);
+      roundRectPath(ctx, -bw / 2, 17, bw, 13.5, 6.5);
       ctx.fill();
       ctx.fillStyle = '#fff9db';
-      ctx.font = '800 9px "Noto Sans KR", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🚩 힙망이', 0, 26.8);
+      ctx.fillText(badgeLabel, 0, 26.8);
 
       ctx.restore();
     }

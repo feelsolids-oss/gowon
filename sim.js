@@ -2542,6 +2542,144 @@
 
         const outEl = document.getElementById('sim-output');
         if (outEl) outEl.style.zIndex = '500';
+      } else if (stage === 'commanders') {
+        const { COMMANDERS, COMMANDER_ORDER, CommanderArt } = window.JinanTD;
+
+        // C1: 5인의 지휘관 데이터 & SVG 아트 확인
+        const c1Ok =
+          JSON.stringify(COMMANDER_ORDER) === JSON.stringify(['hipmangi', 'ppamangi', 'kkuljumeok', 'beongaebal', 'hyobi']) &&
+          COMMANDER_ORDER.every((id) => COMMANDERS[id] && CommanderArt.getDataUri(id).startsWith('data:image/svg+xml'));
+        assert('C1 5인의 지휘관 데이터·SVG 일러스트 로드', c1Ok, `ids=${COMMANDER_ORDER.join('/')}`);
+
+        // C2: ① 힙망이 — 사거리 +12% 패시브 & [고원 함성] (일반 5s / 보스 2.5s 기절 + 아군 스턴 해제)
+        game.unlockedCommanders = new Set(COMMANDER_ORDER);
+        game.selectedCommanderId = 'hipmangi';
+        game.selectedDifficultyId = 'normal';
+        game.resetState('maisan');
+        game.started = true;
+        game.inLobby = false;
+        game.coins = 5000;
+        game.tryPlaceTower(1, 5, 'apple', { silent: true });
+        const tHip = game.towers[0];
+        const baseRange = tHip.getStats().range;
+        game.player.x = tHip.x;
+        game.player.y = tHip.y;
+        tHip.stunTimer = 3.0;
+        game.waveActive = true;
+        game.activeSpawners = [{
+          waveNum: 10,
+          timer: 0,
+          queue: [
+            { time: 0, type: 'boar', hpScale: 1, speedScale: 1, pathIndex: 0 },
+            { time: 0, type: 'boss', hpScale: 1, speedScale: 1, pathIndex: 0 },
+          ],
+        }];
+        game.update(0.05);
+        const hipRange = tHip.getRange();
+        game.spaCooldown = 0;
+        game.triggerSpaSkill();
+        const eBoar = game.enemies.find((e) => e.type === 'boar');
+        const eBoss = game.enemies.find((e) => e.type === 'boss');
+        assert(
+          'C2 힙망이 (사거리+12% & 고원 함성 5s/2.5s 기절·스턴해제)',
+          hipRange === Math.round(baseRange * 1.12) && tHip.stunTimer === 0 && eBoar && eBoar.stunTimer >= 4.9 && eBoss && eBoss.stunTimer >= 2.4 && eBoss.stunTimer <= 2.6,
+          `range=${baseRange}->${hipRange}, towerStun=${tHip.stunTimer}, boarStun=${eBoar?.stunTimer}, bossStun=${eBoss?.stunTimer}`
+        );
+
+        // C3: ② 빠망이 — 공격력 +8%, 5W +1❤️ 패시브, [수호탑 완전 복구] 100% 회복 + 3s 면역 + 2회 제한
+        game.selectedCommanderId = 'ppamangi';
+        game.resetState('maisan');
+        game.started = true;
+        game.inLobby = false;
+        game.lives = 5;
+        game.grantWaveBonus(5);
+        const after5wLives = game.lives;
+        game.spaCooldown = 0;
+        game.triggerSpaSkill();
+        const afterRestoreLives = game.lives;
+        const immuneSec = game.baseImmuneTimer;
+        const usesAfter1 = game.ultUsesLeft;
+        game.spaCooldown = 0;
+        game.triggerSpaSkill();
+        const usesAfter2 = game.ultUsesLeft;
+        game.spaCooldown = 0;
+        game.lives = 3;
+        game.triggerSpaSkill(); // 3회차 차단되어야 함
+        const livesAfterBlocked3 = game.lives;
+        assert(
+          'C3 빠망이 (5W+1회복 & 수호탑 100%복구·3s면역·최대2회 제한)',
+          after5wLives === 6 && afterRestoreLives === game.maxLives && immuneSec === 3.0 && usesAfter1 === 1 && usesAfter2 === 0 && livesAfterBlocked3 === 3,
+          `5W=${after5wLives}, restored=${afterRestoreLives}/${game.maxLives}, immune=${immuneSec}s, uses=${usesAfter1}->${usesAfter2}, blocked3rd=${livesAfterBlocked3}`
+        );
+
+        // C4: ③ 꿈동산 꿀주먹 — 공격력 +15% 패시브 & [꿀주먹 풀파워] +65% 공 + 장갑 무시 관통
+        game.selectedCommanderId = 'kkuljumeok';
+        game.resetState('maisan');
+        game.started = true;
+        game.inLobby = false;
+        game.coins = 5000;
+        game.tryPlaceTower(1, 5, 'apple', { silent: true });
+        const tKj = game.towers[0];
+        game.player.x = tKj.x;
+        game.player.y = tKj.y;
+        game.update(0.05);
+        const dmgPassive = tKj.getEffectiveDamage();
+        game.spaCooldown = 0;
+        game.triggerSpaSkill();
+        game.update(0.05);
+        const dmgUlt = tKj.getEffectiveDamage();
+        const canPierce = tKj.hasArmorPierce() && tKj.hasLeadPierce();
+        assert(
+          'C4 꿈동산 꿀주먹 (공+15% & 풀파워 +65%·장갑무시 관통)',
+          dmgPassive > tKj.getStats().damage && dmgUlt > dmgPassive && canPierce,
+          `base=${tKj.getStats().damage}, passive=${dmgPassive}, ult=${dmgUlt}, pierce=${canPierce}`
+        );
+
+        // C5: ④ 꿈동산 번개발 — 이속 1.5x, 주변 은신감지 공유 & [오버드라이브] 공속 +70%
+        game.selectedCommanderId = 'beongaebal';
+        game.resetState('maisan');
+        game.started = true;
+        game.inLobby = false;
+        game.coins = 5000;
+        game.tryPlaceTower(1, 5, 'apple', { silent: true });
+        const tBg = game.towers[0]; // Lv.1 사과는 기본 은신감지 없음
+        game.player.x = tBg.x;
+        game.player.y = tBg.y;
+        game.update(0.05);
+        const bgSpeed = game.player.speed;
+        const sharedHidden = tBg.hasHiddenDetect();
+        const frBefore = tBg.getEffectiveFireRate();
+        game.spaCooldown = 0;
+        game.triggerSpaSkill();
+        game.update(0.05);
+        const frAfter = tBg.getEffectiveFireRate();
+        assert(
+          'C5 꿈동산 번개발 (이속1.5x·은신공유 & 오버드라이브 공속+70%)',
+          bgSpeed > 280 && sharedHidden && frAfter > frBefore * 1.65,
+          `speed=${bgSpeed}, hiddenShared=${sharedHidden}, fr=${frBefore.toFixed(2)}->${frAfter.toFixed(2)}`
+        );
+
+        // C6: ⑤ 효비 — 공+10%/공속+10% 패시브 & [범바위 황금포효] 35% 둔화 + 골드 2배
+        game.selectedCommanderId = 'hyobi';
+        game.resetState('maisan');
+        game.started = true;
+        game.inLobby = false;
+        game.coins = 5000;
+        game.waveActive = true;
+        game.activeSpawners = [{ waveNum: 3, timer: 0, queue: [{ time: 0, type: 'boar', hpScale: 1, speedScale: 1, pathIndex: 0 }] }];
+        game.update(0.05);
+        game.spaCooldown = 0;
+        game.triggerSpaSkill();
+        const hyoEnemy = game.enemies[0];
+        const goldDoubleOn = game.ultGoldDoubleTimer >= 11.9;
+        assert(
+          'C6 효비 (공/공속+10% & 범바위 황금포효 35%둔화·골드2배)',
+          Boolean(hyoEnemy) && hyoEnemy.slowFactor <= 0.66 && hyoEnemy.slowTimer >= 11.9 && goldDoubleOn,
+          `slowFactor=${hyoEnemy?.slowFactor}, slowTimer=${hyoEnemy?.slowTimer}, gold2xTimer=${game.ultGoldDoubleTimer}`
+        );
+
+        const outEl = document.getElementById('sim-output');
+        if (outEl) outEl.style.zIndex = '500';
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));

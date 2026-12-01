@@ -153,6 +153,15 @@
           </div>
         </div>
 
+        <!-- 중단: 출격 지휘관 5인 선택 패널 -->
+        <div class="lobby-panel lobby-commander-panel">
+          <div class="lobby-section-head">
+            <h2>🎖️ 출격 지휘관 선택</h2>
+            <span id="lobby-commander-badge" class="lobby-pill-tag">출격: 🚩 힙망이 · 군중제어형</span>
+          </div>
+          <div id="lobby-commander-grid" class="lobby-commander-grid"></div>
+        </div>
+
         <!-- 하단: 5슬롯 출격 덱 + 30종 타워 상점/편성 -->
         <div class="lobby-panel lobby-roster-panel">
           <div class="lobby-section-head">
@@ -191,6 +200,8 @@
             <span id="summary-map">⛰️ 마이산 탑사 벚꽃길</span>
             <span class="summary-dot">·</span>
             <span id="summary-diff">🟢 이지 (20W)</span>
+            <span class="summary-dot">·</span>
+            <span id="summary-commander">🚩 힙망이</span>
           </div>
           <div id="summary-deck" class="summary-deck"></div>
         </div>
@@ -233,9 +244,9 @@
         </div>
 
         <div class="hud-right">
-          <button id="btn-skill-spa" class="action-btn skill-btn" title="진안홍삼스파: 타워 기절 즉시 해제 + 5초 공속 +30% + 전체 관통 피해·기절 (Space)">
-            <span>♨️</span>
-            <span class="skill-label">홍삼스파</span>
+          <button id="btn-skill-spa" class="action-btn skill-btn" title="출격 지휘관 고유 궁극기 (Space)">
+            <span id="skill-spa-icon">📣</span>
+            <span id="skill-spa-label" class="skill-label">고원 함성</span>
             <span id="skill-spa-cd" class="skill-cd">준비됨</span>
           </button>
 
@@ -643,6 +654,7 @@
   <script defer src="sound.js"></script>
   <script defer src="data.js"></script>
   <script defer src="towerIcons.js"></script>
+  <script defer src="commanders.js"></script>
   <script defer src="cloud.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="game.js"></script>
