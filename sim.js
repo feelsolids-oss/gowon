@@ -2372,6 +2372,54 @@
           { title: '15개 크로마키 투명화·자동 크롭 힙망이 스프라이트 전체 (초록 체커보드 배경으로 투명도 검증)', src: c1.toDataURL('image/png') },
           { title: '인게임 필드 지휘관 힙망이 7종 상태 (정지·4방향 이동·지휘 오라·홍삼스파·돌탑수호)', src: c2.toDataURL('image/png') },
         ];
+      } else if (stage === 'title') {
+        // 타이틀 화면 State B(로그인 환영 카드) & State A(비로그인 3탭 + 게스트 시작) 비파괴 검증
+        const origLoggedIn = game.cloud ? game.cloud.isLoggedIn.bind(game.cloud) : null;
+        try {
+          // 1) State B 검증 (세션 유지 상태)
+          if (game.cloud) game.cloud.isLoggedIn = () => true;
+          game.showTitleScreen();
+          const bVisible = !game.el.titleScreen.classList.contains('hidden');
+          const bMemberShown = !game.el.titleMemberBox.classList.contains('hidden') && game.el.titleGuestBox.classList.contains('hidden');
+          const hasEnterBtn = Boolean(game.el.btnTitleEnter && game.el.btnTitleSwitch);
+          assert(
+            'T1 재방문 로그인 상태(State B) 환영 카드 · 입장 버튼 · 다른 아이디 버튼',
+            bVisible && bMemberShown && hasEnterBtn,
+            `visible=${bVisible}, memberBox=${bMemberShown}, greeting=${(game.el.titleMemberGreeting?.textContent || '').slice(0, 24)}`
+          );
+
+          // 2) State A 검증 (비로그인/첫 방문 — 로그인/10초간편가입/비번재설정 + 게스트 버튼)
+          if (game.cloud) game.cloud.isLoggedIn = () => false;
+          game.renderTitleScreen();
+          const aGuestShown = !game.el.titleGuestBox.classList.contains('hidden') && game.el.titleMemberBox.classList.contains('hidden');
+          const aMounted = Boolean(game.el.titleAuthSlot && game.el.titleAuthSlot.contains(game.el.authGuestView));
+          game.setAuthMode('signup');
+          const signupOpen = !game.el.authSignupFields.classList.contains('hidden');
+          game.setAuthMode('reset');
+          const resetOpen = !game.el.authResetForm.classList.contains('hidden');
+          game.setAuthMode('login');
+          assert(
+            'T2 비로그인 상태(State A) 3탭 공유 마운트(로그인/간편가입/비번재설정) & 게스트 버튼',
+            aGuestShown && aMounted && signupOpen && resetOpen && Boolean(game.el.btnTitleGuest),
+            `guestBox=${aGuestShown}, mounted=${aMounted}, signup=${signupOpen}, reset=${resetOpen}`
+          );
+
+          // 3) 게스트 입장 -> 대기실 전환 -> 모달 재마운트 -> 타이틀 복귀 검증
+          game.enterLobbyFromTitle();
+          const modalRehome = Boolean(game.el.authModalGuestSlot && game.el.authModalGuestSlot.contains(game.el.authGuestView));
+          const hasBackBtn = Boolean(game.el.btnLobbyTitle);
+          assert(
+            'T3 대기실 입장 전환 · 모달 재마운트 · 로비 [타이틀로] 복귀 버튼',
+            !game.inTitleScreen && modalRehome && hasBackBtn,
+            `inTitle=${game.inTitleScreen}, modalRehome=${modalRehome}, backBtn=${hasBackBtn}`
+          );
+        } finally {
+          if (game.cloud && origLoggedIn) game.cloud.isLoggedIn = origLoggedIn;
+          game.showTitleScreen();
+          // verify 테이블이 보이도록 sim-output을 타이틀 위로 올림
+          const outEl = document.getElementById('sim-output');
+          if (outEl) outEl.style.zIndex = '500';
+        }
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));

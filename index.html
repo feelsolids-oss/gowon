@@ -22,6 +22,60 @@
 </head>
 <body>
   <div id="app">
+    <!-- ==================== 타이틀 / 스타팅 화면 (TITLE SCREEN) ==================== -->
+    <section id="title-screen" class="title-screen" aria-label="진안고원 수호대 시작 화면">
+      <canvas id="title-bg-canvas" class="title-bg-canvas" aria-hidden="true"></canvas>
+
+      <div class="title-shell">
+        <!-- 실시간 진안 대항전 미니 전광판 -->
+        <div id="title-live-ticker" class="title-live-ticker" role="status">
+          <span class="ticker-dot" aria-hidden="true"></span>
+          <span id="title-ticker-text">⛰️ 진안군 11개 읍·면 · 31개 학교 대항전 실시간 집계 불러오는 중...</span>
+        </div>
+
+        <!-- 상단 타이틀 로고 & 지휘관 힙망이 마스코트 -->
+        <header class="title-hero">
+          <div class="title-hero-copy">
+            <div class="title-sub-badge">⛰️ 전북특별자치도 진안군 공식 로컬 디펜스</div>
+            <h1 class="title-main-logo">진안고원 수호대</h1>
+            <p class="title-tagline">마이산 탑사부터 진안읍 로터리까지 · 30종 진안 특산물 타워 디펜스</p>
+          </div>
+          <div class="title-mascot-wrap">
+            <div class="title-mascot-speech">지휘관 힙망이 출격 대기!</div>
+            <div class="title-mascot-figure">
+              <img id="title-hipmangi-img" class="title-hipmangi-img hidden" alt="지휘관 힙망이" />
+              <div id="title-hipmangi-fallback" class="title-hipmangi-fallback" aria-hidden="true">⛰️🚩</div>
+            </div>
+          </div>
+        </header>
+
+        <!-- 스마트 입장 카드 (로그인 상태 자동 전환) -->
+        <main class="title-entry-card">
+          <!-- [상태 B] 이미 로그인된 재방문 유저 환영 카드 -->
+          <div id="title-member-box" class="title-member-box hidden">
+            <div id="title-member-badges" class="title-member-badges"></div>
+            <h2 id="title-member-greeting" class="title-member-greeting">반갑습니다, 수호자님!</h2>
+            <p id="title-member-record" class="title-member-record">🏆 최고 기록: W0 · 최고 점수 0점</p>
+            <button type="button" id="btn-title-enter" class="title-enter-cta">
+              🚀 수호대 대기실 입장하기
+            </button>
+            <button type="button" id="btn-title-switch" class="title-switch-btn">
+              🚪 다른 아이디로 로그인
+            </button>
+          </div>
+
+          <!-- [상태 A] 비로그인 / 첫 방문 유저 로그인·간편가입·비번재설정 카드 -->
+          <div id="title-guest-box" class="title-guest-box">
+            <div id="title-auth-slot" class="title-auth-slot"></div>
+            <div class="title-guest-divider"><span>또는</span></div>
+            <button type="button" id="btn-title-guest" class="title-guest-btn">
+              🎮 로그인 없이 바로 체험하기 (게스트 시작)
+            </button>
+          </div>
+        </main>
+      </div>
+    </section>
+
     <!-- ==================== 대기실 (LOBBY) 화면 ==================== -->
     <section id="lobby-screen" class="lobby-screen">
       <header class="lobby-header">
@@ -29,7 +83,10 @@
           <div class="lobby-logo-badge">⛰️</div>
           <div>
             <div class="lobby-eyebrow">전북특별자치도 진안군 타워 디펜스</div>
-            <h1 class="lobby-title">진안고원 수호대 · 대기실</h1>
+            <div class="lobby-title-row">
+              <h1 class="lobby-title">진안고원 수호대 · 대기실</h1>
+              <button type="button" id="btn-lobby-title" class="lobby-title-back-btn" title="표지 화면으로 돌아가기">🎬 타이틀로</button>
+            </div>
           </div>
         </div>
         <div class="lobby-stats">
@@ -436,13 +493,14 @@
           <button id="btn-close-auth" class="close-mini large-close">✕</button>
         </div>
 
-        <!-- 비로그인 상태: 로그인 / 아이디 만들기 / 비번 재설정 탭 -->
-        <div id="auth-guest-view">
-          <div class="auth-tabs">
-            <button type="button" id="auth-tab-login" class="auth-tab active" data-amode="login">🔑 로그인</button>
-            <button type="button" id="auth-tab-signup" class="auth-tab" data-amode="signup">✨ 아이디 만들기</button>
-            <button type="button" id="auth-tab-reset" class="auth-tab" data-amode="reset">🔓 비번 재설정</button>
-          </div>
+        <!-- 비로그인 상태: 로그인 / 10초 간편 가입 / 비번 재설정 탭 (타이틀·모달 공유 슬롯) -->
+        <div id="auth-modal-guest-slot">
+          <div id="auth-guest-view">
+            <div class="auth-tabs">
+              <button type="button" id="auth-tab-login" class="auth-tab active" data-amode="login">🔑 로그인</button>
+              <button type="button" id="auth-tab-signup" class="auth-tab" data-amode="signup">✨ 10초 간편 가입</button>
+              <button type="button" id="auth-tab-reset" class="auth-tab" data-amode="reset">🔓 비번 재설정</button>
+            </div>
           <form id="auth-form" class="auth-form">
             <label class="auth-field">
               <span>아이디 (영문·숫자·밑줄 3~20자 · 이메일 불필요)</span>
@@ -503,6 +561,7 @@
             <div id="reset-feedback" class="auth-feedback hidden"></div>
             <button type="submit" id="btn-reset-submit" class="action-btn primary-btn large auth-submit-btn">🔓 새 비밀번호로 변경하기</button>
           </form>
+        </div>
         </div>
 
         <!-- 로그인 상태: 내 계정 요약 & 소속/복구 PIN 변경 -->

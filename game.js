@@ -400,6 +400,7 @@
       this.updateHUD();
       this.updateInspector();
       this.updateWavePreview();
+      this.initTitleScreen();
       this.initCloud();
 
       requestAnimationFrame((t) => this.loop(t));
@@ -648,9 +649,11 @@
               await this.cloud.pushCloudSave(this.serializeProfile());
             }
             this.renderLobby();
+            if (this.inTitleScreen) this.renderTitleScreen();
           }
         }
       } catch (_) {}
+      if (this.inTitleScreen) this.loadTitleTicker();
     }
 
     submitCloudBattleScore({
@@ -770,6 +773,22 @@
         // 대기실(Lobby)
         lobbyScreen: document.getElementById('lobby-screen'),
         gameScreen: document.getElementById('game-screen'),
+        titleScreen: document.getElementById('title-screen'),
+        titleBgCanvas: document.getElementById('title-bg-canvas'),
+        titleTickerText: document.getElementById('title-ticker-text'),
+        titleHipmangiImg: document.getElementById('title-hipmangi-img'),
+        titleHipmangiFallback: document.getElementById('title-hipmangi-fallback'),
+        titleMemberBox: document.getElementById('title-member-box'),
+        titleMemberBadges: document.getElementById('title-member-badges'),
+        titleMemberGreeting: document.getElementById('title-member-greeting'),
+        titleMemberRecord: document.getElementById('title-member-record'),
+        btnTitleEnter: document.getElementById('btn-title-enter'),
+        btnTitleSwitch: document.getElementById('btn-title-switch'),
+        titleGuestBox: document.getElementById('title-guest-box'),
+        titleAuthSlot: document.getElementById('title-auth-slot'),
+        authModalGuestSlot: document.getElementById('auth-modal-guest-slot'),
+        btnTitleGuest: document.getElementById('btn-title-guest'),
+        btnLobbyTitle: document.getElementById('btn-lobby-title'),
         lobbyCoins: document.getElementById('lobby-coins'),
         lobbyCleared: document.getElementById('lobby-cleared'),
         btnLobbyBook: document.getElementById('btn-lobby-book'),
@@ -1512,6 +1531,9 @@
     toggleAuthModal(open, preferredMode = null) {
       this.authOpen = typeof open === 'boolean' ? open : !this.authOpen;
       if (preferredMode) this.authMode = preferredMode;
+      if (this.authOpen) {
+        this.mountAuthGuestView('modal');
+      }
       if (this.el.authOverlay) {
         this.el.authOverlay.classList.toggle('hidden', !this.authOpen);
       }
@@ -1638,12 +1660,14 @@
             return;
           }
           await this.cloud.pushCloudSave(this.serializeProfile());
+          this.sound.ensureContext();
           this.sound.upgrade();
           const pinNote = res.pinSaved ? ' (복구 PIN 등록 완료 🔒)' : ' (내 정보에서 복구 PIN을 다시 확인해 주세요)';
           this.showLobbyToast(`🎉 환영합니다, ${this.cloud.profile?.nickname || nickname}님!${pinNote}`);
           this.cloud.invalidateLeaderboards();
           this.toggleAuthModal(false);
           this.renderLobby();
+          if (this.inTitleScreen) this.enterLobbyFromTitle();
         } else {
           const res = await this.cloud.signIn({ username, password });
           if (!res.ok) {
@@ -1655,6 +1679,7 @@
           } else {
             await this.cloud.pushCloudSave(this.serializeProfile());
           }
+          this.sound.ensureContext();
           this.sound.upgrade();
           const needPinHint = this.cloud.profile && !this.cloud.profile.has_recovery_pin
             ? ' · 내 계정에서 4자리 복구 PIN을 등록해 두세요!'
@@ -1663,6 +1688,7 @@
           this.cloud.invalidateLeaderboards();
           this.toggleAuthModal(false);
           this.renderLobby();
+          if (this.inTitleScreen) this.enterLobbyFromTitle();
         }
       } finally {
         if (this.el.btnAuthSubmit) this.el.btnAuthSubmit.disabled = false;
@@ -1765,8 +1791,279 @@
       if (!this.cloud) return;
       await this.cloud.signOut();
       this.toggleAuthModal(false);
-      this.showLobbyToast('🚪 로그아웃했습니다. 로컬 게스트 모드로 계속 플레이할 수 있어요.');
       this.renderLobby();
+      this.showTitleScreen();
+      this.showAuthFeedback(this.el.authFeedback, '🚪 로그아웃했습니다. 다른 아이디로 로그인하거나 게스트로 체험할 수 있어요.', true);
+    }
+
+    // ==================== 타이틀 / 스타팅 화면 컨트롤러 ====================
+    initTitleScreen() {
+      const params = new URLSearchParams(window.location.search);
+      const verifyParam = params.get('verify');
+      const skipTitle = params.get('sim') === '1' || (Boolean(verifyParam) && verifyParam !== 'title');
+      if (skipTitle) {
+        this.inTitleScreen = false;
+        if (this.el.titleScreen) this.el.titleScreen.classList.add('hidden');
+        this.mountAuthGuestView('modal');
+        return;
+      }
+      this.showTitleScreen();
+    }
+
+    mountAuthGuestView(target) {
+      const view = this.el.authGuestView;
+      if (!view) return;
+      const dest = target === 'title' ? this.el.titleAuthSlot : this.el.authModalGuestSlot;
+      if (dest && view.parentElement !== dest) {
+        dest.appendChild(view);
+      }
+      if (target === 'title') {
+        view.classList.remove('hidden');
+      }
+    }
+
+    showTitleScreen() {
+      if (!this.el.titleScreen) return;
+      this.inTitleScreen = true;
+      this.el.titleScreen.classList.remove('hidden', 'fading-out');
+      this.renderTitleScreen();
+      this.loadTitleTicker();
+      this.startTitleBgAnim();
+    }
+
+    renderTitleScreen() {
+      if (!this.el.titleScreen) return;
+      const loggedIn = Boolean(this.cloud && this.cloud.isLoggedIn());
+      if (this.el.titleMemberBox) this.el.titleMemberBox.classList.toggle('hidden', !loggedIn);
+      if (this.el.titleGuestBox) this.el.titleGuestBox.classList.toggle('hidden', loggedIn);
+
+      if (loggedIn) {
+        this.mountAuthGuestView('modal');
+        const p = this.cloud.profile || {};
+        const nick = p.nickname || this.cloud.getDisplayId() || '진안수호자';
+        const reg = (window.JinanTD.JINAN_REGIONS || []).find((r) => r.id === (p.region_id || 'jinan_eup'));
+        const regionLabel = reg ? `${reg.emoji || '🚩'} ${reg.name}` : '🚩 진안읍';
+        const schoolName = p.school_name && p.school_id !== 'none' ? p.school_name : '';
+
+        if (this.el.titleMemberBadges) {
+          this.el.titleMemberBadges.innerHTML = '';
+          const rBadge = document.createElement('span');
+          rBadge.className = 'title-affil-badge';
+          rBadge.textContent = regionLabel;
+          this.el.titleMemberBadges.appendChild(rBadge);
+          if (schoolName) {
+            const sBadge = document.createElement('span');
+            sBadge.className = 'title-affil-badge school';
+            sBadge.textContent = `🏫 ${schoolName}`;
+            this.el.titleMemberBadges.appendChild(sBadge);
+          }
+        }
+        if (this.el.titleMemberGreeting) {
+          this.el.titleMemberGreeting.textContent = `반갑습니다, ${nick} 수호자님!`;
+        }
+        const bestW = Math.max(Number(p.best_wave || 0), this.bestWaveEver || 0);
+        const bestS = Number(p.best_score || 0).toLocaleString();
+        if (this.el.titleMemberRecord) {
+          this.el.titleMemberRecord.textContent = `🏆 최고 기록: W${bestW} · 최고 단일 점수 ${bestS}점`;
+        }
+      } else {
+        this.mountAuthGuestView('title');
+        this.setAuthMode(this.authMode || 'login');
+      }
+      this.syncHipmangiPortraits();
+    }
+
+    enterLobbyFromTitle() {
+      this.sound.ensureContext();
+      this.sound.waveStart();
+      this.stopTitleBgAnim();
+      this.mountAuthGuestView('modal');
+      this.inTitleScreen = false;
+      this.renderLobby();
+      if (!this.el.titleScreen) return;
+      this.el.titleScreen.classList.add('fading-out');
+      clearTimeout(this._titleFadeTimer);
+      this._titleFadeTimer = setTimeout(() => {
+        if (!this.inTitleScreen && this.el.titleScreen) {
+          this.el.titleScreen.classList.add('hidden');
+          this.el.titleScreen.classList.remove('fading-out');
+        }
+      }, 380);
+    }
+
+    async loadTitleTicker() {
+      if (!this.el.titleTickerText) return;
+      const fallbackMsg = '⛰️ 진안군 11개 읍·면 · 31개 학교 대항전 진행 중! 지금 수호대에 합류해 첫 기록을 세워보세요!';
+      if (!this.cloud || !this.cloud.isConfigured()) {
+        this.el.titleTickerText.textContent = fallbackMsg;
+        return;
+      }
+      try {
+        const res = await this.cloud.fetchLeaderboards('alltime');
+        const topRegion = res && Array.isArray(res.regions) && res.regions[0] ? res.regions[0] : null;
+        const topSchool = res && Array.isArray(res.schools) && res.schools[0] ? res.schools[0] : null;
+        if (topRegion || topSchool) {
+          const rScore = Number(topRegion ? (topRegion.rep_score ?? topRegion.total_score ?? 0) : 0);
+          const sScore = Number(topSchool ? (topSchool.rep_score ?? topSchool.total_score ?? 0) : 0);
+          const rPart = topRegion
+            ? `${this.getRegionLabel(topRegion.region_id)} (${rScore.toLocaleString()}점)`
+            : '집계 대기';
+          const sPart = topSchool
+            ? `${topSchool.school_name || topSchool.name} (${sScore.toLocaleString()}점)`
+            : '첫 도전자 모집 중';
+          this.el.titleTickerText.textContent = `🏆 현재 진안 대항전 1위 읍·면: ${rPart} · 1위 학교: ${sPart}`;
+        } else {
+          this.el.titleTickerText.textContent = fallbackMsg;
+        }
+      } catch (_) {
+        this.el.titleTickerText.textContent = fallbackMsg;
+      }
+    }
+
+    startTitleBgAnim() {
+      const canvas = this.el.titleBgCanvas;
+      if (!canvas || this._titleBgRaf) return;
+      const ctx = canvas.getContext('2d');
+      const petals = Array.from({ length: 24 }, (_, i) => ({
+        x: ((i * 89) % 100) / 100,
+        y: ((i * 53) % 100) / 100,
+        vx: 0.014 + (i % 5) * 0.004,
+        vy: 0.018 + (i % 4) * 0.005,
+        size: 4 + (i % 4) * 1.4,
+        phase: i * 0.9,
+      }));
+      const fireflies = Array.from({ length: 22 }, (_, i) => ({
+        x: ((i * 67 + 13) % 100) / 100,
+        y: 0.25 + ((i * 41) % 70) / 100,
+        phase: i * 1.3,
+        r: 1.8 + (i % 3) * 0.9,
+      }));
+
+      let lastT = performance.now();
+      let elapsed = 0;
+
+      const tick = (now) => {
+        if (!this.inTitleScreen) {
+          this._titleBgRaf = null;
+          return;
+        }
+        const dt = Math.min(0.05, (now - lastT) / 1000);
+        lastT = now;
+        elapsed += dt;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. 진안고원 여명 하늘 그라데이션
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#0d1e2e');
+        sky.addColorStop(0.42, '#1c4050');
+        sky.addColorStop(0.75, '#3b6a5d');
+        sky.addColorStop(1, '#264436');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        // 마이산 뒤 은은한 황금빛 여명 후광
+        const sunG = ctx.createRadialGradient(w * 0.5, h * 0.56, 12, w * 0.5, h * 0.56, Math.max(w, h) * 0.48);
+        sunG.addColorStop(0, 'rgba(255, 214, 118, 0.36)');
+        sunG.addColorStop(0.5, 'rgba(255, 178, 92, 0.14)');
+        sunG.addColorStop(1, 'rgba(255, 178, 92, 0)');
+        ctx.fillStyle = sunG;
+        ctx.fillRect(0, 0, w, h);
+
+        // 2. 원경 고원 산맥 실루엣
+        ctx.fillStyle = 'rgba(18, 42, 46, 0.65)';
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, h * 0.66);
+        ctx.quadraticCurveTo(w * 0.22, h * 0.52, w * 0.44, h * 0.64);
+        ctx.quadraticCurveTo(w * 0.72, h * 0.50, w, h * 0.63);
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3. 아이코닉 마이산 암마이봉·수마이봉 실루엣
+        const cx = w * 0.5;
+        const base = h * 0.74;
+        const s = Math.min(w * 0.42, 340);
+        ctx.fillStyle = '#183333';
+        ctx.beginPath();
+        // 암마이봉(좌)
+        ctx.moveTo(cx - s * 1.15, base + 40);
+        ctx.quadraticCurveTo(cx - s * 0.72, base - s * 0.74, cx - s * 0.32, base - s * 0.52);
+        ctx.quadraticCurveTo(cx - s * 0.08, base - s * 0.18, cx + s * 0.05, base + 40);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        // 수마이봉(우)
+        ctx.moveTo(cx - s * 0.12, base + 40);
+        ctx.quadraticCurveTo(cx + s * 0.28, base - s * 0.68, cx + s * 0.56, base - s * 0.42);
+        ctx.quadraticCurveTo(cx + s * 0.88, base - s * 0.08, cx + s * 1.18, base + 40);
+        ctx.closePath();
+        ctx.fill();
+
+        // 4. 흘러가는 신비로운 고원 운해
+        for (let i = 0; i < 6; i++) {
+          const mx = ((i * 0.22 + elapsed * (0.012 + (i % 3) * 0.004)) % 1.35 - 0.18) * w;
+          const my = h * (0.58 + (i % 3) * 0.11) + Math.sin(elapsed * 0.6 + i) * 10;
+          const rx = Math.max(160, w * 0.22);
+          const cg = ctx.createRadialGradient(mx, my, 10, mx, my, rx);
+          cg.addColorStop(0, 'rgba(235, 250, 246, 0.20)');
+          cg.addColorStop(0.6, 'rgba(220, 242, 238, 0.09)');
+          cg.addColorStop(1, 'rgba(220, 242, 238, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.ellipse(mx, my, rx, 46, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 5. 흩날리는 분홍 벚꽃잎
+        for (const p of petals) {
+          p.x = (p.x + p.vx * dt + Math.sin(elapsed * 1.6 + p.phase) * 0.0008 + 1) % 1;
+          p.y = (p.y + p.vy * dt) % 1;
+          ctx.save();
+          ctx.translate(p.x * w, p.y * h);
+          ctx.rotate(elapsed * 1.3 + p.phase);
+          ctx.fillStyle = 'rgba(255, 198, 222, 0.78)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 6. 은은한 황금 반딧불 파티클
+        for (const f of fireflies) {
+          const glow = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsed * 2.4 + f.phase));
+          const fx = (f.x + Math.sin(elapsed * 0.4 + f.phase) * 0.02) * w;
+          const fy = (f.y + Math.cos(elapsed * 0.5 + f.phase) * 0.025) * h;
+          const fg = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, f.r * 5);
+          fg.addColorStop(0, `rgba(255, 238, 136, ${glow})`);
+          fg.addColorStop(1, 'rgba(255, 214, 68, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(fx, fy, f.r * 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+        this._titleBgRaf = requestAnimationFrame(tick);
+      };
+
+      this._titleBgRaf = requestAnimationFrame(tick);
+    }
+
+    stopTitleBgAnim() {
+      if (this._titleBgRaf) {
+        cancelAnimationFrame(this._titleBgRaf);
+        this._titleBgRaf = null;
+      }
     }
 
     renderRankingTab() {
@@ -2855,6 +3152,27 @@
       if (this.el.btnAuthLogout) {
         this.el.btnAuthLogout.addEventListener('click', () => this.handleLogout());
       }
+      if (this.el.btnTitleEnter) {
+        this.el.btnTitleEnter.addEventListener('click', () => this.enterLobbyFromTitle());
+      }
+      if (this.el.btnTitleGuest) {
+        this.el.btnTitleGuest.addEventListener('click', () => {
+          this.enterLobbyFromTitle();
+          this.showLobbyToast('🎮 게스트로 입장했어요! 언제든 상단 [☁️ 로그인]으로 계정을 연동할 수 있어요.');
+        });
+      }
+      if (this.el.btnTitleSwitch) {
+        this.el.btnTitleSwitch.addEventListener('click', async () => {
+          this.sound.ensureContext();
+          if (this.cloud) await this.cloud.signOut();
+          this.renderLobby();
+          this.renderTitleScreen();
+          this.showAuthFeedback(this.el.authFeedback, '🔑 다른 아이디로 로그인하거나 간편 가입해 주세요.', true);
+        });
+      }
+      if (this.el.btnLobbyTitle) {
+        this.el.btnLobbyTitle.addEventListener('click', () => this.showTitleScreen());
+      }
       if (this.el.btnDailyStart) {
         this.el.btnDailyStart.addEventListener('click', () => this.startDailyChallenge());
       }
@@ -3882,6 +4200,14 @@
         this.el.pauseHipmangi.src = teaUrl;
         this.el.pauseHipmangi.classList.remove('hidden');
         if (this.el.pauseEmojiFallback) this.el.pauseEmojiFallback.classList.add('hidden');
+      }
+
+      // 타이틀 화면 마스코트: 당당한 지휘관 힙망이 (tactical_command)
+      const heroUrl = sheet.getDataURL('tactical_command') || sheet.getDataURL('front_idle');
+      if (heroUrl && this.el.titleHipmangiImg) {
+        this.el.titleHipmangiImg.src = heroUrl;
+        this.el.titleHipmangiImg.classList.remove('hidden');
+        if (this.el.titleHipmangiFallback) this.el.titleHipmangiFallback.classList.add('hidden');
       }
     }
 
