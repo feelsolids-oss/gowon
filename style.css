@@ -8209,6 +8209,30 @@ body.is-dragging-tower #game-screen .canvas-fit-wrap.pan-enabled #game-canvas {
   white-space: nowrap;
 }
 
+.pp-trait-pill.aoe-cap {
+  background: rgba(251, 146, 60, 0.25);
+  border-color: rgba(251, 146, 60, 0.6);
+  color: #fed7aa;
+}
+
+.pp-trait-pill.boss-killer {
+  background: rgba(244, 63, 94, 0.28);
+  border-color: rgba(251, 113, 133, 0.65);
+  color: #fecdd3;
+}
+
+.trait-chip.aoe-cap {
+  background: #fff3e6;
+  border-color: #f4a261;
+  color: #9a3412;
+}
+
+.trait-chip.boss-killer {
+  background: #fff1f2;
+  border-color: #fb7185;
+  color: #9f1239;
+}
+
 .pp-stats {
   font-size: 11px;
   font-weight: 700;

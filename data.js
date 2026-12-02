@@ -2628,7 +2628,11 @@
     MAX_TOTAL_TOWERS: 25,
     STARTER_LOBBY_COINS: 150,
     CLIFF_RANGE_BONUS: 0.10,
-    SPLASH_EDGE_MULT: 0.55,
+    AOE_MAX_TARGETS: 6,          // 광역 1회 최대 타격 개체 수
+    SPLASH_INNER_RATIO: 0.5,     // 광역 중심 50% 이내 100% 피해
+    SPLASH_EDGE_MULT: 0.60,      // 광역 바깥 50~100% 60% 피해
+    AOE_FIRE_RATE_MULT: 0.85,    // 광역 타워 기본 공속 -15%
+    SINGLE_BOSS_ELITE_BONUS: 0.35, // 단일 타겟 보스·엘리트/중장갑 최종 피해 +35%
     DAMAGE_CASH_RATE: 0.22,
     SKIP_UNLOCK_SECONDS: 8,
     INTERMISSION_SECONDS: 6,

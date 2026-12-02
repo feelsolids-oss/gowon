@@ -878,7 +878,141 @@
     };
 
     try {
-      if (stage === 'place_preview') {
+      if (stage === 'aoe_balance') {
+        game.simMode = true; // 시즌/연구소 변수 배제하고 순수 전투 수학 검증
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+        game.coins = 5000;
+
+        const tiles = buildScoredTiles(game, false);
+        const wmRes = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'watermelon');
+        const chRes = game.debugPlaceAt(tiles[1].col, tiles[1].row, 'chili');
+        const wm = wmRes.tower;
+        const ch = chRes.tower;
+
+        // AB1: 광역 최대 6기 타격 + 중심 50% 이내 100% / 바깥 50~100% 60% 감쇠
+        const dists = [0, 15, 30, 45, 60, 75, 80, 85, 90, 95];
+        game.enemies = dists.map((d, idx) => ({
+          id: idx,
+          type: 'caterpillar',
+          def: { name: 'test', color: '#fff' },
+          x: 300 + d,
+          y: 300,
+          radius: 10,
+          hp: 500,
+          maxHp: 500,
+          defense: 0,
+          baseDefense: 0,
+          flatArmor: 0,
+          baseFlatArmor: 0,
+          armored: false,
+          lead: false,
+          isBoss: false,
+          shieldHp: 0,
+          dead: false,
+          slowFactor: 1,
+          slowTimer: 0,
+          stunTimer: 0,
+          hitFlash: 0,
+          immunePopupCd: 0,
+          resistPopupCd: 0,
+        }));
+        game.resolveProjectileHit({
+          target: game.enemies[0],
+          targetX: 300,
+          targetY: 300,
+          damage: 100,
+          splash: 100,
+          tower: wm,
+          towerType: 'watermelon',
+          isCrit: false,
+          leadPierce: false,
+          armorPierce: true,
+        });
+        const dmgs = game.enemies.map((e) => 500 - e.hp);
+        const hitCount = dmgs.filter((d) => d > 0).length;
+        const expectedDmgs = [100, 100, 100, 100, 60, 60, 0, 0, 0, 0];
+        const exactMatch = dmgs.every((d, i) => d === expectedDmgs[i]);
+        assert(
+          'AB1_aoe_cap_6_and_50_60_falloff',
+          hitCount === 6 && exactMatch,
+          `hitCount=${hitCount}, dmgs=${JSON.stringify(dmgs)}`
+        );
+
+        // AB2: 광역 타워 공속 -15% vs 단일 타워 유지
+        const wmRate = Math.round(wm.getEffectiveFireRate() * 1000) / 1000;
+        const chRate = Math.round(ch.getEffectiveFireRate() * 1000) / 1000;
+        assert(
+          'AB2_aoe_fire_rate_minus_15pct',
+          wmRate === 0.85 && chRate === 0.72,
+          `watermelon=${wmRate}/s (base 1.0), chili=${chRate}/s (base 0.72)`
+        );
+
+        // AB3: 단일 타겟 보스/중장갑 +35% vs 일반 0% vs 광역 보스 0%
+        const makeTarget = (overrides) => ({
+          type: 'test',
+          def: { name: 'test', color: '#fff', ...overrides },
+          x: 300,
+          y: 300,
+          radius: 14,
+          hp: 1000,
+          maxHp: 1000,
+          defense: 0,
+          baseDefense: 0,
+          flatArmor: 0,
+          baseFlatArmor: 0,
+          armored: false,
+          lead: false,
+          isBoss: false,
+          shieldHp: 0,
+          dead: false,
+          hitFlash: 0,
+          immunePopupCd: 0,
+          resistPopupCd: 0,
+          ...overrides,
+        });
+        const normT = makeTarget({});
+        const bossT = makeTarget({ isBoss: true });
+        const armorT = makeTarget({ armored: true });
+        const bossAoET = makeTarget({ isBoss: true });
+        game.damageEnemy(normT, 100, ch, { armorPierce: true, isAoE: false });
+        game.damageEnemy(bossT, 100, ch, { armorPierce: true, isAoE: false });
+        game.damageEnemy(armorT, 100, ch, { armorPierce: true, isAoE: false });
+        game.damageEnemy(bossAoET, 100, wm, { armorPierce: true, isAoE: true });
+        const dNorm = 1000 - normT.hp;
+        const dBoss = 1000 - bossT.hp;
+        const dArmor = 1000 - armorT.hp;
+        const dBossAoE = 1000 - bossAoET.hp;
+        assert(
+          'AB3_single_boss_elite_plus_35pct',
+          dNorm === 100 && dBoss === 135 && dArmor === 135 && dBossAoE === 100,
+          `norm=${dNorm}, singleBoss=${dBoss}, singleArmored=${dArmor}, aoeBoss=${dBossAoE}`
+        );
+
+        // AB4: 정보창 & 배치 프리뷰 UI 태그 확인
+        game.simMode = false;
+        game.selectedTower = wm;
+        game.updateInspector();
+        const wmInspText = document.getElementById('insp-badges')?.textContent || '';
+        game.selectedTower = ch;
+        game.updateInspector();
+        const chInspText = document.getElementById('insp-badges')?.textContent || '';
+        game.togglePlaceMode('watermelon');
+        const wmPrevText = document.getElementById('place-preview-hud')?.textContent || '';
+        game.togglePlaceMode('chili');
+        const chPrevText = document.getElementById('place-preview-hud')?.textContent || '';
+        game.cancelTowerDrag(false);
+        assert(
+          'AB4_ui_tags_inspector_and_preview',
+          wmInspText.includes('최대 6기 타격') &&
+            chInspText.includes('보스 추가 피해 +35%') &&
+            wmPrevText.includes('최대 6기 타격') &&
+            wmPrevText.includes('0.85/s') &&
+            chPrevText.includes('보스 추가 피해 +35%'),
+          `wmInsp=${wmInspText.includes('최대 6기 타격')}, chInsp=${chInspText.includes('보스 추가 피해 +35%')}, wmPrev=${wmPrevText.includes('최대 6기 타격') && wmPrevText.includes('0.85/s')}, chPrev=${chPrevText.includes('보스 추가 피해 +35%')}`
+        );
+      } else if (stage === 'place_preview') {
         game.simMode = false;
         game.unlockedTowers = new Set(['apple', 'watermelon', 'redginseng', 'haneulma', 'support']);
         game.loadout = ['apple', 'watermelon', 'redginseng', 'haneulma', 'support'];

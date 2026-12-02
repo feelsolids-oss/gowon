@@ -308,6 +308,14 @@
       return Boolean(def.isFarm || def.isSupport);
     }
 
+    isAoEAttack() {
+      return !this.isNonCombat() && (this.getStats().splash || 0) > 0;
+    }
+
+    isSingleTargetAttack() {
+      return !this.isNonCombat() && !((this.getStats().splash || 0) > 0);
+    }
+
     hasHiddenDetect() {
       return Boolean(this.getStats().hiddenDetect || this.sharedHiddenDetect || this.commanderHiddenDetect);
     }
@@ -348,8 +356,12 @@
     getEffectiveFireRate() {
       const base = this.getStats().fireRate;
       if (!base) return 0;
+      const aoeMult = this.isAoEAttack()
+        ? (typeof CONST.AOE_FIRE_RATE_MULT === 'number' ? CONST.AOE_FIRE_RATE_MULT : 0.85)
+        : 1;
       return (
         base *
+        aoeMult *
         (1 + this.fireRateBuff + (this.commanderBuff || 0) + (this.ultFireRateBuff || 0) + (this.spaBuff || 0)) *
         (this.waveFireRateMult || 1) *
         (this.researchFireRateMult || 1) *
@@ -7235,7 +7247,7 @@
 
     damageEnemy(enemy, amount, killerTower, opts = {}) {
       if (enemy.dead) return;
-      const { isSpecial = false, leadPierce = false, armorPierce = false, isDoT = false } = opts;
+      const { isSpecial = false, leadPierce = false, armorPierce = false, isDoT = false, isAoE = false } = opts;
 
       if (enemy.lead && !leadPierce && !isDoT) {
         if (enemy.immunePopupCd <= 0) {
@@ -7288,6 +7300,26 @@
         effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 - enemy.defense)));
       } else {
         effectiveAmount = Math.max(1, Math.round(effectiveAmount));
+      }
+
+      // 단일 타겟 타워 전용 '거대 표적 추격(보스 킬러)': 보스·엘리트/중장갑 대상 최종 피해량 +35%
+      const isGiantTarget = Boolean(
+        enemy.isBoss ||
+        enemy.armored ||
+        enemy.lead ||
+        (enemy.def && (enemy.def.isElite || enemy.def.isBoss || enemy.def.armored || enemy.def.lead))
+      );
+      const isSingleHit = Boolean(
+        !isAoE &&
+        !isDoT &&
+        killerTower &&
+        !killerTower.isNonCombat() &&
+        typeof killerTower.isSingleTargetAttack === 'function' &&
+        killerTower.isSingleTargetAttack()
+      );
+      if (isSingleHit && isGiantTarget) {
+        const bonus = typeof CONST.SINGLE_BOSS_ELITE_BONUS === 'number' ? CONST.SINGLE_BOSS_ELITE_BONUS : 0.35;
+        effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 + bonus)));
       }
 
       // 보스 액티브 보호막 선흡수
@@ -7684,6 +7716,15 @@
         if (lv1.summon) traits.push('🐉 소환·관통');
         if (traits.length === 0) traits.push(`✨ ${def.role || '특수 서포트'}`);
       } else {
+        const isLv1AoE = (lv1.splash || 0) > 0;
+        const aoeCap = typeof CONST.AOE_MAX_TARGETS === 'number' ? CONST.AOE_MAX_TARGETS : 6;
+        const bossBonusPct = Math.round((typeof CONST.SINGLE_BOSS_ELITE_BONUS === 'number' ? CONST.SINGLE_BOSS_ELITE_BONUS : 0.35) * 100);
+        if (isLv1AoE) {
+          traits.push({ text: `💥 최대 ${aoeCap}기 타격`, cls: 'aoe-cap' });
+        } else {
+          traits.push({ text: `🎯 보스 추가 피해 +${bossBonusPct}%`, cls: 'boss-killer' });
+        }
+
         const lpLv = findLv((l) => l.leadPierce || l.armorPierce);
         const flyLv = findLv((l) => l.flyingDetect);
         const hidLv = findLv((l) => l.hiddenDetect);
@@ -7701,12 +7742,11 @@
           if (flyLv === 1) traits.push('🦇 대공 가능');
           if (hidLv === 1) traits.push('👁️ 은신 감지');
         }
-        if (traits.length < 2 && burnLv > 0) traits.push(burnLv === 1 ? '🔥 화상 도트' : `🔥 화상(Lv.${burnLv})`);
-        if (traits.length < 2 && stunLv > 0) traits.push(stunLv === 1 ? '💫 충격 기절' : `💫 기절(Lv.${stunLv})`);
-        if (traits.length < 2 && (lv1.fireRate || 0) >= 1.4) traits.push('⚡ 고속 연사');
-        if (traits.length < 2 && flyLv > 1) traits.push(`🦇 대공(Lv.${flyLv})`);
-        if (traits.length < 2 && hidLv > 1) traits.push(`👁️ 은신(Lv.${hidLv})`);
-        if (traits.length === 0) traits.push(`⚔️ ${def.role || '전투 타워'}`);
+        if (traits.length < 3 && burnLv > 0) traits.push(burnLv === 1 ? '🔥 화상 도트' : `🔥 화상(Lv.${burnLv})`);
+        if (traits.length < 3 && stunLv > 0) traits.push(stunLv === 1 ? '💫 충격 기절' : `💫 기절(Lv.${stunLv})`);
+        if (traits.length < 3 && (lv1.fireRate || 0) >= 1.4 && !isLv1AoE) traits.push('⚡ 고속 연사');
+        if (traits.length < 3 && flyLv > 1) traits.push(`🦇 대공(Lv.${flyLv})`);
+        if (traits.length < 3 && hidLv > 1) traits.push(`👁️ 은신(Lv.${hidLv})`);
       }
 
       let statsText = '';
@@ -7720,11 +7760,21 @@
         if (lv1.range) parts.push(`🎯 반경 ${lv1.range}`);
         statsText = parts.join(' · ') || `🎯 반경 ${lv1.range || 0}`;
       } else {
-        statsText = `⚔️ 공격력 ${lv1.damage || 0} · 🎯 사거리 ${lv1.range || 0} · ⏱️ 공속 ${(lv1.fireRate || 0).toFixed(2)}/s`;
+        const isLv1AoE = (lv1.splash || 0) > 0;
+        const aoeRateMult = isLv1AoE ? (typeof CONST.AOE_FIRE_RATE_MULT === 'number' ? CONST.AOE_FIRE_RATE_MULT : 0.85) : 1;
+        const dispRate = (lv1.fireRate || 0) * aoeRateMult;
+        statsText = `⚔️ 공격력 ${lv1.damage || 0} · 🎯 사거리 ${lv1.range || 0} · ⏱️ 공속 ${dispRate.toFixed(2)}/s`;
       }
 
       const costText = cantAfford ? `🪙 ${effCost} (부족)` : `🪙 ${effCost}`;
-      const traitsHtml = traits.slice(0, 3).map((t) => `<span class="pp-trait-pill">${this.escapeHtml(t)}</span>`).join('');
+      const traitsHtml = traits
+        .slice(0, 3)
+        .map((t) => {
+          const text = typeof t === 'string' ? t : t.text;
+          const extraCls = typeof t === 'object' && t.cls ? ` ${t.cls}` : '';
+          return `<span class="pp-trait-pill${extraCls}">${this.escapeHtml(text)}</span>`;
+        })
+        .join('');
 
       box.innerHTML = `
         <div class="pp-row pp-row-top">
@@ -7806,6 +7856,23 @@
       const chips = [];
       if (evo) chips.push({ text: `✨ ${evo.name}`, cls: 'unlock' });
       if (t.stunTimer > 0) chips.push({ text: `⚡ 기절 (${t.stunTimer.toFixed(1)}s)`, cls: 'unlock' });
+      if (!t.isNonCombat()) {
+        if (t.isAoEAttack()) {
+          const cap = typeof CONST.AOE_MAX_TARGETS === 'number' ? CONST.AOE_MAX_TARGETS : 6;
+          chips.push({
+            text: `💥 최대 ${cap}기 타격`,
+            cls: 'aoe-cap',
+            title: `폭발 중심 반경 50% 이내 100% 피해 · 바깥쪽 60% 피해 (최대 ${cap}마리)`,
+          });
+        } else {
+          const pct = Math.round((typeof CONST.SINGLE_BOSS_ELITE_BONUS === 'number' ? CONST.SINGLE_BOSS_ELITE_BONUS : 0.35) * 100);
+          chips.push({
+            text: `🎯 보스 추가 피해 +${pct}%`,
+            cls: 'boss-killer',
+            title: `거대 표적 추격: 보스·중장갑/강철 대상 최종 피해량 +${pct}%`,
+          });
+        }
+      }
       if (t.onCliff && !t.isNonCombat()) chips.push({ text: '⛰️ 고지대(+10%)', cls: 'unlock' });
       if (!t.isNonCombat() && t.hasFlyingDetect()) chips.push({ text: '🪽 대공', cls: '' });
       if (!t.isNonCombat() && t.hasHiddenDetect()) {
@@ -7868,6 +7935,7 @@
           const span = document.createElement('span');
           span.className = `trait-chip ${c.cls}`;
           span.textContent = c.text;
+          if (c.title) span.title = c.title;
           this.el.inspBadges.appendChild(span);
         }
       } else {
@@ -9300,28 +9368,41 @@
           this.sound.splash();
         }
 
-        const splashEdgeMult = typeof CONST.SPLASH_EDGE_MULT === 'number' ? CONST.SPLASH_EDGE_MULT : 0.55;
-        for (const e of [...this.enemies]) {
+        const maxTargets = typeof CONST.AOE_MAX_TARGETS === 'number' ? CONST.AOE_MAX_TARGETS : 6;
+        const innerRatio = typeof CONST.SPLASH_INNER_RATIO === 'number' ? CONST.SPLASH_INNER_RATIO : 0.5;
+        const splashEdgeMult = typeof CONST.SPLASH_EDGE_MULT === 'number' ? CONST.SPLASH_EDGE_MULT : 0.60;
+
+        // 중심부에서 가장 가까운 적 최대 6마리까지만 타격 (AoE Cap)
+        const hits = [];
+        for (const e of this.enemies) {
           if (e.dead) continue;
           const dist = Math.hypot(e.x - p.targetX, e.y - p.targetY);
           if (dist <= p.splash + e.radius) {
-            if (p.slowFactor) {
-              const slowDur = !this.simMode && e.isBoss && this.hasMasterPerk('off_pierce_dmg')
-                ? p.slowDuration * 1.20
-                : p.slowDuration;
-              e.slowFactor = Math.min(e.slowFactor, p.slowFactor);
-              e.slowTimer = Math.max(e.slowTimer, slowDur);
-            }
-            if (p.stunChance && this.rand() < p.stunChance) {
-              e.stunTimer = Math.max(e.stunTimer, p.stunDuration || 0.4);
-            }
-            if (p.shredOnHit > 0) this.applyArmorShred(e, p.shredOnHit);
-            this.applyBurnIfAny(e, p);
-            const isCenterTarget = e === p.target || dist <= 1e-6;
-            const distRatio = p.splash > 0 ? Math.min(1, Math.max(0, dist / p.splash)) : 0;
-            const falloffMult = isCenterTarget ? 1.0 : (1.0 - (1.0 - splashEdgeMult) * distRatio);
-            this.damageEnemy(e, p.damage * falloffMult, p.tower, { ...hitOpts, isSpecial: p.isCrit && e === p.target });
+            hits.push({ e, dist, sortDist: e === p.target ? -1 : dist });
           }
+        }
+        hits.sort((a, b) => a.sortDist - b.sortDist);
+        const cappedHits = hits.slice(0, maxTargets);
+
+        for (const { e, dist } of cappedHits) {
+          if (e.dead) continue;
+          if (p.slowFactor) {
+            const slowDur = !this.simMode && e.isBoss && this.hasMasterPerk('off_pierce_dmg')
+              ? p.slowDuration * 1.20
+              : p.slowDuration;
+            e.slowFactor = Math.min(e.slowFactor, p.slowFactor);
+            e.slowTimer = Math.max(e.slowTimer, slowDur);
+          }
+          if (p.stunChance && this.rand() < p.stunChance) {
+            e.stunTimer = Math.max(e.stunTimer, p.stunDuration || 0.4);
+          }
+          if (p.shredOnHit > 0) this.applyArmorShred(e, p.shredOnHit);
+          this.applyBurnIfAny(e, p);
+          // 중심 반경 50% 이내 100% 피해, 바깥 50~100% 가장자리 60% 피해
+          const isCenterTarget = e === p.target || dist <= 1e-6;
+          const distRatio = p.splash > 0 ? dist / p.splash : 0;
+          const falloffMult = (isCenterTarget || distRatio <= innerRatio) ? 1.0 : splashEdgeMult;
+          this.damageEnemy(e, p.damage * falloffMult, p.tower, { ...hitOpts, isAoE: true, isSpecial: p.isCrit && e === p.target });
         }
       } else if (p.target && !p.target.dead) {
         if (p.isCrit) {
@@ -9332,7 +9413,7 @@
         }
         if (p.shredOnHit > 0) this.applyArmorShred(p.target, p.shredOnHit);
         this.applyBurnIfAny(p.target, p);
-        this.damageEnemy(p.target, p.damage, p.tower, { ...hitOpts, isSpecial: p.isCrit });
+        this.damageEnemy(p.target, p.damage, p.tower, { ...hitOpts, isAoE: false, isSpecial: p.isCrit });
       }
     }
 
