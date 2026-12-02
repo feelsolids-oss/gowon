@@ -19,6 +19,9 @@
     ACHIEVEMENTS,
     RESEARCH_BRANCHES,
     RESEARCH_NODES,
+    RESEARCH_MAX_LEVEL,
+    RESEARCH_MASTER_MAX_SLOTS,
+    RESEARCH_COSTS,
     JINAN_REGIONS,
     JINAN_SCHOOLS,
     normalizeJinanSchool,
@@ -324,10 +327,14 @@
       const base = this.getStats().range;
       if (this.getDef().isFarm) return base;
       if (this.getDef().isSupport) {
-        return Math.round(base * (this.researchSupportRangeMult || 1));
+        return Math.round(base * (this.researchRangeMult || this.researchSupportRangeMult || 1));
       }
       const cliffBonus = this.onCliff ? CONST.CLIFF_RANGE_BONUS : 0;
-      return Math.round(base * (1 + this.rangeBuff + cliffBonus + (this.commanderRangeBuff || 0)));
+      return Math.round(
+        base *
+        (1 + this.rangeBuff + cliffBonus + (this.commanderRangeBuff || 0)) *
+        (this.researchRangeMult || 1)
+      );
     }
 
     getEffectiveDamage() {
@@ -344,7 +351,8 @@
         base *
         (1 + this.fireRateBuff + (this.commanderBuff || 0) + (this.ultFireRateBuff || 0) + (this.spaBuff || 0)) *
         (this.waveFireRateMult || 1) *
-        (this.researchFireRateMult || 1)
+        (this.researchFireRateMult || 1) *
+        (this.rapidFormationMult || 1)
       );
     }
 
@@ -605,11 +613,35 @@
         ? { ...profile.achievements }
         : {};
 
+      const maxResLv = RESEARCH_MAX_LEVEL || 5;
+      const maxMasterSlots = RESEARCH_MASTER_MAX_SLOTS || 2;
       const validResearchIds = new Set((RESEARCH_NODES || []).map((n) => n.id));
-      const savedResearch = profile && Array.isArray(profile.research)
-        ? profile.research.filter((id) => validResearchIds.has(id))
+      this.researchLevels = {};
+      if (profile && profile.researchLevels && typeof profile.researchLevels === 'object' && !Array.isArray(profile.researchLevels)) {
+        for (const [id, lv] of Object.entries(profile.researchLevels)) {
+          if (!validResearchIds.has(id)) continue;
+          const clamped = Math.max(0, Math.min(maxResLv, Math.floor(Number(lv) || 0)));
+          if (clamped > 0) this.researchLevels[id] = clamped;
+        }
+      } else if (profile && Array.isArray(profile.research)) {
+        // 기존 단발성 연구 배열 세이브 -> 투자 손실 방지를 위해 Lv.2로 자동 승격 마이그레이션
+        for (const id of profile.research) {
+          if (validResearchIds.has(id)) this.researchLevels[id] = 2;
+        }
+      } else if (profile && profile.research && typeof profile.research === 'object') {
+        for (const [id, flag] of Object.entries(profile.research)) {
+          if (flag && validResearchIds.has(id)) this.researchLevels[id] = 2;
+        }
+      }
+      // 하위 호환용 Set 유지
+      this.research = new Set(Object.keys(this.researchLevels).filter((id) => (this.researchLevels[id] || 0) > 0));
+
+      const rawEquippedPerks = profile && Array.isArray(profile.equippedMasterPerks)
+        ? profile.equippedMasterPerks
         : [];
-      this.research = new Set(savedResearch);
+      this.equippedMasterPerks = [...new Set(rawEquippedPerks)]
+        .filter((id) => validResearchIds.has(id) && (this.researchLevels[id] || 0) >= maxResLv)
+        .slice(0, maxMasterSlots);
 
       const rawStats = profile && profile.stats && typeof profile.stats === 'object' ? profile.stats : {};
       this.stats = {
@@ -620,16 +652,38 @@
         evolutionsCount: typeof rawStats.evolutionsCount === 'number' ? rawStats.evolutionsCount : 0,
         bestWave: typeof rawStats.bestWave === 'number' ? rawStats.bestWave : 0,
         dailyClears: typeof rawStats.dailyClears === 'number' ? rawStats.dailyClears : 0,
+        gamesPlayed: typeof rawStats.gamesPlayed === 'number'
+          ? rawStats.gamesPlayed
+          : Math.max(this.clearedMaps.size, this.clearedModes.size),
+        totalWavesCleared: typeof rawStats.totalWavesCleared === 'number'
+          ? rawStats.totalWavesCleared
+          : (typeof rawStats.bestWave === 'number' ? rawStats.bestWave : 0),
       };
 
-      // 5단계 성장형 업적 + 누적 별 마일스톤 + 초월 업적 + 장착 칭호 복원
+      // 3중 보상 루프 업적(반복 수확 + 다단계 티어 + 전술 체험 + 마일스톤 + 초월 + 칭호) 복원
       const rawAchProg = profile && profile.achProgress && typeof profile.achProgress === 'object' ? profile.achProgress : {};
+      const rawHC = rawAchProg.harvestCounters && typeof rawAchProg.harvestCounters === 'object' ? rawAchProg.harvestCounters : {};
+      const rawHCl = rawAchProg.harvestClaimed && typeof rawAchProg.harvestClaimed === 'object' ? rawAchProg.harvestClaimed : {};
       this.achProgress = {
         claimedTiers: rawAchProg.claimedTiers && typeof rawAchProg.claimedTiers === 'object' ? { ...rawAchProg.claimedTiers } : {},
         claimedMilestones: Array.isArray(rawAchProg.claimedMilestones) ? [...new Set(rawAchProg.claimedMilestones)] : [],
         claimedTrans: Array.isArray(rawAchProg.claimedTrans) ? [...new Set(rawAchProg.claimedTrans)] : [],
+        claimedTactical: Array.isArray(rawAchProg.claimedTactical) ? [...new Set(rawAchProg.claimedTactical)] : [],
         equippedTitle: typeof rawAchProg.equippedTitle === 'string' ? rawAchProg.equippedTitle : '',
         transFlags: rawAchProg.transFlags && typeof rawAchProg.transFlags === 'object' ? { ...rawAchProg.transFlags } : {},
+        tacticalFlags: rawAchProg.tacticalFlags && typeof rawAchProg.tacticalFlags === 'object' ? { ...rawAchProg.tacticalFlags } : {},
+        harvestCounters: {
+          kills: Math.max(0, Math.floor(Number(rawHC.kills) || 0)),
+          waves: Math.max(0, Math.floor(Number(rawHC.waves) || 0)),
+          builds: Math.max(0, Math.floor(Number(rawHC.builds) || 0)),
+          skills: Math.max(0, Math.floor(Number(rawHC.skills) || 0)),
+        },
+        harvestClaimed: {
+          kills: Math.max(0, Math.floor(Number(rawHCl.kills) || 0)),
+          waves: Math.max(0, Math.floor(Number(rawHCl.waves) || 0)),
+          builds: Math.max(0, Math.floor(Number(rawHCl.builds) || 0)),
+          skills: Math.max(0, Math.floor(Number(rawHCl.skills) || 0)),
+        },
       };
       try {
         if (this.achProgress.equippedTitle) {
@@ -811,9 +865,21 @@
         records: this.records || {},
         blitzStars: this.blitzStars ? { ...this.blitzStars } : {},
         achievements: this.achievements || {},
-        achProgress: this.achProgress || { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} },
+        achProgress: this.achProgress || {
+          claimedTiers: {},
+          claimedMilestones: [],
+          claimedTrans: [],
+          claimedTactical: [],
+          equippedTitle: '',
+          transFlags: {},
+          tacticalFlags: {},
+          harvestCounters: { kills: 0, waves: 0, builds: 0, skills: 0 },
+          harvestClaimed: { kills: 0, waves: 0, builds: 0, skills: 0 },
+        },
         research: this.research ? [...this.research] : [],
-        stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0, lv6Count: 0, evolutionsCount: 0 },
+        researchLevels: this.researchLevels ? { ...this.researchLevels } : {},
+        equippedMasterPerks: Array.isArray(this.equippedMasterPerks) ? [...this.equippedMasterPerks] : [],
+        stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0, lv6Count: 0, evolutionsCount: 0, gamesPlayed: 0, totalWavesCleared: 0 },
         daily: this.daily || null,
         soundOn: typeof this.soundOn === 'boolean' ? this.soundOn : true,
         soundVolume: typeof this.soundVolume === 'number' ? this.soundVolume : 70,
@@ -917,25 +983,62 @@
         .catch(() => {});
     }
 
+    ensureAchProgress() {
+      if (!this.achProgress || typeof this.achProgress !== 'object') {
+        this.achProgress = {};
+      }
+      if (!this.achProgress.claimedTiers) this.achProgress.claimedTiers = {};
+      if (!Array.isArray(this.achProgress.claimedMilestones)) this.achProgress.claimedMilestones = [];
+      if (!Array.isArray(this.achProgress.claimedTrans)) this.achProgress.claimedTrans = [];
+      if (!Array.isArray(this.achProgress.claimedTactical)) this.achProgress.claimedTactical = [];
+      if (!this.achProgress.transFlags) this.achProgress.transFlags = {};
+      if (!this.achProgress.tacticalFlags) this.achProgress.tacticalFlags = {};
+      if (!this.achProgress.harvestCounters) this.achProgress.harvestCounters = { kills: 0, waves: 0, builds: 0, skills: 0 };
+      if (!this.achProgress.harvestClaimed) this.achProgress.harvestClaimed = { kills: 0, waves: 0, builds: 0, skills: 0 };
+      return this.achProgress;
+    }
+
+    addHarvestProgress(key, delta = 1) {
+      if (this.simMode || !delta || delta <= 0) return;
+      const ap = this.ensureAchProgress();
+      ap.harvestCounters[key] = Math.max(0, Math.floor(Number(ap.harvestCounters[key]) || 0)) + delta;
+      if (key === 'waves' && this.stats) {
+        this.stats.totalWavesCleared = (this.stats.totalWavesCleared || 0) + delta;
+      }
+    }
+
+    markTacticalFlag(flagName) {
+      if (this.simMode || !flagName) return;
+      const ap = this.ensureAchProgress();
+      ap.tacticalFlags[flagName] = true;
+    }
+
     getAchievementContext() {
       const kb = (this.stats && this.stats.killsByType) || {};
       let stageStars = 0;
       let maxRecWave = 0;
+      let hasNormalClear = false;
+      let hasHellClear = false;
       for (const diffMap of Object.values(this.records || {})) {
         if (!diffMap || typeof diffMap !== 'object') continue;
-        for (const rec of Object.values(diffMap)) {
+        for (const [dId, rec] of Object.entries(diffMap)) {
           if (!rec) continue;
-          stageStars += Math.max(0, Math.min(3, Number(rec.stars) || 0));
+          const st = Math.max(0, Math.min(3, Number(rec.stars) || 0));
+          stageStars += st;
           if ((rec.bestWave || 0) > maxRecWave) maxRecWave = rec.bestWave;
+          if (st >= 1 && (dId === 'normal' || dId === 'molten')) hasNormalClear = true;
+          if (st >= 1 && (dId === 'hell' || dId === 'fallen')) hasHellClear = true;
         }
       }
       const cloudWave = this.cloud && this.cloud.profile ? Number(this.cloud.profile.best_wave || 0) : 0;
+      const cloudGames = this.cloud && this.cloud.profile ? Number(this.cloud.profile.games_played || 0) : 0;
       const bestWave = Math.max(maxRecWave, (this.stats && this.stats.bestWave) || 0, cloudWave);
       const dailyClears = Math.max(
         (this.stats && this.stats.dailyClears) || 0,
         (this.daily && this.daily.streak) || 0,
         this.achievements && this.achievements.comp_daily_clear ? 1 : 0
       );
+      const blitzClearCount = Object.values(this.blitzStars || {}).filter((v) => Number(v) >= 1).length;
       return {
         totalKills: kb.total || 0,
         bossKills: kb.boss || 0,
@@ -948,7 +1051,14 @@
         lv6Count: (this.stats && this.stats.lv6Count) || 0,
         evolutionsCount: (this.stats && this.stats.evolutionsCount) || 0,
         dailyClears,
+        gamesPlayed: Math.max((this.stats && this.stats.gamesPlayed) || 0, cloudGames, this.clearedMaps ? this.clearedMaps.size : 0),
+        totalWavesCleared: Math.max((this.stats && this.stats.totalWavesCleared) || 0, bestWave),
+        noLeakWins: (this.stats && this.stats.noLeakWins) || 0,
+        blitzClearCount,
+        hasNormalClear,
+        hasHellClear,
         transFlags: (this.achProgress && this.achProgress.transFlags) || {},
+        tacticalFlags: (this.achProgress && this.achProgress.tacticalFlags) || {},
       };
     }
 
@@ -957,15 +1067,115 @@
       return AchievementSystem.computeState(this.getAchievementContext(), this.achProgress || {});
     }
 
+    claimHarvestReward(harvestId) {
+      const st = this.getAchievementState();
+      if (!st || !Array.isArray(st.harvestStates)) return false;
+      const item = st.harvestStates.find((x) => x.def.id === harvestId);
+      if (!item || !item.canClaim) return false;
+      const ap = this.ensureAchProgress();
+      ap.harvestClaimed[harvestId] = (ap.harvestClaimed[harvestId] || 0) + item.readyCycles;
+      this.lobbyCoins += item.claimableCoins;
+      this.saveProfile();
+      this.sound.coin();
+      this.showLobbyToast(`🌾 [${item.def.name}] ${item.readyCycles}회 수확 완료! 💰+${item.claimableCoins} (이월 ${item.remainder}/${item.def.step}${item.def.unit})`);
+      this.renderLobby();
+      return true;
+    }
+
+    claimTacticalMission(missionId) {
+      const st = this.getAchievementState();
+      if (!st || !Array.isArray(st.tacticalStates)) return false;
+      const item = st.tacticalStates.find((x) => x.def.id === missionId);
+      if (!item || !item.canClaim) return false;
+      const ap = this.ensureAchProgress();
+      if (!ap.claimedTactical.includes(missionId)) ap.claimedTactical.push(missionId);
+      this.lobbyCoins += item.def.reward || 0;
+      this.saveProfile();
+      this.sound.upgrade();
+      this.showLobbyToast(`🎯 전술 업적 [${item.def.name}] 수령! 💰+${item.def.reward} · ★+${item.def.stars || 1}`);
+      this.renderLobby();
+      return true;
+    }
+
+    claimAllAchievements() {
+      const ap = this.ensureAchProgress();
+      let totalCoins = 0;
+      let totalStarsGain = 0;
+      let claimedItems = 0;
+
+      // 마일스톤 연쇄 해금까지 포함해 최대 3회 패스
+      for (let pass = 0; pass < 3; pass++) {
+        const st = this.getAchievementState();
+        if (!st || st.claimableCount <= 0) break;
+        let passClaimed = 0;
+
+        for (const h of st.harvestStates || []) {
+          if (!h.canClaim) continue;
+          ap.harvestClaimed[h.def.id] = (ap.harvestClaimed[h.def.id] || 0) + h.readyCycles;
+          totalCoins += h.claimableCoins;
+          claimedItems += h.readyCycles;
+          passClaimed += h.readyCycles;
+        }
+        for (const t of st.trackStates || []) {
+          if (!t.canClaim || t.claimableSteps <= 0) continue;
+          ap.claimedTiers[t.def.id] = t.claimedTier + t.claimableSteps;
+          totalCoins += t.claimableCoins;
+          totalStarsGain += t.claimableSteps;
+          claimedItems += t.claimableSteps;
+          passClaimed += t.claimableSteps;
+        }
+        for (const tm of st.tacticalStates || []) {
+          if (!tm.canClaim) continue;
+          if (!ap.claimedTactical.includes(tm.def.id)) ap.claimedTactical.push(tm.def.id);
+          totalCoins += tm.def.reward || 0;
+          totalStarsGain += tm.def.stars || 1;
+          claimedItems += 1;
+          passClaimed += 1;
+        }
+        for (const ts of st.transStates || []) {
+          if (!ts.canClaim) continue;
+          if (!ap.claimedTrans.includes(ts.def.id)) ap.claimedTrans.push(ts.def.id);
+          totalCoins += ts.def.reward || 0;
+          totalStarsGain += ts.def.stars || 3;
+          claimedItems += 1;
+          passClaimed += 1;
+        }
+        for (const ms of st.milestoneStates || []) {
+          if (!ms.canClaim) continue;
+          if (!ap.claimedMilestones.includes(ms.def.id)) ap.claimedMilestones.push(ms.def.id);
+          totalCoins += ms.def.coins || 0;
+          if (ms.def.titleId && !ap.equippedTitle) {
+            ap.equippedTitle = ms.def.titleId;
+            try { localStorage.setItem('gowon_equipped_title_v1', ms.def.titleId); } catch (_) {}
+            if (this.cloud && this.cloud.isLoggedIn() && typeof this.cloud.syncHonorTitle === 'function') {
+              this.cloud.syncHonorTitle(ms.def.titleId);
+            }
+          }
+          claimedItems += 1;
+          passClaimed += 1;
+        }
+        if (passClaimed === 0) break;
+      }
+
+      if (claimedItems <= 0) return { ok: false, claimedItems: 0, totalCoins: 0 };
+      this.lobbyCoins += totalCoins;
+      this.saveProfile();
+      this.sound.victory();
+      const starPart = totalStarsGain > 0 ? ` · ★+${totalStarsGain}` : '';
+      this.showLobbyToast(`🎁 보상 ${claimedItems}건 일괄 수령 완료! 💰+${totalCoins.toLocaleString()}${starPart}`);
+      this.renderLobby();
+      return { ok: true, claimedItems, totalCoins, totalStarsGain };
+    }
+
     claimTieredAchievement(trackId) {
       const st = this.getAchievementState();
       if (!st) return false;
       const item = st.trackStates.find((x) => x.def.id === trackId);
       if (!item || !item.canClaim) return false;
 
-      if (!this.achProgress) this.achProgress = { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} };
+      const ap = this.ensureAchProgress();
       const newTier = item.claimedTier + 1;
-      this.achProgress.claimedTiers[trackId] = newTier;
+      ap.claimedTiers[trackId] = newTier;
       this.lobbyCoins += item.nextReward;
       this.saveProfile();
       this.sound.upgrade();
@@ -1039,25 +1249,91 @@
       return true;
     }
 
+    getResearchLevel(nodeId) {
+      if (!this.researchLevels || typeof this.researchLevels !== 'object') return 0;
+      const maxLv = RESEARCH_MAX_LEVEL || 5;
+      return Math.max(0, Math.min(maxLv, Math.floor(Number(this.researchLevels[nodeId]) || 0)));
+    }
+
+    getTotalResearchLevels() {
+      let sum = 0;
+      for (const node of RESEARCH_NODES || []) {
+        sum += this.getResearchLevel(node.id);
+      }
+      return sum;
+    }
+
+    getMaxResearchLevels() {
+      const maxLv = RESEARCH_MAX_LEVEL || 5;
+      return (Array.isArray(RESEARCH_NODES) ? RESEARCH_NODES.length : 9) * maxLv;
+    }
+
+    hasMasterPerk(nodeId) {
+      if (this.simMode) return false;
+      const maxLv = RESEARCH_MAX_LEVEL || 5;
+      return Boolean(
+        Array.isArray(this.equippedMasterPerks) &&
+        this.equippedMasterPerks.includes(nodeId) &&
+        this.getResearchLevel(nodeId) >= maxLv
+      );
+    }
+
+    toggleMasterPerk(nodeId) {
+      const maxLv = RESEARCH_MAX_LEVEL || 5;
+      const maxSlots = RESEARCH_MASTER_MAX_SLOTS || 2;
+      const node = (RESEARCH_NODES || []).find((n) => n.id === nodeId);
+      if (!node || !node.masterPerk) return { ok: false, reason: 'invalid' };
+      if (this.getResearchLevel(nodeId) < maxLv) {
+        this.sound.error();
+        this.showLobbyToast(`🔒 [${node.name}] Lv.${maxLv} 달성 시 마스터 특성 [${node.masterPerk.name}]이 해금됩니다!`);
+        return { ok: false, reason: 'not_max_level' };
+      }
+      if (!Array.isArray(this.equippedMasterPerks)) this.equippedMasterPerks = [];
+      const idx = this.equippedMasterPerks.indexOf(nodeId);
+      if (idx !== -1) {
+        this.equippedMasterPerks.splice(idx, 1);
+        this.sound.sell();
+        this.showLobbyToast(`🔬 마스터 특성 [${node.masterPerk.name}] 장착 해제`);
+      } else {
+        if (this.equippedMasterPerks.length >= maxSlots) {
+          this.sound.error();
+          this.showLobbyToast(`🔬 마스터 특성은 최대 ${maxSlots}개 슬롯까지 장착할 수 있어요! 기존 특성을 먼저 해제해 주세요.`);
+          return { ok: false, reason: 'slots_full' };
+        }
+        this.equippedMasterPerks.push(nodeId);
+        this.sound.upgrade();
+        this.showLobbyToast(`✨ 마스터 특성 [${node.masterPerk.name}] 장착 완료! (${this.equippedMasterPerks.length}/${maxSlots})`);
+      }
+      this.saveProfile();
+      this.renderLobby();
+      return { ok: true, equipped: [...this.equippedMasterPerks] };
+    }
+
     getResearchBonuses() {
       const zero = {
         startCashAdd: 0,
         sellRateAdd: 0,
         firstPlaceDiscount: 0,
+        waveBonusAdd: 0,
         allFireRateMult: 0,
         allDamageMult: 0,
         dotDamageMult: 0,
         pierceDamageMult: 0,
+        bossArmorDamageMult: 0,
         maxLivesAdd: 0,
+        allRangeMult: 0,
         supportRangeMult: 0,
         skillCooldownReduce: 0,
       };
       if (this.simMode) return zero;
-      if (this.research && Array.isArray(RESEARCH_NODES)) {
+      if (Array.isArray(RESEARCH_NODES)) {
         for (const node of RESEARCH_NODES) {
-          if (!this.research.has(node.id) || !node.effect) continue;
-          for (const [k, v] of Object.entries(node.effect)) {
-            if (typeof zero[k] === 'number') zero[k] += v;
+          const lv = this.getResearchLevel(node.id);
+          if (lv <= 0 || !node.perLevel) continue;
+          for (const [k, perVal] of Object.entries(node.perLevel)) {
+            if (typeof zero[k] === 'number') {
+              zero[k] = Math.round((zero[k] + perVal * lv) * 10000) / 10000;
+            }
           }
         }
       }
@@ -1076,12 +1352,16 @@
 
     syncResearchToTowers() {
       const rb = this.getResearchBonuses();
+      const extraSightRange = this.hasMasterPerk('def_support_range') ? 0.05 : 0;
+      const rapidMult = this.rapidFormationTimer > 0 && this.hasMasterPerk('off_fire_rate') ? 1.15 : 1;
       for (const t of this.towers) {
         const def = t.getDef();
         t.researchFireRateMult = 1 + rb.allFireRateMult;
+        t.rapidFormationMult = rapidMult;
         const isPierceTag = def.family === 'C' || t.hasLeadPierce() || t.hasArmorPierce();
-        t.researchDamageMult = 1 + (rb.allDamageMult || 0) + (isPierceTag ? rb.pierceDamageMult : 0);
-        t.researchSupportRangeMult = def.isSupport ? 1 + rb.supportRangeMult : 1;
+        t.researchDamageMult = 1 + (rb.allDamageMult || 0) + (isPierceTag ? (rb.pierceDamageMult || 0) : 0);
+        t.researchRangeMult = 1 + (rb.allRangeMult || 0) + extraSightRange;
+        t.researchSupportRangeMult = def.isSupport ? 1 + (rb.allRangeMult || 0) + (rb.supportRangeMult || 0) + extraSightRange : 1;
       }
     }
 
@@ -1099,24 +1379,39 @@
       if (!Array.isArray(RESEARCH_NODES)) return { ok: false, reason: 'no_nodes' };
       const node = RESEARCH_NODES.find((n) => n.id === nodeId);
       if (!node) return { ok: false, reason: 'invalid_node' };
-      if (this.research.has(node.id)) return { ok: false, reason: 'already_unlocked' };
-      if (node.requires && !this.research.has(node.requires)) {
+      const maxLv = node.maxLevel || RESEARCH_MAX_LEVEL || 5;
+      const curLv = this.getResearchLevel(node.id);
+      if (curLv >= maxLv) return { ok: false, reason: 'max_level' };
+      const costs = Array.isArray(node.costs) ? node.costs : (RESEARCH_COSTS || [40, 80, 140, 220, 350]);
+      const cost = costs[curLv] || node.cost || 100;
+      if (this.lobbyCoins < cost) {
         this.sound.error();
-        this.showLobbyToast('🔒 선행 연구를 먼저 완료해야 해금할 수 있어요!');
-        return { ok: false, reason: 'requires_prereq' };
-      }
-      if (this.lobbyCoins < node.cost) {
-        this.sound.error();
-        this.showLobbyToast(`💰 브루코인이 부족해요! (${node.cost} 필요)`);
+        this.showLobbyToast(`💰 브루코인이 부족해요! (${cost} 필요)`);
         return { ok: false, reason: 'no_coins' };
       }
-      this.lobbyCoins -= node.cost;
+      this.lobbyCoins -= cost;
+      const nextLv = curLv + 1;
+      this.researchLevels[node.id] = nextLv;
       this.research.add(node.id);
+
+      let masterNote = '';
+      if (nextLv >= maxLv && node.masterPerk) {
+        const maxSlots = RESEARCH_MASTER_MAX_SLOTS || 2;
+        if (!Array.isArray(this.equippedMasterPerks)) this.equippedMasterPerks = [];
+        if (this.equippedMasterPerks.length < maxSlots && !this.equippedMasterPerks.includes(node.id)) {
+          this.equippedMasterPerks.push(node.id);
+          masterNote = ` · ✨ 마스터 특성 [${node.masterPerk.name}] 자동 장착!`;
+        } else {
+          masterNote = ` · ✨ 마스터 특성 [${node.masterPerk.name}] 해금!`;
+        }
+      }
+
       this.saveProfile();
       this.sound.upgrade();
-      this.showLobbyToast(`🔬 연구 완료: [${node.name}] (${node.desc})`);
+      const effText = typeof node.formatLevelEffect === 'function' ? node.formatLevelEffect(nextLv) : node.desc;
+      this.showLobbyToast(`🔬 [${node.name}] Lv.${nextLv}/${maxLv} 강화! (${effText})${masterNote}`);
       this.renderLobby();
-      return { ok: true, node };
+      return { ok: true, node, level: nextLv };
     }
 
     cacheDOM() {
@@ -1215,6 +1510,7 @@
         summaryMap: document.getElementById('summary-map'),
         summaryDiff: document.getElementById('summary-diff'),
         summaryDeck: document.getElementById('summary-deck'),
+        summaryMasterPerks: document.getElementById('summary-master-perks'),
         btnDeploy: document.getElementById('btn-deploy'),
 
         // 인게임 HUD
@@ -1287,6 +1583,7 @@
         resultDiagnosis: document.getElementById('result-diagnosis'),
         resultDiagLines: document.getElementById('result-diag-lines'),
         resultDiagRecs: document.getElementById('result-diag-recs'),
+        resultRewardNotice: document.getElementById('result-reward-notice'),
         btnRetryRecommended: document.getElementById('btn-retry-recommended'),
         btnShareResult: document.getElementById('btn-share-result'),
         btnSaveCardResult: document.getElementById('btn-save-card-result'),
@@ -1312,6 +1609,7 @@
         exitStatCombat: document.getElementById('exit-stat-combat'),
         exitStatReward: document.getElementById('exit-stat-reward'),
         exitBreakdown: document.getElementById('exit-breakdown'),
+        exitRewardNotice: document.getElementById('exit-reward-notice'),
         btnExitConfirm: document.getElementById('btn-exit-confirm'),
         btnExitCancel: document.getElementById('btn-exit-cancel'),
 
@@ -1464,6 +1762,13 @@
       this.damageCashBank = 0;
       this.firstTowerPlaced = false;
       this.utilityPulseAcc = 0;
+      this.rapidFormationTimer = 0;
+      this.freeRefundSalesLeft = this.hasMasterPerk('eco_sell_refund') ? 2 : 0;
+      this.indomitableUsed = false;
+      this.cmdFirstUltHalfReady = this.hasMasterPerk('def_skill_cd');
+      this.runSkillUses = 0;
+      this.runFamiliesPlaced = new Set();
+      this.runCountedGame = false;
 
       this.wave = 0;
       this.totalKills = 0;
@@ -1838,14 +2143,19 @@
         this.el.lobbyAchCount.textContent = achSt ? `★${achSt.totalStars}` : '★0';
       }
       if (this.el.lobbyAchAlert) {
-        const cnt = achSt ? achSt.claimableCount : 0;
-        this.el.lobbyAchAlert.textContent = String(cnt);
-        this.el.lobbyAchAlert.classList.toggle('hidden', cnt <= 0);
+        const cnt = achSt ? (achSt.claimableCount || 0) : 0;
+        if (cnt > 0) {
+          this.el.lobbyAchAlert.textContent = String(cnt);
+          this.el.lobbyAchAlert.style.display = 'inline-flex';
+          this.el.lobbyAchAlert.classList.remove('hidden');
+        } else {
+          this.el.lobbyAchAlert.textContent = '';
+          this.el.lobbyAchAlert.style.display = 'none';
+          this.el.lobbyAchAlert.classList.add('hidden');
+        }
       }
-      const totalRes = Array.isArray(RESEARCH_NODES) ? RESEARCH_NODES.length : 0;
-      const doneRes = this.research ? this.research.size : 0;
       if (this.el.lobbyResCount) {
-        this.el.lobbyResCount.textContent = `${doneRes}/${totalRes}`;
+        this.el.lobbyResCount.textContent = `${this.getTotalResearchLevels()}/${this.getMaxResearchLevels()}`;
       }
       if (this.el.lobbyFamilyFilters) {
         this.el.lobbyFamilyFilters.classList.toggle(
@@ -1956,70 +2266,8 @@
       } else if (this.activeLobbyTab === 'achievements') {
         this.renderAchievementsTab(achSt);
       } else if (this.activeLobbyTab === 'research') {
-        // 🔬 진안 수호 연구소 (3개 분야 × 3단계 영구 패시브 특성 트리)
-        const branches = Array.isArray(RESEARCH_BRANCHES) ? RESEARCH_BRANCHES : [];
-        const nodes = Array.isArray(RESEARCH_NODES) ? RESEARCH_NODES : [];
-        for (const br of branches) {
-          const col = document.createElement('div');
-          col.className = 'research-branch-col';
-          const brNodes = nodes.filter((n) => n.branch === br.id).sort((a, b) => a.tier - b.tier);
-          const brDone = brNodes.filter((n) => this.research.has(n.id)).length;
-
-          col.innerHTML = `
-            <div class="research-branch-head" style="border-color:${br.color}55;background:${br.color}12">
-              <div class="research-branch-title" style="color:${br.color}">${br.emoji} ${br.name} <span class="research-branch-prog">${brDone}/${brNodes.length}</span></div>
-              <div class="research-branch-desc">${br.desc}</div>
-            </div>
-          `;
-
-          brNodes.forEach((node, idx) => {
-            if (idx > 0) {
-              const conn = document.createElement('div');
-              conn.className = `research-connector${this.research.has(brNodes[idx - 1].id) ? ' active' : ''}`;
-              conn.textContent = '↓';
-              col.appendChild(conn);
-            }
-
-            const unlocked = this.research.has(node.id);
-            const prereqMet = !node.requires || this.research.has(node.requires);
-            const canBuy = !unlocked && prereqMet && this.lobbyCoins >= node.cost;
-            const card = document.createElement('div');
-            card.className = `research-node-card${unlocked ? ' unlocked' : prereqMet ? ' available' : ' locked'}`;
-            card.dataset.researchId = node.id;
-
-            let actionHtml = '';
-            if (unlocked) {
-              actionHtml = '<div class="research-done-tag">✅ 영구 적용 중</div>';
-            } else if (!prereqMet) {
-              actionHtml = `<button class="loadout-buy-btn" disabled>🔒 ${node.tier - 1}단계 연구 필요</button>`;
-            } else {
-              actionHtml = `<button class="loadout-buy-btn" ${canBuy ? '' : 'disabled'}>${
-                canBuy ? `🔬 💰${node.cost} 연구 해금` : `💰 ${node.cost - this.lobbyCoins} 브루코인 부족`
-              }</button>`;
-            }
-
-            card.innerHTML = `
-              <div class="research-node-top">
-                <span class="research-node-emoji">${node.emoji}</span>
-                <div class="research-node-titles">
-                  <div class="research-node-tier">TIER ${node.tier}</div>
-                  <div class="research-node-name">${node.name}</div>
-                </div>
-                <span class="research-node-cost">${unlocked ? '완료' : `💰${node.cost}`}</span>
-              </div>
-              <div class="research-node-desc">${node.desc}</div>
-              ${actionHtml}
-            `;
-
-            const btn = card.querySelector('.loadout-buy-btn');
-            if (btn && !btn.disabled) {
-              btn.addEventListener('click', () => this.unlockResearch(node.id));
-            }
-            col.appendChild(card);
-          });
-
-          this.el.lobbyLoadoutGrid.appendChild(col);
-        }
+        // 🔬 진안 수호 연구소 (3계열 × 3항목 × 최대 Lv.5 = 45Lv + 마스터 특성 2슬롯 장착)
+        this.renderResearchTab();
       } else if (this.activeLobbyTab === 'ranking') {
         this.renderRankingTab();
       }
@@ -2031,6 +2279,24 @@
       this.el.summaryDiff.textContent = this.blitzMode ? `${curDiff.badge} · ⚡ 번개(10W)` : curDiff.badge;
       if (this.el.summaryCommander) {
         this.el.summaryCommander.textContent = this.getCommander().badge;
+      }
+      if (this.el.summaryMasterPerks) {
+        const eqIds = Array.isArray(this.equippedMasterPerks)
+          ? this.equippedMasterPerks.filter((id) => this.getResearchLevel(id) >= (RESEARCH_MAX_LEVEL || 5))
+          : [];
+        if (eqIds.length > 0) {
+          this.el.summaryMasterPerks.classList.remove('hidden');
+          this.el.summaryMasterPerks.innerHTML = eqIds
+            .map((id) => {
+              const nd = (RESEARCH_NODES || []).find((n) => n.id === id);
+              if (!nd || !nd.masterPerk) return '';
+              return `<span class="summary-master-chip" title="${this.escapeHtml(nd.masterPerk.desc)}">${nd.masterPerk.emoji} ${this.escapeHtml(nd.masterPerk.name)}</span>`;
+            })
+            .join('');
+        } else {
+          this.el.summaryMasterPerks.innerHTML = '';
+          this.el.summaryMasterPerks.classList.add('hidden');
+        }
       }
       this.el.summaryDeck.innerHTML = '';
       for (const id of this.loadout) {
@@ -2056,6 +2322,163 @@
         .replace(/"/g, '&quot;');
     }
 
+    renderResearchTab() {
+      const container = this.el.lobbyLoadoutGrid;
+      if (!container) return;
+      const branches = Array.isArray(RESEARCH_BRANCHES) ? RESEARCH_BRANCHES : [];
+      const nodes = Array.isArray(RESEARCH_NODES) ? RESEARCH_NODES : [];
+      const maxLv = RESEARCH_MAX_LEVEL || 5;
+      const maxSlots = RESEARCH_MASTER_MAX_SLOTS || 2;
+      const totalLv = this.getTotalResearchLevels();
+      const maxTotalLv = this.getMaxResearchLevels();
+
+      const shell = document.createElement('div');
+      shell.className = 'research-lab-shell';
+
+      // 1. 상단 [✨ 마스터 특성 장착 슬롯 (최대 2칸)] + 총 연구 레벨 요약
+      const eqIds = Array.isArray(this.equippedMasterPerks)
+        ? this.equippedMasterPerks.filter((id) => this.getResearchLevel(id) >= maxLv)
+        : [];
+      const unlockedMasterNodes = nodes.filter((n) => n.masterPerk && this.getResearchLevel(n.id) >= maxLv);
+
+      const masterBar = document.createElement('section');
+      masterBar.className = 'master-perk-bar';
+      masterBar.innerHTML = `
+        <div class="master-perk-head">
+          <div>
+            <h3 class="master-perk-title">✨ 마스터 특성 장착 슬롯 <span class="master-slot-count">${eqIds.length} / ${maxSlots}</span></h3>
+            <p class="master-perk-sub">항목을 <strong>Lv.${maxLv}</strong>까지 강화하면 고유 마스터 특성이 해금되며, 최대 <strong>${maxSlots}개</strong>를 자유롭게 교체 장착할 수 있어요. (총 연구 <strong>${totalLv}/${maxTotalLv}</strong> · 해금 마스터 <strong>${unlockedMasterNodes.length}/9</strong>)</p>
+          </div>
+        </div>
+        <div class="master-slots-row"></div>
+      `;
+      const slotsRow = masterBar.querySelector('.master-slots-row');
+      for (let i = 0; i < maxSlots; i++) {
+        const eqId = eqIds[i];
+        const nd = eqId ? nodes.find((n) => n.id === eqId) : null;
+        const slotEl = document.createElement('div');
+        slotEl.className = `master-slot-card${nd ? ' filled' : ' empty'}`;
+        if (nd && nd.masterPerk) {
+          slotEl.innerHTML = `
+            <div class="master-slot-top">
+              <span class="master-slot-num">슬롯 ${i + 1}</span>
+              <span class="master-slot-name">${nd.masterPerk.emoji} ${this.escapeHtml(nd.masterPerk.name)}</span>
+              <button type="button" class="master-unequip-btn" title="장착 해제">해제</button>
+            </div>
+            <div class="master-slot-desc">${this.escapeHtml(nd.masterPerk.desc)}</div>
+          `;
+          slotEl.querySelector('.master-unequip-btn').addEventListener('click', () => this.toggleMasterPerk(nd.id));
+        } else {
+          slotEl.innerHTML = `
+            <div class="master-slot-top">
+              <span class="master-slot-num">슬롯 ${i + 1}</span>
+              <span class="master-slot-empty-label">비어 있음</span>
+            </div>
+            <div class="master-slot-desc">${unlockedMasterNodes.length > eqIds.length ? '아래 Lv.5 달성 카드에서 [장착] 버튼을 눌러 특성을 선택하세요!' : `원하는 연구 항목을 Lv.${maxLv}까지 강화해 마스터 특성을 해금해 보세요.`}</div>
+          `;
+        }
+        slotsRow.appendChild(slotEl);
+      }
+      shell.appendChild(masterBar);
+
+      // 2. 3계열 × 3항목 Lv.0~Lv.5 연구 트리 그리드
+      const colsWrap = document.createElement('div');
+      colsWrap.className = 'research-branches-grid';
+
+      for (const br of branches) {
+        const col = document.createElement('div');
+        col.className = 'research-branch-col';
+        const brNodes = nodes.filter((n) => n.branch === br.id).sort((a, b) => a.tier - b.tier);
+        const brLvSum = brNodes.reduce((s, n) => s + this.getResearchLevel(n.id), 0);
+        const brLvMax = brNodes.length * maxLv;
+
+        col.innerHTML = `
+          <div class="research-branch-head" style="border-color:${br.color}55;background:${br.color}12">
+            <div class="research-branch-title" style="color:${br.color}">${br.emoji} ${br.name} <span class="research-branch-prog">${brLvSum}/${brLvMax}</span></div>
+            <div class="research-branch-desc">${br.desc}</div>
+          </div>
+        `;
+
+        for (const node of brNodes) {
+          const curLv = this.getResearchLevel(node.id);
+          const isMax = curLv >= maxLv;
+          const costs = Array.isArray(node.costs) ? node.costs : (RESEARCH_COSTS || [40, 80, 140, 220, 350]);
+          const nextCost = isMax ? 0 : (costs[curLv] || 100);
+          const canBuy = !isMax && this.lobbyCoins >= nextCost;
+          const isMasterEquipped = isMax && eqIds.includes(node.id);
+
+          const curEffText = typeof node.formatLevelEffect === 'function' ? node.formatLevelEffect(curLv) : node.desc;
+          const nextEffText = !isMax && typeof node.formatLevelEffect === 'function' ? node.formatLevelEffect(curLv + 1) : '';
+          const pipsHtml = Array.from({ length: maxLv }, (_, idx) =>
+            `<span class="res-lv-pip${idx < curLv ? ' on' : ''}" style="${idx < curLv ? `background:${br.color}` : ''}"></span>`
+          ).join('');
+
+          const card = document.createElement('div');
+          card.className = `research-node-card${isMax ? ' mastered unlocked' : curLv > 0 ? ' invested available' : ' available'}${isMasterEquipped ? ' perk-equipped' : ''}`;
+          card.dataset.researchId = node.id;
+
+          const masterHtml = node.masterPerk
+            ? `
+              <div class="res-master-box${isMax ? ' unlocked' : ' locked'}${isMasterEquipped ? ' equipped' : ''}">
+                <div class="res-master-head">
+                  <span class="res-master-tag">${isMax ? '✨ Lv.5 마스터' : '🔒 Lv.5 해금'}</span>
+                  <strong>${node.masterPerk.emoji} ${this.escapeHtml(node.masterPerk.name)}</strong>
+                </div>
+                <div class="res-master-desc">${this.escapeHtml(node.masterPerk.desc)}</div>
+                ${
+                  isMax
+                    ? `<button type="button" class="res-master-btn${isMasterEquipped ? ' is-equipped' : ''}">${
+                        isMasterEquipped ? '✅ 장착 중 (클릭해 해제)' : '✨ 마스터 슬롯 장착'
+                      }</button>`
+                    : ''
+                }
+              </div>
+            `
+            : '';
+
+          const upgradeBtnHtml = isMax
+            ? '<div class="research-done-tag">🏆 Lv.5 최대 연구 완료</div>'
+            : `<button type="button" class="loadout-buy-btn res-upgrade-btn" ${canBuy ? '' : 'disabled'}>${
+                canBuy
+                  ? `🔬 Lv.${curLv + 1} 강화 (💰${nextCost})`
+                  : `💰 ${nextCost - this.lobbyCoins} 코인 부족 (필요 ${nextCost})`
+              }</button>`;
+
+          card.innerHTML = `
+            <div class="research-node-top">
+              <span class="research-node-emoji">${node.emoji}</span>
+              <div class="research-node-titles">
+                <div class="research-node-name">${node.name}</div>
+                <div class="res-lv-pips" aria-label="레벨 ${curLv}/${maxLv}">${pipsHtml}<span class="res-lv-label">Lv.${curLv}/${maxLv}</span></div>
+              </div>
+              <span class="research-node-cost">${isMax ? 'MAX' : `💰${nextCost}`}</span>
+            </div>
+            <div class="research-node-desc">
+              <div class="res-cur-effect">${curLv > 0 ? `현재: <strong>${curEffText}</strong>` : `기본: ${node.desc}`}</div>
+              ${nextEffText ? `<div class="res-next-effect">다음 Lv.${curLv + 1}: <strong>${nextEffText}</strong></div>` : ''}
+            </div>
+            ${upgradeBtnHtml}
+            ${masterHtml}
+          `;
+
+          const upBtn = card.querySelector('.res-upgrade-btn');
+          if (upBtn && !upBtn.disabled) {
+            upBtn.addEventListener('click', () => this.unlockResearch(node.id));
+          }
+          const mBtn = card.querySelector('.res-master-btn');
+          if (mBtn) {
+            mBtn.addEventListener('click', () => this.toggleMasterPerk(node.id));
+          }
+          col.appendChild(card);
+        }
+
+        colsWrap.appendChild(col);
+      }
+
+      shell.appendChild(colsWrap);
+      container.appendChild(shell);
+    }
+
     renderAchievementsTab(st) {
       const container = this.el.lobbyLoadoutGrid;
       if (!container || !st || !AchievementSystem) return;
@@ -2063,7 +2486,81 @@
       const shell = document.createElement('div');
       shell.className = 'ach-system-shell';
 
-      // 1. 상단 [🌟 수호자 누적 별 마일스톤 패스] 트랙
+      // 0. 최상단 [🎁 보상 모두 받기] 통합 수확 액션 바
+      const claimAllBar = document.createElement('section');
+      claimAllBar.className = `ach-claimall-bar${st.claimableCount > 0 ? ' has-rewards' : ''}`;
+      const rewardCoinsPreview = st.totalClaimableCoins > 0 ? ` · 💰+${st.totalClaimableCoins.toLocaleString()}` : '';
+      claimAllBar.innerHTML = `
+        <div class="ach-claimall-copy">
+          <strong>${st.claimableCount > 0 ? `🎁 수령 가능한 보상이 ${st.claimableCount}개 있어요!` : '🏅 수호 업적 & 무한 수확 미션'}</strong>
+          <span>${
+            st.claimableCount > 0
+              ? `반복 수확 · 다단계 티어 · 전술 미션 보상을 한 번에 챙기세요${rewardCoinsPreview}`
+              : '매 판 전투 처치·웨이브·강화·스킬 사용이 게이지에 자동 누적되어 브루코인을 수확할 수 있어요!'
+          }</span>
+        </div>
+        <button type="button" id="btn-ach-claim-all" class="ach-claimall-btn"${st.claimableCount > 0 ? '' : ' disabled'}>
+          ${st.claimableCount > 0 ? `🎁 보상 모두 받기 (${st.claimableCount}건${rewardCoinsPreview})` : '🎁 수령할 보상 없음'}
+        </button>
+      `;
+      const allBtn = claimAllBar.querySelector('#btn-ach-claim-all');
+      if (allBtn && !allBtn.disabled) {
+        allBtn.addEventListener('click', () => this.claimAllAchievements());
+      }
+      shell.appendChild(claimAllBar);
+
+      // 1. 상단 고정 영역: 무한 반복 수확 미션 (수호 수확 게이지 4종 · 초과분 자동 이월)
+      if (Array.isArray(st.harvestStates) && st.harvestStates.length > 0) {
+        const harvestHead = document.createElement('div');
+        harvestHead.className = 'ach-section-head harvest';
+        harvestHead.innerHTML = `
+          <h3>🌾 무한 반복 수확 미션 (초과분 자동 이월)</h3>
+          <span>매 판 플레이가 끝없이 브루코인으로 쌓입니다</span>
+        `;
+        shell.appendChild(harvestHead);
+
+        const harvestGrid = document.createElement('div');
+        harvestGrid.className = 'ach-harvest-grid';
+        for (const h of st.harvestStates) {
+          const card = document.createElement('div');
+          card.className = `ach-harvest-card${h.canClaim ? ' claimable' : ''}`;
+          card.dataset.harvest = h.def.id;
+          const pct = h.canClaim ? 100 : h.pct;
+          card.innerHTML = `
+            <div class="harvest-top">
+              <span class="harvest-emoji">${h.def.emoji}</span>
+              <div class="harvest-titles">
+                <div class="harvest-name-row">
+                  <strong>${h.def.name}</strong>
+                  <span class="harvest-reward-pill">💰+${h.def.reward} / ${h.def.step}${h.def.unit}</span>
+                </div>
+                <div class="harvest-desc">${h.def.desc} · 누적 ${h.total.toLocaleString()}${h.def.unit} (${h.claimedCycles}회 수확)</div>
+              </div>
+            </div>
+            <div class="ach-prog-wrap">
+              <div class="ach-prog-bar"><div class="ach-prog-fill harvest-fill" style="width:${pct}%"></div></div>
+              <span class="ach-prog-num">${
+                h.canClaim
+                  ? `${h.readyCycles}회 완료 (+${h.remainder}/${h.def.step} 이월)`
+                  : `${h.remainder} / ${h.def.step}${h.def.unit}`
+              }</span>
+            </div>
+            <div class="harvest-foot">
+              ${
+                h.canClaim
+                  ? `<button type="button" class="ach-claim-btn harvest-claim-btn">🎁 ${h.readyCycles}회 수확하기 (💰+${h.claimableCoins})</button>`
+                  : `<span class="ach-reward-preview">다음 수확까지 ${(h.def.step - h.remainder).toLocaleString()}${h.def.unit} 남음</span>`
+              }
+            </div>
+          `;
+          const cBtn = card.querySelector('.harvest-claim-btn');
+          if (cBtn) cBtn.addEventListener('click', () => this.claimHarvestReward(h.def.id));
+          harvestGrid.appendChild(card);
+        }
+        shell.appendChild(harvestGrid);
+      }
+
+      // 2. [🌟 수호자 누적 별 마일스톤 패스] 트랙
       const maxStars = 120;
       const pct = Math.min(100, Math.round((st.totalStars / maxStars) * 100));
       const mb = st.milestoneBuffs;
@@ -2117,7 +2614,7 @@
       }
       shell.appendChild(msSection);
 
-      // 2. 명예 칭호 장착 바
+      // 3. 명예 칭호 장착 바
       const equipped = (this.achProgress && this.achProgress.equippedTitle) || '';
       const titleSection = document.createElement('section');
       titleSection.className = 'honor-title-panel';
@@ -2153,33 +2650,38 @@
       }
       shell.appendChild(titleSection);
 
-      // 3. 5단계 성장형 업적 10종 카드 그리드
+      // 4. 다단계 티어 업적 (5~10단계 ★1 ~ ★10)
       const tierHead = document.createElement('div');
       tierHead.className = 'ach-section-head';
-      tierHead.innerHTML = `<h3>🏅 5단계 성장형 업적 (★1 브론즈 → ★5 진안 마스터)</h3><span>획득 별 ★${st.tierStars} / 50</span>`;
+      const highestTier = Math.max(...st.trackStates.map((x) => x.maxTiers || (x.def && x.def.targets ? x.def.targets.length : 5)));
+      tierHead.innerHTML = `<h3>🏅 다단계 성장 업적 (★1 ~ ★${highestTier})</h3><span>획득 별 ★${st.tierStars} / ${st.maxTierStars || 90}</span>`;
       shell.appendChild(tierHead);
 
       const tierGrid = document.createElement('div');
       tierGrid.className = 'ach-tiered-grid';
       for (const item of st.trackStates) {
+        const maxTier = item.maxTiers || (item.def && item.def.targets ? item.def.targets.length : 5);
         const card = document.createElement('div');
         card.className = `ach-tier-card${item.canClaim ? ' claimable' : ''}${item.isMastered ? ' mastered' : ''}`;
         card.dataset.track = item.def.id;
-        const starsPips = [1, 2, 3, 4, 5]
-          .map((n) => `<span class="ach-star-pip${n <= item.claimedTier ? ' on' : ''}">★</span>`)
-          .join('');
+        const starsPips = Array.from({ length: maxTier }, (_, idx) =>
+          `<span class="ach-star-pip${idx < item.claimedTier ? ' on' : ''}">★</span>`
+        ).join('');
+        const stepsLabel = item.claimableSteps > 1
+          ? `🎁 ${item.claimableSteps}단계 일괄 받기 (💰+${item.claimableCoins} · ★+${item.claimableSteps})`
+          : `🎁 보상 받기 (💰+${item.nextReward} · ★+1)`;
         card.innerHTML = `
           <div class="ach-tier-top">
             <div class="ach-tier-icon" style="background:${item.displayTierMeta.bg};border-color:${item.displayTierMeta.color}">${item.def.emoji}</div>
             <div class="ach-tier-meta">
               <div class="ach-tier-name-row">
                 <strong>${item.def.name}</strong>
-                <span class="ach-tier-badge" style="background:${item.displayTierMeta.color}">${item.isMastered ? '★5 마스터 완료' : item.displayTierMeta.name}</span>
+                <span class="ach-tier-badge" style="background:${item.displayTierMeta.color}">${item.isMastered ? `★${maxTier} 마스터 완료` : `${item.displayTierMeta.name} (${item.claimedTier}/${maxTier})`}</span>
               </div>
-              <div class="ach-star-row">${starsPips}</div>
+              <div class="ach-star-row${maxTier > 6 ? ' compact' : ''}">${starsPips}</div>
             </div>
           </div>
-          <div class="ach-tier-desc">${item.isMastered ? '모든 5단계 마스터 달성 완료!' : item.def.descFmt(item.nextTarget)}</div>
+          <div class="ach-tier-desc">${item.isMastered ? `모든 ${maxTier}단계 마스터 달성 완료!` : item.def.descFmt(item.nextTarget)}</div>
           <div class="ach-prog-wrap">
             <div class="ach-prog-bar"><div class="ach-prog-fill" style="width:${item.pct}%;background:${item.displayTierMeta.color}"></div></div>
             <span class="ach-prog-num">${item.value.toLocaleString()} / ${item.nextTarget.toLocaleString()}${item.def.unit}</span>
@@ -2189,7 +2691,7 @@
               item.isMastered
                 ? '<span class="ach-done-pill">🏆 MAX 마스터</span>'
                 : item.canClaim
-                  ? `<button type="button" class="ach-claim-btn">🎁 보상 받기 (💰+${item.nextReward} · ★+1)</button>`
+                  ? `<button type="button" class="ach-claim-btn">${stepsLabel}</button>`
                   : `<span class="ach-reward-preview">다음 보상: 💰+${item.nextReward} · ★+1</span>`
             }
           </div>
@@ -2202,7 +2704,46 @@
       }
       shell.appendChild(tierGrid);
 
-      // 4. [🔥 초월 도전자 업적 (2차 히든 챌린지)]
+      // 5. 전술 & 특산물 체험 단판 미션 (8종)
+      if (Array.isArray(st.tacticalStates) && st.tacticalStates.length > 0) {
+        const tacDone = st.tacticalStates.filter((t) => t.claimed).length;
+        const tacHead = document.createElement('div');
+        tacHead.className = 'ach-section-head tactical';
+        tacHead.innerHTML = `<h3>🎯 전술 & 특산물 체험 미션 (단판 도전)</h3><span>완료 ${tacDone} / ${st.tacticalStates.length}</span>`;
+        shell.appendChild(tacHead);
+
+        const tacGrid = document.createElement('div');
+        tacGrid.className = 'ach-tactical-grid';
+        for (const ts of st.tacticalStates) {
+          const card = document.createElement('div');
+          card.className = `ach-tactical-card${ts.claimed ? ' claimed' : ts.canClaim ? ' claimable' : ''}`;
+          card.dataset.tactical = ts.def.id;
+          card.innerHTML = `
+            <div class="tactical-top">
+              <span class="tactical-emoji">${ts.def.emoji}</span>
+              <div class="tactical-titles">
+                <strong>${ts.def.name}</strong>
+                <div class="tactical-desc">${ts.def.desc}</div>
+              </div>
+            </div>
+            <div class="tactical-foot">
+              ${
+                ts.claimed
+                  ? '<span class="ach-done-pill">✅ 수령 완료</span>'
+                  : ts.canClaim
+                    ? `<button type="button" class="ach-claim-btn tactical-claim-btn">🎁 보상 받기 (💰+${ts.def.reward})</button>`
+                    : `<span class="ach-reward-preview">보상: 💰+${ts.def.reward}</span>`
+              }
+            </div>
+          `;
+          const cBtn = card.querySelector('.tactical-claim-btn');
+          if (cBtn) cBtn.addEventListener('click', () => this.claimTacticalMission(ts.def.id));
+          tacGrid.appendChild(card);
+        }
+        shell.appendChild(tacGrid);
+      }
+
+      // 6. [🔥 초월 도전자 업적 (2차 히든 챌린지)]
       const transSection = document.createElement('section');
       transSection.className = `trans-ach-panel${st.transcendentUnlocked ? ' unlocked' : ' locked'}`;
       if (!st.transcendentUnlocked) {
@@ -2211,7 +2752,7 @@
             <div class="trans-locked-icon">🔥🔒</div>
             <div>
               <h3>초월 도전자 업적 (2차 히든 챌린지)</h3>
-              <p>누적 별 <strong>★${AchievementSystem.TRANSCENDENT_UNLOCK_STARS}</strong> 달성(또는 성장 업적 10종 모두 ★3 골드 달성) 시 극한의 초월 챌린지가 열립니다! (현재 <strong>★${st.totalStars} / ${AchievementSystem.TRANSCENDENT_UNLOCK_STARS}</strong>)</p>
+              <p>누적 별 <strong>★${AchievementSystem.TRANSCENDENT_UNLOCK_STARS}</strong> 달성 시 극한의 초월 챌린지가 열립니다! (현재 <strong>★${st.totalStars} / ${AchievementSystem.TRANSCENDENT_UNLOCK_STARS}</strong>)</p>
             </div>
           </div>
         `;
@@ -3913,6 +4454,18 @@
           : '✅ 확인 (대기실로 나가기)';
       }
 
+      if (this.el.exitRewardNotice) {
+        const achSt = this.getAchievementState();
+        const cnt = achSt ? (achSt.claimableCount || 0) : 0;
+        if (cnt > 0) {
+          this.el.exitRewardNotice.textContent = `🎁 달성한 업적/수확 보상이 ${cnt}개 있습니다! 대기실 [🏅 업적] 탭에서 수령하세요.`;
+          this.el.exitRewardNotice.classList.remove('hidden');
+        } else {
+          this.el.exitRewardNotice.textContent = '';
+          this.el.exitRewardNotice.classList.add('hidden');
+        }
+      }
+
       if (this.el.exitConfirmOverlay) {
         this.el.exitConfirmOverlay.classList.remove('hidden');
       }
@@ -3981,10 +4534,16 @@
         };
       }
 
+      if (!this.runCountedGame && (this.wave >= 1 || this.totalKills >= 1)) {
+        this.runCountedGame = true;
+        this.stats.gamesPlayed = (this.stats.gamesPlayed || 0) + 1;
+      }
       if (r.total > 0) {
         this.lobbyCoins += r.total;
       }
       this.saveProfile();
+      const postExitAch = this.getAchievementState();
+      const postExitClaimable = postExitAch ? (postExitAch.claimableCount || 0) : 0;
       if (submitWave >= 1) {
         this.submitCloudBattleScore({
           mapId,
@@ -4003,7 +4562,10 @@
 
       if (r.total > 0) {
         this.sound.upgrade();
-        this.showLobbyToast(`💰 성적 정산 완료! +${r.total} 브루코인 획득!`);
+        const rewardHint = postExitClaimable > 0 ? ` · 🎁 업적/수확 보상 ${postExitClaimable}개 대기 중!` : '';
+        this.showLobbyToast(`💰 성적 정산 완료! +${r.total} 브루코인 획득!${rewardHint}`);
+      } else if (postExitClaimable > 0) {
+        this.showLobbyToast(`🎁 달성한 업적/수확 보상이 ${postExitClaimable}개 있습니다! [🏅 업적] 탭에서 수령하세요!`);
       }
     }
 
@@ -4247,6 +4809,12 @@
       }
       if (this.el.btnLobbyTitle) {
         this.el.btnLobbyTitle.addEventListener('click', () => this.showTitleScreen());
+      }
+      if (this.el.summaryMasterPerks) {
+        this.el.summaryMasterPerks.addEventListener('click', () => {
+          this.activeLobbyTab = 'research';
+          this.renderLobby();
+        });
       }
       if (this.el.btnDailyStart) {
         this.el.btnDailyStart.addEventListener('click', () => this.startDailyChallenge());
@@ -5143,6 +5711,15 @@
       tower.totalSpent = actualCost;
       this.towers.push(tower);
       if (this.runPlacedTypes) this.runPlacedTypes.add(type);
+      if (!this.simMode) {
+        this.addHarvestProgress('builds', 1);
+        if (def.family && this.runFamiliesPlaced) {
+          this.runFamiliesPlaced.add(def.family);
+          if (this.runFamiliesPlaced.size >= 4) {
+            this.markTacticalFlag('fourFamilies');
+          }
+        }
+      }
       this.syncResearchToTowers();
       this.recalculateAuras();
       this.syncWaveModTowerEffects();
@@ -5183,21 +5760,29 @@
       tower.level += 1;
       this.syncResearchToTowers();
       this.recalculateAuras();
-      if (!this.simMode && tower.level >= def.levels.length - 1) {
-        this.stats.lv6Count = (this.stats.lv6Count || 0) + 1;
-        this.checkAchievements('upgrade');
+      if (!this.simMode) {
+        this.addHarvestProgress('builds', 1);
+        if (tower.level >= def.levels.length - 1) {
+          this.stats.lv6Count = (this.stats.lv6Count || 0) + 1;
+          this.markTacticalFlag('lv6Once');
+          this.checkAchievements('upgrade');
+        }
       }
       return { ok: true, level: tower.level, cost };
     }
 
     debugSell(tower) {
       if (!tower || !this.towers.includes(tower)) return { ok: false, reason: 'invalid_tower' };
-      const val = tower.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
+      const isFreeFullRefund = !this.simMode && this.freeRefundSalesLeft > 0 && this.hasMasterPerk('eco_sell_refund');
+      const val = isFreeFullRefund
+        ? Math.max(0, Math.round(tower.totalSpent || 0))
+        : tower.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
+      if (isFreeFullRefund) this.freeRefundSalesLeft -= 1;
       this.coins += val;
       this.towers = this.towers.filter((item) => item !== tower);
       if (this.selectedTower === tower) this.selectedTower = null;
       this.recalculateAuras();
-      return { ok: true, value: val };
+      return { ok: true, value: val, fullRefund: isFreeFullRefund };
     }
 
     handleTileClick(col, row) {
@@ -5391,10 +5976,14 @@
       const newStats = t.getStats();
       const maxIdx = t.getDef().levels.length - 1;
       const displayLv = t.level + 1;
-      if (!this.simMode && t.level >= maxIdx) {
-        this.stats.lv6Count = (this.stats.lv6Count || 0) + 1;
-        this.saveProfile();
-        this.checkAchievements('upgrade');
+      if (!this.simMode) {
+        this.addHarvestProgress('builds', 1);
+        if (t.level >= maxIdx) {
+          this.stats.lv6Count = (this.stats.lv6Count || 0) + 1;
+          this.markTacticalFlag('lv6Once');
+          this.saveProfile();
+          this.checkAchievements('upgrade');
+        }
       }
       const lvLabel = t.level >= maxIdx ? 'MAX!' : `Lv.${displayLv}!`;
       this.addFloatingText(t.x, t.y - 26, `⬆️ ${lvLabel}`, '#ffe875', true);
@@ -5409,7 +5998,11 @@
     sellSelectedTower() {
       const t = this.selectedTower;
       if (!t) return;
-      const val = t.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
+      const isFreeFullRefund = !this.simMode && this.freeRefundSalesLeft > 0 && this.hasMasterPerk('eco_sell_refund');
+      const val = isFreeFullRefund
+        ? Math.max(0, Math.round(t.totalSpent || 0))
+        : t.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
+      if (isFreeFullRefund) this.freeRefundSalesLeft -= 1;
       this.coins += val;
       this.towers = this.towers.filter((item) => item !== t);
       this.selectedTower = null;
@@ -5418,7 +6011,10 @@
       this.recalculateAuras();
       this.sound.sell();
       this.spawnBurst(t.x, t.y, '#ffe599', 10);
-      this.addFloatingText(t.x, t.y - 14, `+${val} 🪙`, '#ffe066', false);
+      this.addFloatingText(t.x, t.y - 14, isFreeFullRefund ? `♻️ +${val} 🪙 (100%!)` : `+${val} 🪙`, '#ffe066', isFreeFullRefund);
+      if (isFreeFullRefund) {
+        this.showToast(`♻️ [알뜰 재설계] 100% 전액 환급 +${val}🪙! (남은 무료 재설계 ${this.freeRefundSalesLeft}회)`);
+      }
       this.updateHUD();
       this.updateInspector();
     }
@@ -5446,12 +6042,19 @@
       this.paidBonusWaves.add(waveNum);
 
       const diff = this.getDifficulty();
+      const rb = this.getResearchBonuses();
       const hasHarvest = this.activeWaveMods && this.activeWaveMods.has('harvest');
       const hasDrought = this.activeWaveMods && this.activeWaveMods.has('drought');
-      const clearBonusRaw = Math.round(getWaveClearBonus(waveNum) * (diff.waveBonusMult || 1.0));
+      const clearBonusRaw = Math.round(getWaveClearBonus(waveNum) * (diff.waveBonusMult || 1.0)) + (rb.waveBonusAdd || 0);
       const clearBonus = hasHarvest ? Math.round(clearBonusRaw * 1.25) : clearBonusRaw;
       const effSkipBonus = hasHarvest ? Math.round(skipBonus * 1.25) : skipBonus;
-      this.coins += clearBonus + effSkipBonus;
+      const interestBonus = !this.simMode && this.hasMasterPerk('eco_first_discount') && waveNum % 5 === 0 ? 25 : 0;
+      this.coins += clearBonus + effSkipBonus + interestBonus;
+
+      if (!this.simMode) {
+        this.stats.totalWavesCleared = (this.stats.totalWavesCleared || 0) + 1;
+        this.addHarvestProgress('waves', 1);
+      }
 
       let farmIncomeTotal = 0;
       for (const t of this.towers) {
@@ -5487,10 +6090,11 @@
       this.sound.coin();
       const modTag = hasDrought ? ' [☀️가뭄-30%]' : hasHarvest ? ' [🌾풍년+25%]' : '';
       const farmPart = farmIncomeTotal > 0 ? ` · 농장 +${farmIncomeTotal}🪙` : '';
+      const interestPart = interestBonus > 0 ? ` · 🌾풍년이자 +${interestBonus}🪙` : '';
       if (skipped) {
-        this.showToast(`⏭️ 웨이브 ${waveNum} 스킵! 클리어 +${clearBonus}🪙 + 스킵 +${effSkipBonus}🪙${farmPart}${modTag}`);
+        this.showToast(`⏭️ 웨이브 ${waveNum} 스킵! 클리어 +${clearBonus}🪙 + 스킵 +${effSkipBonus}🪙${farmPart}${interestPart}${modTag}`);
       } else {
-        this.showToast(`✨ 웨이브 ${waveNum} 클리어 보너스 +${clearBonus}🪙${farmPart}${modTag}`);
+        this.showToast(`✨ 웨이브 ${waveNum} 클리어 보너스 +${clearBonus}🪙${farmPart}${interestPart}${modTag}`);
       }
       if (this.selectedTower && this.selectedTower.getDef().isFarm) {
         this.updateInspector();
@@ -5512,6 +6116,14 @@
       this.wave += 1;
       if (this.wave === 1 && !this.runStartedWallMs) {
         this.runStartedWallMs = Date.now();
+      }
+      if (this.wave === 1 && !this.simMode && this.hasMasterPerk('eco_start_cash')) {
+        this.coins += 40;
+        this.addFloatingText(CONST.WIDTH * 0.5, 92, '🎁 든든한 보급 +40🪙!', '#ffe066', true);
+      }
+      if (!this.simMode && this.hasMasterPerk('off_fire_rate')) {
+        this.rapidFormationTimer = 5.0;
+        this.syncResearchToTowers();
       }
       this.advanceTutorialIf(3);
       this.waveActive = true;
@@ -5694,6 +6306,17 @@
 
       const rb = this.getResearchBonuses();
       this.spaCooldown = Math.round(ult.cooldown * (1 - rb.skillCooldownReduce) * 10) / 10;
+      let momentumRefund = false;
+      if (!this.simMode && this.cmdFirstUltHalfReady && this.hasMasterPerk('def_skill_cd')) {
+        this.cmdFirstUltHalfReady = false;
+        this.spaCooldown = Math.round(this.spaCooldown * 0.5 * 10) / 10;
+        momentumRefund = true;
+      }
+      if (!this.simMode) {
+        this.addHarvestProgress('skills', 1);
+        this.runSkillUses = (this.runSkillUses || 0) + 1;
+        if (this.runSkillUses >= 2) this.markTacticalFlag('ultTwiceRun');
+      }
       if (this.ultUsesLeft !== null) {
         this.ultUsesLeft = Math.max(0, this.ultUsesLeft - 1);
       }
@@ -5764,6 +6387,9 @@
         this.showToast('⚡ [꿈동산 번개발 · 오버드라이브] 10초간 전 타워 공격속도 +70% 폭발 상승!', { durationMs: 3800 });
       }
 
+      if (momentumRefund && this.player) {
+        this.addFloatingText(this.player.x, this.player.y - 36, '🔥 지휘관의 기세 (쿨 50% 충전!)', '#fde047', true);
+      }
       if (this.selectedTower) this.updateInspector();
       this.updateHUD();
     }
@@ -5777,6 +6403,11 @@
 
       const rb = this.getResearchBonuses();
       this.pagodaCooldown = Math.round(CONST.PAGODA_COOLDOWN * (1 - rb.skillCooldownReduce) * 10) / 10;
+      if (!this.simMode) {
+        this.addHarvestProgress('skills', 1);
+        this.runSkillUses = (this.runSkillUses || 0) + 1;
+        if (this.runSkillUses >= 2) this.markTacticalFlag('ultTwiceRun');
+      }
       this.pagodaFlash = 1.0;
       if (this.player) {
         this.player.skillPose = 'pagoda';
@@ -5843,6 +6474,18 @@
       }
 
       let effectiveAmount = amount;
+      if (!this.simMode) {
+        const rb = this.getResearchBonuses();
+        if (rb.bossArmorDamageMult > 0 && (enemy.isBoss || enemy.armored || enemy.lead)) {
+          effectiveAmount = Math.round(effectiveAmount * (1 + rb.bossArmorDamageMult));
+        }
+        if (enemy.isBoss && this.hasMasterPerk('off_pierce_dmg')) {
+          effectiveAmount = Math.round(effectiveAmount * 1.10);
+        }
+        if ((enemy.hidden || enemy.flying || enemy.decamoed) && this.hasMasterPerk('def_support_range')) {
+          effectiveAmount = Math.round(effectiveAmount * 1.12);
+        }
+      }
       if (this.activeWaveMods && this.activeWaveMods.has('fog') && killerTower && !killerTower.hasHiddenDetect() && !isDoT) {
         effectiveAmount = Math.max(1, Math.round(effectiveAmount * 0.70));
       }
@@ -5930,6 +6573,7 @@
           if (enemy.flying) kb.flying = (kb.flying || 0) + 1;
           if (enemy.def && enemy.def.isBreaker) kb.breaker = (kb.breaker || 0) + 1;
           if (enemy.isBoss) kb.boss = (kb.boss || 0) + 1;
+          this.addHarvestProgress('kills', 1);
           this.checkAchievements('kill');
         }
         this.sound.kill();
@@ -6468,7 +7112,11 @@
       }
 
       this.el.btnTargetMode.textContent = t.getTargetMode().label;
-      this.el.inspSellVal.textContent = t.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
+      const isFreeFullRefund = !this.simMode && this.freeRefundSalesLeft > 0 && this.hasMasterPerk('eco_sell_refund');
+      const dispSellVal = isFreeFullRefund
+        ? Math.max(0, Math.round(t.totalSpent || 0))
+        : t.getSellValue(this.getResearchBonuses().sellRateAdd, this.getBaseSellRate());
+      this.el.inspSellVal.textContent = isFreeFullRefund ? `${dispSellVal} ♻️100%` : String(dispSellVal);
 
       if (upCost > 0) {
         this.el.btnUpgrade.disabled = this.coins < upCost;
@@ -6731,20 +7379,47 @@
 
       const totalRewardCoins = rewardCoins + dailyBonus;
       this.lobbyCoins += totalRewardCoins;
+      if (!this.runCountedGame) {
+        this.runCountedGame = true;
+        this.stats.gamesPlayed = (this.stats.gamesPlayed || 0) + 1;
+      }
+      if (isVictory && acCheck.ok) {
+        if (isBlitz) {
+          this.markTacticalFlag('blitzClear');
+        } else {
+          if (diffId === 'normal') this.markTacticalFlag('normalClear');
+          if (diffId === 'hell') this.markTacticalFlag('hellClear');
+        }
+        if (isNoLeak) this.markTacticalFlag('noLeakClear');
+        if (this.runPlacedTypes && this.runPlacedTypes.size >= 3) {
+          const tagCounts = {};
+          for (const tid of this.runPlacedTypes) {
+            const def = TOWERS[tid];
+            if (def && Array.isArray(def.tags)) {
+              for (const tk of def.tags) {
+                tagCounts[tk] = (tagCounts[tk] || 0) + 1;
+                if (tagCounts[tk] >= 3) {
+                  this.markTacticalFlag('tagSynergyClear');
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
       if (!isBlitz && acCheck.ok) {
         this.stats.bestWave = Math.max(this.stats.bestWave || 0, this.wave);
         if (isVictory) {
           this.clearedMaps.add(mapId);
           this.clearedModes.add(`${mapId}:${diffId}`);
           if (this.isDailyRun) this.stats.dailyClears = (this.stats.dailyClears || 0) + 1;
-          if (!this.achProgress) this.achProgress = { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} };
-          if (!this.achProgress.transFlags) this.achProgress.transFlags = {};
-          if (diffId === 'hell' && isNoLeak) this.achProgress.transFlags.hellNoLeak = true;
+          const ap = this.ensureAchProgress();
+          if (diffId === 'hell' && isNoLeak) ap.transFlags.hellNoLeak = true;
           if ((diffId === 'normal' || diffId === 'hell') && this.runPlacedTypes && this.runPlacedTypes.size <= 3 && this.runPlacedTypes.size > 0) {
-            this.achProgress.transFlags.normal3Towers = true;
+            ap.transFlags.normal3Towers = true;
           }
           const usedSupp = [...(this.runPlacedTypes || [])].some((tid) => TOWERS[tid] && TOWERS[tid].isSupport);
-          if (diffId === 'hell' && !usedSupp) this.achProgress.transFlags.hellNoSupport = true;
+          if (diffId === 'hell' && !usedSupp) ap.transFlags.hellNoSupport = true;
         }
       }
       const newAchs = !isBlitz && acCheck.ok
@@ -6814,6 +7489,18 @@
       this.el.resWave.textContent = `${this.wave} / ${maxW}`;
       this.el.resKills.textContent = this.totalKills;
       this.el.resReward.textContent = `+${totalRewardCoins + achRewardCoins} 💰`;
+
+      if (this.el.resultRewardNotice) {
+        const postAch = this.getAchievementState();
+        const cnt = postAch ? (postAch.claimableCount || 0) : 0;
+        if (cnt > 0) {
+          this.el.resultRewardNotice.textContent = `🎁 달성한 업적/수확 보상이 ${cnt}개 있습니다! 대기실 [🏅 업적] 탭에서 수령하세요.`;
+          this.el.resultRewardNotice.classList.remove('hidden');
+        } else {
+          this.el.resultRewardNotice.textContent = '';
+          this.el.resultRewardNotice.classList.add('hidden');
+        }
+      }
 
       const sheet = this.renderer && this.renderer.hipmangi;
       const setResultArt = (frameName, fallbackEmoji) => {
@@ -7097,6 +7784,11 @@
 
       let dmg = tower.getEffectiveDamage();
       let isCrit = false;
+      tower._shotCount = (tower._shotCount || 0) + 1;
+      if (!this.simMode && this.hasMasterPerk('off_dot_dmg') && tower._shotCount % 10 === 0) {
+        dmg = Math.round(dmg * 1.25);
+        isCrit = true;
+      }
       if (stats.critChance && this.rand() < stats.critChance) {
         dmg = Math.round(dmg * (stats.critMult || 1.85));
         isCrit = true;
@@ -7264,6 +7956,12 @@
       if (this.ultFireRateTimer > 0) this.ultFireRateTimer = Math.max(0, this.ultFireRateTimer - simDt);
       if (this.ultGoldDoubleTimer > 0) this.ultGoldDoubleTimer = Math.max(0, this.ultGoldDoubleTimer - simDt);
       if (this.baseImmuneTimer > 0) this.baseImmuneTimer = Math.max(0, this.baseImmuneTimer - simDt);
+      if (this.rapidFormationTimer > 0) {
+        this.rapidFormationTimer = Math.max(0, this.rapidFormationTimer - simDt);
+        if (this.rapidFormationTimer <= 0) {
+          this.syncResearchToTowers();
+        }
+      }
       if (this.ultFlash > 0) this.ultFlash = Math.max(0, this.ultFlash - dt * 1.15);
 
       for (let i = this.activeSpawners.length - 1; i >= 0; i--) {
@@ -7392,9 +8090,23 @@
             this.addFloatingText(house.x - 10, house.y - 30, `-${e.damage} ❤️`, '#ff5c6c', true);
             hudDirty = true;
             if (this.lives <= 0) {
-              this.updateHUD();
-              this.showResultModal(false);
-              return;
+              if (!this.simMode && this.hasMasterPerk('def_max_lives') && !this.indomitableUsed) {
+                this.indomitableUsed = true;
+                this.lives = Math.min(this.maxLives, 3);
+                for (const other of this.enemies) {
+                  if (other.dead) continue;
+                  other.slowFactor = Math.min(other.slowFactor || 1, 0.35);
+                  other.slowTimer = Math.max(other.slowTimer || 0, 3.0);
+                }
+                this.spawnBurst(house.x, house.y, '#34d399', 20);
+                this.addFloatingText(house.x - 10, house.y - 42, '🛡️ 불굴의 탑사! +3❤️', '#34d399', true);
+                this.showToast('🛡️ [불굴의 탑사] 발동! 기지 체력 3 회복 + 모든 침입자 3초 둔화!', { durationMs: 3600 });
+                this.updateHUD();
+              } else {
+                this.updateHUD();
+                this.showResultModal(false);
+                return;
+              }
             }
           }
         }
@@ -7605,8 +8317,11 @@
           const dist = Math.hypot(e.x - p.targetX, e.y - p.targetY);
           if (dist <= p.splash + e.radius) {
             if (p.slowFactor) {
+              const slowDur = !this.simMode && e.isBoss && this.hasMasterPerk('off_pierce_dmg')
+                ? p.slowDuration * 1.20
+                : p.slowDuration;
               e.slowFactor = Math.min(e.slowFactor, p.slowFactor);
-              e.slowTimer = Math.max(e.slowTimer, p.slowDuration);
+              e.slowTimer = Math.max(e.slowTimer, slowDur);
             }
             if (p.stunChance && this.rand() < p.stunChance) {
               e.stunTimer = Math.max(e.stunTimer, p.stunDuration || 0.4);

@@ -878,7 +878,224 @@
     };
 
     try {
-      if (stage === 'blitz_season') {
+      if (stage === 'prog_overhaul') {
+        // P1: 구버전 단일 연구 배열 마이그레이션 -> Lv.2 자동 보정 & 기존 세이브 무손실
+        const legacyProfile = {
+          version: 3,
+          lobbyCoins: 777,
+          clearedMaps: ['maisan'],
+          clearedModes: ['maisan:easy'],
+          unlockedTowers: ['apple', 'watermelon', 'chili', 'pig', 'farm', 'support', 'redginseng'],
+          loadout: ['apple', 'watermelon', 'chili', 'pig', 'farm'],
+          research: ['eco_start_cash', 'off_fire_rate', 'def_max_lives'],
+          records: { maisan: { easy: { stars: 3, bestWave: 20, bestTime: 180, bestKills: 220, noLeak: true } } },
+          stats: { killsByType: { total: 120, hidden: 5, lead: 5, flying: 5, breaker: 5, boss: 1 }, noLeakWins: 1, bestWave: 20 },
+        };
+        localStorage.setItem('jinan_td_profile_v3', JSON.stringify(legacyProfile));
+        game.simMode = false;
+        game.loadProfile();
+        assert(
+          'P1_legacy_research_migrates_to_lv2',
+          game.getResearchLevel('eco_start_cash') === 2 &&
+            game.getResearchLevel('off_fire_rate') === 2 &&
+            game.getResearchLevel('def_max_lives') === 2 &&
+            game.getResearchLevel('off_dot_dmg') === 0 &&
+            game.getTotalResearchLevels() === 6 &&
+            game.getMaxResearchLevels() === 45 &&
+            game.lobbyCoins === 777 &&
+            game.records.maisan?.easy?.stars === 3,
+          `totalLv=${game.getTotalResearchLevels()}/${game.getMaxResearchLevels()}, coins=${game.lobbyCoins}, stars=${game.records.maisan?.easy?.stars}`
+        );
+
+        // P2: 무한 반복 수확 게이지 초과 이월(Carryover) 수학 검증
+        game.achProgress.harvestCounters = { kills: 380, waves: 23, builds: 55, skills: 7 };
+        game.achProgress.harvestClaimed = { kills: 0, waves: 0, builds: 0, skills: 0 };
+        const stBefore = game.getAchievementState();
+        const killsH = stBefore.harvestStates.find((h) => h.def.id === 'kills');
+        const wavesH = stBefore.harvestStates.find((h) => h.def.id === 'waves');
+        assert(
+          'P2_harvest_carryover_before_claim',
+          killsH &&
+            killsH.readyCycles === 2 &&
+            killsH.claimableCoins === 30 &&
+            killsH.remainder === 80 &&
+            wavesH &&
+            wavesH.readyCycles === 2 &&
+            wavesH.remainder === 3,
+          `kills=${killsH?.readyCycles}cyc/+${killsH?.claimableCoins}/rem=${killsH?.remainder}, waves=${wavesH?.readyCycles}cyc/rem=${wavesH?.remainder}`
+        );
+        const cBeforeHarvest = game.lobbyCoins;
+        game.claimHarvestReward('kills');
+        const stAfterKills = game.getAchievementState();
+        const killsHAfter = stAfterKills.harvestStates.find((h) => h.def.id === 'kills');
+        assert(
+          'P2_harvest_carryover_preserved_after_claim',
+          game.lobbyCoins === cBeforeHarvest + 30 &&
+            killsHAfter.claimedCycles === 2 &&
+            killsHAfter.readyCycles === 0 &&
+            killsHAfter.remainder === 80,
+          `coinsDelta=${game.lobbyCoins - cBeforeHarvest}, claimed=${killsHAfter.claimedCycles}, rem=${killsHAfter.remainder}`
+        );
+
+        // P3: [보상 모두 받기] 통합 수령 + 대기실 업적 배지 0 숨김 버그 수정 검증
+        game.markTacticalFlag('lv6Once');
+        game.markTacticalFlag('blitzClear');
+        game.renderLobby();
+        const alertBefore = game.el.lobbyAchAlert;
+        const stPreAll = game.getAchievementState();
+        const alertVisibleBefore =
+          stPreAll.claimableCount > 0 &&
+          alertBefore.textContent === String(stPreAll.claimableCount) &&
+          alertBefore.style.display !== 'none';
+        const resAll = game.claimAllAchievements();
+        const stPostAll = game.getAchievementState();
+        const alertHiddenAfter =
+          stPostAll.claimableCount === 0 &&
+          alertBefore.textContent === '' &&
+          alertBefore.style.display === 'none' &&
+          alertBefore.classList.contains('hidden');
+        assert(
+          'P3_claim_all_and_zero_badge_hidden',
+          alertVisibleBefore && resAll.ok && resAll.claimedItems >= 3 && resAll.totalCoins > 0 && alertHiddenAfter,
+          `preCnt=${stPreAll.claimableCount}, claimed=${resAll.claimedItems}, coins=+${resAll.totalCoins}, postText="${alertBefore.textContent}", postDisp=${alertBefore.style.display}`
+        );
+
+        // P4: 연구소 Lv.5 성장 + 마스터 특성 2슬롯 상한 + 인게임 효과(불굴의 탑사 / 알뜰 재설계) 검증
+        game.lobbyCoins = 5000;
+        game.researchLevels = {};
+        game.equippedMasterPerks = [];
+        for (const id of ['eco_sell_refund', 'def_max_lives', 'off_dot_dmg']) {
+          for (let lv = 0; lv < 5; lv++) {
+            const u = game.unlockResearch(id);
+            if (!u.ok) throw new Error(`unlockResearch failed: ${id} lv${lv + 1} ${u.reason}`);
+          }
+        }
+        // 처음 2개는 자동 장착, 3번째는 2슬롯 상한으로 장착 거부되어야 함
+        const thirdTry = game.toggleMasterPerk('off_dot_dmg');
+        const unequipRes = game.toggleMasterPerk('eco_sell_refund');
+        const reEquipThird = game.toggleMasterPerk('off_dot_dmg');
+        // 다시 eco_sell_refund + def_max_lives 장착 후 전투 테스트
+        game.toggleMasterPerk('off_dot_dmg');
+        game.toggleMasterPerk('eco_sell_refund');
+        assert(
+          'P4_research_lv5_and_2slot_cap',
+          game.getResearchLevel('eco_sell_refund') === 5 &&
+            game.getResearchLevel('def_max_lives') === 5 &&
+            game.getTotalResearchLevels() === 15 &&
+            !thirdTry.ok &&
+            thirdTry.reason === 'slots_full' &&
+            unequipRes.ok &&
+            reEquipThird.ok &&
+            game.hasMasterPerk('eco_sell_refund') &&
+            game.hasMasterPerk('def_max_lives'),
+          `lvSum=${game.getTotalResearchLevels()}, thirdReason=${thirdTry.reason}, equipped=${JSON.stringify(game.equippedMasterPerks)}`
+        );
+
+        // 알뜰 재설계(100% 환급 2회) + 불굴의 탑사(치명 누수 1회 생존)
+        game.resetState('maisan');
+        game.started = true;
+        game.inLobby = false;
+        game.coins = 500;
+        const tiles = buildScoredTiles(game, false);
+        const p1 = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+        const spent1 = p1.tower.totalSpent;
+        const s1 = game.debugSell(p1.tower);
+        const p2 = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+        const s2 = game.debugSell(p2.tower);
+        const p3 = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'apple');
+        const s3 = game.debugSell(p3.tower);
+        // 불굴의 탑사 트리거: 1웨이브 적 스폰 후 결승선 직전으로 이동시켜 치명 누수 시 생존 검증
+        game.lives = 1;
+        game.indomitableUsed = false;
+        game.startNextWave(false);
+        for (let k = 0; k < 20 && game.enemies.length === 0; k++) {
+          game.update(0.1);
+        }
+        const endIdx = game.pathPoints.length - 1;
+        if (game.enemies[0]) {
+          game.enemies[0].wpIndex = endIdx;
+          game.enemies[0].x = game.pathPoints[endIdx].x;
+          game.enemies[0].y = game.pathPoints[endIdx].y;
+        }
+        game.update(0.1);
+        assert(
+          'P4_master_perks_live_combat',
+          s1.fullRefund &&
+            s1.value === spent1 &&
+            s2.fullRefund &&
+            !s3.fullRefund &&
+            s3.value < p3.tower.totalSpent &&
+            game.indomitableUsed === true &&
+            game.lives === 3 &&
+            !game.gameOver,
+          `refunds=[${s1.value}/${spent1},${s2.fullRefund},${s3.fullRefund}], indomitable=${game.indomitableUsed}, lives=${game.lives}, gameOver=${game.gameOver}`
+        );
+
+        // P5: CloudClient.mergeProfiles 하위 호환 병합 검증
+        const CloudClient = window.JinanTD && window.JinanTD.CloudClient;
+        const merged = CloudClient.mergeProfiles(
+          {
+            coins: 200,
+            research: ['off_fire_rate'],
+            researchLevels: { eco_start_cash: 3 },
+            equippedMasterPerks: ['eco_sell_refund', 'def_max_lives', 'off_dot_dmg'],
+            achProgress: {
+              harvestCounters: { kills: 500, waves: 12 },
+              harvestClaimed: { kills: 2, waves: 1 },
+              tacticalFlags: { blitzClear: true },
+              claimedTactical: ['blitz_clear'],
+            },
+            stats: { gamesPlayed: 7, totalWavesCleared: 45 },
+          },
+          {
+            coins: 350,
+            research: ['def_skill_cd'],
+            researchLevels: { eco_start_cash: 5, off_dot_dmg: 4 },
+            achProgress: {
+              harvestCounters: { kills: 320, waves: 25, builds: 40 },
+              harvestClaimed: { kills: 3, waves: 0 },
+              tacticalFlags: { lv6Once: true },
+              claimedTactical: ['lv6_master'],
+            },
+            stats: { gamesPlayed: 10, totalWavesCleared: 30 },
+          }
+        );
+        assert(
+          'P5_cloud_merge_backward_compat',
+          merged.researchLevels.eco_start_cash === 5 &&
+            merged.researchLevels.off_dot_dmg === 4 &&
+            merged.researchLevels.off_fire_rate === 2 &&
+            merged.researchLevels.def_skill_cd === 2 &&
+            merged.equippedMasterPerks.length === 2 &&
+            merged.achProgress.harvestCounters.kills === 500 &&
+            merged.achProgress.harvestCounters.waves === 25 &&
+            merged.achProgress.harvestClaimed.kills === 3 &&
+            merged.achProgress.tacticalFlags.blitzClear === true &&
+            merged.achProgress.tacticalFlags.lv6Once === true &&
+            merged.stats.gamesPlayed === 10 &&
+            merged.stats.totalWavesCleared === 45,
+          `resLv=${JSON.stringify(merged.researchLevels)}, perks=${JSON.stringify(merged.equippedMasterPerks)}`
+        );
+
+        // P6: 결과 화면 보상 알림 + simMode 100% 격리 검증
+        game.achProgress.harvestCounters.kills = (game.achProgress.harvestClaimed.kills + 1) * 150 + 20;
+        game.showResultModal(false);
+        const noticeText = game.el.resultRewardNotice ? game.el.resultRewardNotice.textContent : '';
+        const noticeShown = Boolean(game.el.resultRewardNotice && !game.el.resultRewardNotice.classList.contains('hidden') && noticeText.includes('보상이'));
+        game.simMode = true;
+        const simBonuses = game.getResearchBonuses();
+        const simIsolated =
+          simBonuses.allDamageMult === 0 &&
+          simBonuses.startCashAdd === 0 &&
+          simBonuses.maxLivesAdd === 0 &&
+          !game.hasMasterPerk('eco_sell_refund') &&
+          !game.hasMasterPerk('def_max_lives');
+        assert(
+          'P6_result_notice_and_sim_isolation',
+          noticeShown && simIsolated,
+          `notice="${noticeText}", simIsolated=${simIsolated}`
+        );
+      } else if (stage === 'blitz_season') {
         const prevBlitz = game.blitzMode;
         const prevDailyOverride = game._dailyDateOverride;
         const origSubmit = game.submitCloudBattleScore.bind(game);

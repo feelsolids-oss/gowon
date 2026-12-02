@@ -1013,15 +1013,61 @@
             mergedTiers[k] = Math.max(Number(mergedTiers[k]) || 0, Number(v) || 0);
           }
           const mergedFlags = { ...(lp.transFlags || {}), ...(cp.transFlags || {}) };
+          const mergedTacticalFlags = { ...(lp.tacticalFlags || {}), ...(cp.tacticalFlags || {}) };
+          const mergeCounterMap = (a, b) => {
+            const out = {};
+            for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+              out[k] = Math.max(Number((a && a[k]) || 0), Number((b && b[k]) || 0));
+            }
+            return out;
+          };
           return {
             claimedTiers: mergedTiers,
             claimedMilestones: unionArr(lp.claimedMilestones, cp.claimedMilestones),
             claimedTrans: unionArr(lp.claimedTrans, cp.claimedTrans),
+            claimedTactical: unionArr(lp.claimedTactical, cp.claimedTactical),
             equippedTitle: (primary.achProgress && primary.achProgress.equippedTitle) || lp.equippedTitle || cp.equippedTitle || '',
             transFlags: mergedFlags,
+            tacticalFlags: mergedTacticalFlags,
+            harvestCounters: mergeCounterMap(lp.harvestCounters, cp.harvestCounters),
+            harvestClaimed: mergeCounterMap(lp.harvestClaimed, cp.harvestClaimed),
           };
         })(),
         research: unionArr(localObj.research, cloudObj.research),
+        researchLevels: (() => {
+          const toMap = (obj) => {
+            const m = {};
+            if (obj && obj.researchLevels && typeof obj.researchLevels === 'object' && !Array.isArray(obj.researchLevels)) {
+              for (const [k, v] of Object.entries(obj.researchLevels)) {
+                m[k] = Math.max(0, Math.min(5, Math.floor(Number(v) || 0)));
+              }
+            }
+            // 구버전 단발성 배열 연구 데이터 -> researchLevels에 없으면 Lv.2로 자동 마이그레이션
+            if (obj && Array.isArray(obj.research)) {
+              for (const id of obj.research) {
+                if (!m[id]) m[id] = 2;
+              }
+            }
+            return m;
+          };
+          const lm = toMap(localObj);
+          const cm = toMap(cloudObj);
+          const out = {};
+          for (const k of new Set([...Object.keys(lm), ...Object.keys(cm)])) {
+            out[k] = Math.max(lm[k] || 0, cm[k] || 0);
+          }
+          return out;
+        })(),
+        equippedMasterPerks: (() => {
+          const src = Array.isArray(primary.equippedMasterPerks)
+            ? primary.equippedMasterPerks
+            : Array.isArray(localObj.equippedMasterPerks)
+              ? localObj.equippedMasterPerks
+              : Array.isArray(cloudObj.equippedMasterPerks)
+                ? cloudObj.equippedMasterPerks
+                : [];
+          return [...new Set(src)].slice(0, 2);
+        })(),
         records: mergedRecords,
         blitzStars: (() => {
           const lb = (localObj && localObj.blitzStars && typeof localObj.blitzStars === 'object') ? localObj.blitzStars : {};
@@ -1043,6 +1089,14 @@
           noLeakWins: Math.max(
             (localObj.stats && localObj.stats.noLeakWins) || 0,
             (cloudObj.stats && cloudObj.stats.noLeakWins) || 0
+          ),
+          gamesPlayed: Math.max(
+            (localObj.stats && localObj.stats.gamesPlayed) || 0,
+            (cloudObj.stats && cloudObj.stats.gamesPlayed) || 0
+          ),
+          totalWavesCleared: Math.max(
+            (localObj.stats && localObj.stats.totalWavesCleared) || 0,
+            (cloudObj.stats && cloudObj.stats.totalWavesCleared) || 0
           ),
         },
         daily: primary.daily || localObj.daily || null,

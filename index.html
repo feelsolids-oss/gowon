@@ -208,8 +208,8 @@
           <div class="lobby-subtabs">
             <button class="lobby-subtab active" data-ltab="inventory">🎒 보유 타워 (덱 편성)</button>
             <button class="lobby-subtab" data-ltab="shop">🛒 타워 상점 (30종)</button>
-            <button class="lobby-subtab" data-ltab="achievements">🏅 업적 (<span id="lobby-ach-count">★0</span>)<span id="lobby-ach-alert" class="ach-alert-badge hidden">0</span></button>
-            <button class="lobby-subtab" data-ltab="research">🔬 수호 연구소 (<span id="lobby-res-count">0/9</span>)</button>
+            <button class="lobby-subtab" data-ltab="achievements">🏅 업적 (<span id="lobby-ach-count">★0</span>)<span id="lobby-ach-alert" class="ach-alert-badge hidden" style="display:none"></span></button>
+            <button class="lobby-subtab" data-ltab="research">🔬 수호 연구소 (<span id="lobby-res-count">0/45</span>)</button>
           </div>
           <div id="lobby-family-filters" class="lobby-family-filters">
             <button class="family-chip active" data-family="all">전체 (30)</button>
@@ -235,6 +235,7 @@
             <span id="summary-commander">🚩 힙망이</span>
           </div>
           <div id="summary-deck" class="summary-deck"></div>
+          <div id="summary-master-perks" class="summary-master-perks hidden" title="클릭해 수호 연구소에서 마스터 특성 변경"></div>
         </div>
         <button id="btn-deploy" class="action-btn primary-btn xl deploy-btn">
           🚀 출격하기!
@@ -448,6 +449,7 @@
                 <strong id="res-reward">+350 💰</strong>
               </div>
             </div>
+            <div id="result-reward-notice" class="result-reward-notice hidden" role="status" aria-live="polite"></div>
             <div id="result-diagnosis" class="result-diagnosis hidden" role="status" aria-live="polite">
               <div id="result-diag-lines" class="result-diag-lines"></div>
               <div id="result-diag-recs" class="result-diag-recs"></div>
@@ -487,6 +489,7 @@
               </div>
             </div>
             <div id="exit-breakdown" class="exit-breakdown"></div>
+            <div id="exit-reward-notice" class="result-reward-notice hidden" role="status" aria-live="polite"></div>
             <div class="modal-actions">
               <button id="btn-exit-confirm" class="action-btn primary-btn large">✅ 확인 (정산 후 나가기)</button>
               <a href="ranking.html" id="btn-exit-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
