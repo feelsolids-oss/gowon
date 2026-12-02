@@ -1451,7 +1451,111 @@ html, body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 9px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
+}
+
+.result-diagnosis {
+  background: linear-gradient(135deg, #fffdf2 0%, #f1f9ea 100%);
+  border: 2px solid #c9dfa8;
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.result-diag-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #2f4a24;
+  word-break: keep-all;
+}
+
+.result-diag-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.result-diag-recs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.diag-rec-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: #e7f6de;
+  border: 1px solid #96cb7e;
+  color: #22541d;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.diag-rec-chip.locked {
+  background: #fff4df;
+  border-color: #e5be76;
+  color: #7c4c0a;
+}
+
+.diag-rec-lock-note {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.rec-retry-btn {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #4eb849 0%, #2d8734 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 4px 12px rgba(45, 135, 52, 0.25);
+  cursor: pointer;
+}
+
+.rec-retry-btn:hover {
+  filter: brightness(1.05);
+}
+
+@media (max-width: 480px) {
+  .result-diagnosis {
+    padding: 8px 10px;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .result-diag-lines {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .diag-rec-chip {
+    font-size: 10.5px;
+    padding: 2px 7px;
+  }
+  .rec-retry-btn {
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
 }
 
 .r-stat {

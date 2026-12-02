@@ -1191,6 +1191,10 @@
         btnRetry: document.getElementById('btn-retry'),
         btnToLobby: document.getElementById('btn-to-lobby'),
         btnEndless: document.getElementById('btn-endless'),
+        resultDiagnosis: document.getElementById('result-diagnosis'),
+        resultDiagLines: document.getElementById('result-diag-lines'),
+        resultDiagRecs: document.getElementById('result-diag-recs'),
+        btnRetryRecommended: document.getElementById('btn-retry-recommended'),
         btnShareResult: document.getElementById('btn-share-result'),
         btnSaveCardResult: document.getElementById('btn-save-card-result'),
         btnShareExit: document.getElementById('btn-share-exit'),
@@ -1367,6 +1371,13 @@
       this.totalKills = 0;
       this.totalLeaks = 0;
       this.waveLeaks = {};
+      this.runStats = {
+        leakedByEnemy: {},
+        leaksByTag: { flying: 0, armor: 0, swarm: 0, hidden: 0, boss: 0 },
+        firstLeakWave: 0,
+        leakTimes: [],
+      };
+      this._lastDefeatDiagnosis = null;
       this.runTimeSec = 0;
       this.waveActive = false;
       this.activeSpawners = [];
@@ -4127,6 +4138,9 @@
       if (this.el.btnTutorialSkip) {
         this.el.btnTutorialSkip.addEventListener('click', () => this.completeTutorial(true));
       }
+      if (this.el.btnRetryRecommended) {
+        this.el.btnRetryRecommended.addEventListener('click', () => this.retryWithRecommendedDeck());
+      }
       if (this.el.btnShareResult) {
         this.el.btnShareResult.addEventListener('click', () => this.shareRecord('result'));
       }
@@ -6638,6 +6652,7 @@
           ? `${this.mapDef.name} 수호 성공! 힙망이와 함께 대승을 거뒀어요!`
           : '⚠️ 비정상적인 전투 수치가 감지되어 브루코인 및 대항전 점수 정산이 무효 처리되었습니다.';
         this.el.btnEndless.classList.remove('hidden');
+        this.renderDefeatDiagnosis(true);
       } else {
         this.sound.defeat();
         setResultArt('defeat', '🌧️⛰️');
@@ -6646,7 +6661,211 @@
           ? `도달 웨이브 보상으로 💰+${rewardCoins} 브루코인을 획득했어요!`
           : '⚠️ 비정상적인 전투 수치가 감지되어 브루코인 및 대항전 점수 정산이 무효 처리되었습니다.';
         this.el.btnEndless.classList.add('hidden');
+        this.renderDefeatDiagnosis(false);
       }
+    }
+
+    recordEnemyLeak(enemy) {
+      if (!this.runStats) {
+        this.runStats = {
+          leakedByEnemy: {},
+          leaksByTag: { flying: 0, armor: 0, swarm: 0, hidden: 0, boss: 0 },
+          firstLeakWave: 0,
+          leakTimes: [],
+        };
+      }
+      const typeId = (enemy && (enemy.type || (enemy.def && enemy.def.id))) || 'unknown';
+      const def = (enemy && enemy.def) || ENEMIES[typeId] || {};
+      const weight = Math.max(1, Number((enemy && enemy.damage) || def.damage || 1));
+
+      this.runStats.leakedByEnemy[typeId] = (this.runStats.leakedByEnemy[typeId] || 0) + 1;
+      if (!this.runStats.firstLeakWave) {
+        this.runStats.firstLeakWave = Math.max(1, this.wave || 1);
+      }
+      this.runStats.leakTimes.push(Math.round((this.runTimeSec || 0) * 10) / 10);
+
+      if (def.flying) this.runStats.leaksByTag.flying += weight;
+      if (def.isBoss) this.runStats.leaksByTag.boss += weight;
+      if (def.hidden) this.runStats.leaksByTag.hidden += weight;
+      if (!def.isBoss && (def.lead || def.armored || (def.defense || 0) > 0)) {
+        this.runStats.leaksByTag.armor += weight;
+      }
+      if (def.swarm || def.isBreaker || (def.splitCount || 0) >= 2) {
+        this.runStats.leaksByTag.swarm += weight;
+      }
+    }
+
+    buildDefeatDiagnosis() {
+      const RULES = {
+        flying: {
+          msg: '비행 적이 방어선을 넘었어요. 대공 계열(D) 타워가 필요합니다.',
+          rec: ['haneulma', 'gubong'],
+        },
+        armor: {
+          msg: '장갑·납 적이 뚫었어요. 관통 계열(C)이 없으면 피해가 반만 들어갑니다.',
+          rec: ['deodeok', 'hanwoo'],
+        },
+        swarm: {
+          msg: '다수 적이 몰려와 처리량이 부족했어요. 광역·둔화(B)를 섞어보세요.',
+          rec: ['watermelon', 'unilam'],
+        },
+        hidden: {
+          msg: '은신 적을 볼 수 없었어요. 은신 감지 타워가 필요합니다.',
+          rec: ['perilla', 'seongsu'],
+        },
+        boss: {
+          msg: '보스를 잡을 단일 화력이 부족했어요. 고화력 단일(A)을 키우세요.',
+          rec: ['balloonflower', 'cheongsilbae'],
+        },
+      };
+
+      const stats = this.runStats || {
+        leakedByEnemy: {},
+        leaksByTag: { flying: 0, armor: 0, swarm: 0, hidden: 0, boss: 0 },
+        firstLeakWave: 0,
+        leakTimes: [],
+      };
+      const tagOrder = ['boss', 'flying', 'hidden', 'armor', 'swarm'];
+      const rankedTags = tagOrder
+        .filter((tag) => (stats.leaksByTag && stats.leaksByTag[tag] > 0))
+        .sort((a, b) => (stats.leaksByTag[b] || 0) - (stats.leaksByTag[a] || 0));
+
+      const topTags = rankedTags.slice(0, 2);
+      if (topTags.length === 0) {
+        const leakCount = Object.values(stats.leakedByEnemy || {}).reduce((s, n) => s + n, 0) || this.totalLeaks || 0;
+        return {
+          topTags: [],
+          lines: [`누수 ${leakCount}회 · 도달 ${this.wave || 0}웨이브`],
+          recommendedIds: [],
+          recommendations: [],
+        };
+      }
+
+      const lines = topTags.map((tag) => RULES[tag].msg);
+      const seen = new Set();
+      const recommendedIds = [];
+      const recommendations = [];
+      for (const tag of topTags) {
+        for (const id of RULES[tag].rec) {
+          if (seen.has(id) || !TOWERS[id]) continue;
+          seen.add(id);
+          recommendedIds.push(id);
+          const def = TOWERS[id];
+          recommendations.push({
+            id,
+            name: def.name,
+            emoji: def.emoji || '🗼',
+            unlocked: Boolean(this.unlockedTowers && this.unlockedTowers.has(id)),
+          });
+        }
+      }
+      return { topTags, lines, recommendedIds, recommendations };
+    }
+
+    renderDefeatDiagnosis(isVictory) {
+      if (!this.el.resultDiagnosis) return;
+      if (isVictory) {
+        this._lastDefeatDiagnosis = null;
+        this.el.resultDiagnosis.classList.add('hidden');
+        return;
+      }
+
+      const diag = this.buildDefeatDiagnosis();
+      this._lastDefeatDiagnosis = diag;
+      this.el.resultDiagnosis.classList.remove('hidden');
+
+      if (this.el.resultDiagLines) {
+        this.el.resultDiagLines.innerHTML = diag.lines
+          .map((line) => `<div class="result-diag-line">💡 ${this.escapeHtml(line)}</div>`)
+          .join('');
+      }
+      if (this.el.resultDiagRecs) {
+        if (diag.recommendations.length > 0) {
+          this.el.resultDiagRecs.classList.remove('hidden');
+          this.el.resultDiagRecs.innerHTML = diag.recommendations
+            .map((r) => {
+              const lockNote = r.unlocked ? '' : ' <span class="diag-rec-lock-note">(상점에서 해금 가능)</span>';
+              return `<span class="diag-rec-chip${r.unlocked ? '' : ' locked'}">${r.unlocked ? r.emoji : '🔒'} ${this.escapeHtml(r.name)}${lockNote}</span>`;
+            })
+            .join('');
+        } else {
+          this.el.resultDiagRecs.innerHTML = '';
+          this.el.resultDiagRecs.classList.add('hidden');
+        }
+      }
+      if (this.el.btnRetryRecommended) {
+        this.el.btnRetryRecommended.classList.toggle('hidden', Boolean(this.isDailyRun));
+      }
+    }
+
+    retryWithRecommendedDeck() {
+      const diag = this._lastDefeatDiagnosis || this.buildDefeatDiagnosis();
+      const maxSlots = CONST.MAX_LOADOUT || 5;
+      const unlockedList = TOWER_ORDER.filter((id) => TOWERS[id] && this.unlockedTowers && this.unlockedTowers.has(id));
+      const prevLoadout = Array.isArray(this.loadout) ? [...this.loadout] : [];
+
+      const nextDeck = [];
+      const addIfUnlocked = (id) => {
+        if (!id || !TOWERS[id] || nextDeck.length >= maxSlots) return;
+        if (!this.unlockedTowers || !this.unlockedTowers.has(id)) return;
+        if (nextDeck.includes(id)) return;
+        nextDeck.push(id);
+      };
+
+      // 1) 진단 추천 유닛 중 해금된 유닛 우선 편성
+      for (const id of diag.recommendedIds || []) {
+        addIfUnlocked(id);
+      }
+
+      // 2) 추천 유닛이 미해금일 때 보유 유닛 중 동일 대응 역할(대공/관통/은신/광역/단일) 보조 편성
+      const hasFlag = (id, flag) => {
+        const def = TOWERS[id];
+        return Boolean(def && Array.isArray(def.levels) && def.levels.some((lv) => Boolean(lv[flag])));
+      };
+      for (const tag of diag.topTags || []) {
+        if (nextDeck.length >= maxSlots) break;
+        if (tag === 'flying') {
+          unlockedList.filter((id) => hasFlag(id, 'flyingDetect')).forEach(addIfUnlocked);
+        } else if (tag === 'armor') {
+          unlockedList.filter((id) => hasFlag(id, 'leadPierce') || hasFlag(id, 'armorPierce')).forEach(addIfUnlocked);
+        } else if (tag === 'hidden') {
+          unlockedList.filter((id) => hasFlag(id, 'hiddenDetect')).forEach(addIfUnlocked);
+        } else if (tag === 'swarm') {
+          unlockedList.filter((id) => {
+            const def = TOWERS[id];
+            return def && Array.isArray(def.levels) && def.levels.some((lv) => (lv.splash || 0) >= 40 || (lv.slowFactor || 1) < 1);
+          }).forEach(addIfUnlocked);
+        } else if (tag === 'boss') {
+          unlockedList
+            .filter((id) => TOWERS[id] && !TOWERS[id].isFarm && !TOWERS[id].isSupport)
+            .forEach(addIfUnlocked);
+        }
+      }
+
+      // 3) 기존 덱 유지 + 남은 보유 유닛으로 최대 5칸 채우기
+      for (const id of prevLoadout) addIfUnlocked(id);
+      for (const id of unlockedList) addIfUnlocked(id);
+
+      const finalDeck = nextDeck.length > 0 ? nextDeck : prevLoadout;
+      const changed =
+        finalDeck.length !== prevLoadout.length ||
+        finalDeck.some((id, idx) => id !== prevLoadout[idx]);
+      const lockedRecs = (diag.recommendations || []).filter((r) => !r.unlocked);
+      const shortDeck = finalDeck.length < maxSlots;
+
+      this.loadout = finalDeck;
+      this.saveProfile();
+      this.deployToBattle();
+
+      if (shortDeck || lockedRecs.length > 0) {
+        const msg = changed
+          ? '🧩 보유 유닛만으로 덱을 조정해 재시작했어요! (미해금 추천 유닛은 상점에서 해금 가능)'
+          : '🧩 현재 보유 유닛으로 같은 맵에 재도전해요! (추천 유닛은 상점에서 해금 가능)';
+        this.showToast(msg, { durationMs: 3200 });
+      } else {
+        this.showToast('🧩 추천 덱으로 편성해 같은 맵·난이도로 다시 도전해요!', { durationMs: 2800 });
+      }
+      return { ok: true, loadout: [...this.loadout], changed, lockedCount: lockedRecs.length };
     }
 
     pickTarget(tower) {
@@ -6979,6 +7198,7 @@
             this.lives = Math.max(0, this.lives - e.damage);
             this.totalLeaks += e.damage;
             this.waveLeaks[this.wave] = (this.waveLeaks[this.wave] || 0) + e.damage;
+            this.recordEnemyLeak(e);
             this.houseShake = 1.0;
             this.sound.hurt();
             this.addFloatingText(house.x - 10, house.y - 30, `-${e.damage} ❤️`, '#ff5c6c', true);

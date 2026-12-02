@@ -878,6 +878,128 @@
     };
 
     try {
+      if (stage === 'defeat') {
+        const ENEMIES = window.JinanTD.ENEMIES;
+        // D1: 비행(magpie)만 누수 시 flying 진단 (관통 오진단 금지)
+        game.simMode = false;
+        game.selectedMapId = 'yongdam';
+        game.selectedDifficultyId = 'easy';
+        game.resetState('yongdam');
+        game.wave = 14;
+        game.runTimeSec = 180;
+        for (let i = 0; i < 10; i++) {
+          game.recordEnemyLeak({ type: 'magpie', def: ENEMIES.magpie, damage: 2 });
+        }
+        game.totalLeaks = 20;
+        game.lives = 0;
+        game.showResultModal(false);
+        const flyText = (document.getElementById('result-diag-lines')?.textContent || '').trim();
+        const flyRecs = (document.getElementById('result-diag-recs')?.textContent || '').trim();
+        assert(
+          'D1 비행 누수 정확 진단 (관통 미포함)',
+          flyText.includes('비행 적이 방어선을 넘었어요') &&
+            flyText.includes('대공 계열(D)') &&
+            !flyText.includes('관통') &&
+            flyRecs.includes('하늘마') &&
+            flyRecs.includes('구봉산'),
+          `lines="${flyText}" | recs="${flyRecs}"`
+        );
+
+        // D2: 장갑·납(ironBeetle)만 누수 시 armor 진단
+        game.resetState('maisan');
+        game.wave = 12;
+        game.runTimeSec = 140;
+        for (let i = 0; i < 10; i++) {
+          game.recordEnemyLeak({ type: 'ironBeetle', def: ENEMIES.ironBeetle, damage: 2 });
+        }
+        game.totalLeaks = 20;
+        game.lives = 0;
+        game.showResultModal(false);
+        const armText = (document.getElementById('result-diag-lines')?.textContent || '').trim();
+        const armRecs = (document.getElementById('result-diag-recs')?.textContent || '').trim();
+        assert(
+          'D2 장갑·납 누수 정확 진단',
+          armText.includes('장갑·납 적이 뚫었어요') &&
+            armText.includes('관통 계열(C)') &&
+            armRecs.includes('더덕') &&
+            armRecs.includes('한우'),
+          `lines="${armText}" | recs="${armRecs}"`
+        );
+
+        // D3: 태그 없는 일반 적(caterpillar)만 누수 시 수치 폴백 문구
+        game.resetState('maisan');
+        game.wave = 3;
+        game.runTimeSec = 45;
+        for (let i = 0; i < 5; i++) {
+          game.recordEnemyLeak({ type: 'caterpillar', def: ENEMIES.caterpillar, damage: 1 });
+        }
+        game.totalLeaks = 5;
+        game.lives = 0;
+        game.showResultModal(false);
+        const plainText = (document.getElementById('result-diag-lines')?.textContent || '').trim();
+        assert(
+          'D3 무태그 누수 수치 폴백',
+          plainText.includes('누수 5회') && plainText.includes('도달 3웨이브'),
+          `lines="${plainText}"`
+        );
+
+        // D4: 승리 화면에서는 진단 블록 숨김
+        game.resetState('maisan');
+        game.wave = 20;
+        game.lives = 20;
+        game.showResultModal(true);
+        const diagHiddenOnWin = document.getElementById('result-diagnosis')?.classList.contains('hidden');
+        assert('D4 승리 화면 진단 블록 숨김', Boolean(diagHiddenOnWin), `hidden=${diagHiddenOnWin}`);
+
+        // D5: 해금 부족 게스트 계정(기본 4종만 보유) — 상점 해금 가능 표시 + 예외 없이 같은 맵/난이도 재시작
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'pig', 'chili']);
+        game.loadout = ['apple', 'watermelon'];
+        game.selectedMapId = 'unilam';
+        game.selectedDifficultyId = 'normal';
+        game.resetState('unilam');
+        game.wave = 14;
+        game.recordEnemyLeak({ type: 'magpie', def: ENEMIES.magpie, damage: 2 });
+        game.totalLeaks = 2;
+        game.lives = 0;
+        game.showResultModal(false);
+        const guestRecText = (document.getElementById('result-diag-recs')?.textContent || '').trim();
+        const guestRes = game.retryWithRecommendedDeck();
+        const allOwnedGuest = game.loadout.every((id) => game.unlockedTowers.has(id));
+        assert(
+          'D5 게스트(4종 보유) 상점 안내 + 예외 없이 재시작',
+          guestRecText.includes('상점에서 해금 가능') &&
+            guestRes.ok &&
+            allOwnedGuest &&
+            game.selectedMapId === 'unilam' &&
+            game.selectedDifficultyId === 'normal' &&
+            game.loadout.length <= 4,
+          `loadout=${JSON.stringify(game.loadout)}, map=${game.selectedMapId}, diff=${game.selectedDifficultyId}`
+        );
+
+        // D6: 추천 유닛 해금 계정 — 추천 덱으로 실제 로드아웃 변경 + 같은 맵/난이도 재시작
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'pig', 'chili', 'haneulma', 'gubong']);
+        game.loadout = ['watermelon', 'pig', 'chili'];
+        game.selectedMapId = 'yongdam';
+        game.selectedDifficultyId = 'easy';
+        game.resetState('yongdam');
+        game.wave = 14;
+        game.recordEnemyLeak({ type: 'magpie', def: ENEMIES.magpie, damage: 2 });
+        game.totalLeaks = 2;
+        game.lives = 0;
+        game.showResultModal(false);
+        const recRes = game.retryWithRecommendedDeck();
+        assert(
+          'D6 추천 덱 편성 반영 + 같은 맵/난이도 재시작',
+          recRes.ok &&
+            recRes.changed &&
+            game.loadout.includes('haneulma') &&
+            game.loadout.includes('gubong') &&
+            game.loadout.length === 5 &&
+            game.selectedMapId === 'yongdam' &&
+            game.selectedDifficultyId === 'easy',
+          `loadout=${JSON.stringify(game.loadout)}, map=${game.selectedMapId}, diff=${game.selectedDifficultyId}`
+        );
+      }
       if (stage === 'audio') {
         // S1: 기존 v3 프로필에 soundOn/soundVolume 없을 때 기본값(true, 70) 마이그레이션 및 기존 데이터 보존
         const mockV3 = {
