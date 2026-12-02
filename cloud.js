@@ -1023,6 +1023,15 @@
         })(),
         research: unionArr(localObj.research, cloudObj.research),
         records: mergedRecords,
+        blitzStars: (() => {
+          const lb = (localObj && localObj.blitzStars && typeof localObj.blitzStars === 'object') ? localObj.blitzStars : {};
+          const cb = (cloudObj && cloudObj.blitzStars && typeof cloudObj.blitzStars === 'object') ? cloudObj.blitzStars : {};
+          const out = {};
+          for (const k of new Set([...Object.keys(lb), ...Object.keys(cb)])) {
+            out[k] = Math.max(Number(lb[k]) || 0, Number(cb[k]) || 0);
+          }
+          return out;
+        })(),
         stats: {
           towerUses: mergedUses,
           killsByType: mergedKills,

@@ -23,6 +23,9 @@
     JINAN_SCHOOLS,
     normalizeJinanSchool,
     ANTICHEAT_LIMITS,
+    BLITZ,
+    SEASONS,
+    getActiveSeason,
     CloudClient,
     getWaveDef,
     getWaveClearBonus,
@@ -144,6 +147,17 @@
       [modsPool[i], modsPool[j]] = [modsPool[j], modsPool[i]];
     }
 
+    // 시즌 기간 중에는 해당 시즌의 테마 모디파이어 1개를 일일 도전 모디파이어 풀 선두에 고정 포함
+    const activeSeason = typeof getActiveSeason === 'function' ? getActiveSeason(dk) : null;
+    const seasonModId = activeSeason && activeSeason.themeModId && WAVE_MODS && WAVE_MODS[activeSeason.themeModId]
+      ? activeSeason.themeModId
+      : null;
+    if (seasonModId) {
+      const idx = modsPool.indexOf(seasonModId);
+      if (idx > 0) modsPool.splice(idx, 1);
+      if (idx !== 0) modsPool.unshift(seasonModId);
+    }
+
     const modSchedule = {};
     const slots = [5, 9, 13, 17, 21, 24, 28, 32, 36, 39];
     for (let i = 0; i < slots.length; i++) {
@@ -158,6 +172,7 @@
       loadout,
       modOrder: modsPool,
       modSchedule,
+      seasonModId,
     };
   }
   window.JinanTD.getDailyChallenge = getDailyChallenge;
@@ -226,34 +241,58 @@
     getStats() {
       const base = TOWERS[this.type].levels[this.level];
       const evo = this.getEvolution();
-      if (!evo || !evo.patch) return base;
+      let result = base;
 
-      const p = evo.patch;
-      const merged = { ...base };
-      if (merged.damage > 0 && p.damageMult) {
-        merged.damage = Math.max(1, Math.round(merged.damage * p.damageMult));
-      }
-      if (merged.fireRate > 0 && p.fireRateMult) {
-        merged.fireRate = Math.round(merged.fireRate * p.fireRateMult * 100) / 100;
-      }
-      if (p.rangeAdd) {
-        merged.range = (merged.range || 0) + p.rangeAdd;
-      }
-      if (p.splashAdd) {
-        merged.splash = (merged.splash || 0) + p.splashAdd;
-      }
-      if (Array.isArray(p.addFlags)) {
-        for (const f of p.addFlags) {
-          if (f === 'incomeBoost') {
-            merged.income = Math.round((merged.income || 0) * 1.25);
-          } else if (f === 'localDiscount') {
-            merged.discountBuff = Math.max(merged.discountBuff || 0, 0.10);
-          } else {
-            merged[f] = true;
+      if (evo && evo.patch) {
+        const p = evo.patch;
+        const merged = { ...base };
+        if (merged.damage > 0 && p.damageMult) {
+          merged.damage = Math.max(1, Math.round(merged.damage * p.damageMult));
+        }
+        if (merged.fireRate > 0 && p.fireRateMult) {
+          merged.fireRate = Math.round(merged.fireRate * p.fireRateMult * 100) / 100;
+        }
+        if (p.rangeAdd) {
+          merged.range = (merged.range || 0) + p.rangeAdd;
+        }
+        if (p.splashAdd) {
+          merged.splash = (merged.splash || 0) + p.splashAdd;
+        }
+        if (Array.isArray(p.addFlags)) {
+          for (const f of p.addFlags) {
+            if (f === 'incomeBoost') {
+              merged.income = Math.round((merged.income || 0) * 1.25);
+            } else if (f === 'localDiscount') {
+              merged.discountBuff = Math.max(merged.discountBuff || 0, 0.10);
+            } else {
+              merged[f] = true;
+            }
           }
         }
+        result = merged;
       }
-      return merged;
+
+      // 시즌 축제 테마 버프 (단일 적용 지점 — 시뮬레이션 모드에서는 시즌 무시)
+      const g = window.jinanGame;
+      const activeSeason = g && !g.simMode && typeof g.getActiveSeason === 'function'
+        ? g.getActiveSeason()
+        : null;
+      if (activeSeason && activeSeason.themeTag && activeSeason.buffPct > 0) {
+        const def = TOWERS[this.type];
+        if (def && Array.isArray(def.tags) && def.tags.includes(activeSeason.themeTag)) {
+          const mult = 1 + activeSeason.buffPct;
+          const buffed = result === base ? { ...base } : { ...result };
+          if (buffed.damage > 0) {
+            buffed.damage = Math.max(1, Math.round(buffed.damage * mult));
+          }
+          if (buffed.fireRate > 0) {
+            buffed.fireRate = Math.round(buffed.fireRate * mult * 100) / 100;
+          }
+          return buffed;
+        }
+      }
+
+      return result;
     }
 
     getNextStats() {
@@ -400,8 +439,18 @@
       this._rng = Math.random;
       this.simMode = false;
       this.isDailyRun = false;
+      this.blitzMode = false;
       this._savedNormalLoadout = null;
       this._dailyDateOverride = null;
+      // 개발·검증용 날짜 오버라이드 (?date=YYYY-MM-DD) — 배포 환경에 무해
+      this._debugDateKey = null;
+      try {
+        const qp = new URLSearchParams(window.location.search);
+        const rawDate = qp.get('date');
+        if (rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate.trim())) {
+          this._debugDateKey = rawDate.trim();
+        }
+      } catch (_) {}
 
       this.loadProfile();
 
@@ -658,6 +707,15 @@
         }
       }
 
+      const rawBlitzStars = profile && profile.blitzStars && typeof profile.blitzStars === 'object'
+        ? profile.blitzStars
+        : {};
+      this.blitzStars = {};
+      for (const [mId, st] of Object.entries(rawBlitzStars)) {
+        const n = Math.max(0, Math.min(3, Math.floor(Number(st) || 0)));
+        if (n > 0) this.blitzStars[mId] = n;
+      }
+
       // 효과음 설정 복원 (기존 v3/v2 프로필에 없으면 기본값 true / 70 적용)
       this.soundOn = profile && typeof profile.soundOn === 'boolean' ? profile.soundOn : true;
       const rawVol = profile && typeof profile.soundVolume === 'number' && Number.isFinite(profile.soundVolume)
@@ -685,7 +743,32 @@
     }
 
     getActiveDailyDateKey() {
-      return this._dailyDateOverride || getDateKeyOffset(0);
+      return this._dailyDateOverride || this._debugDateKey || getDateKeyOffset(0);
+    }
+
+    getActiveSeason() {
+      if (this.simMode) return null;
+      if (typeof getActiveSeason !== 'function') return null;
+      return getActiveSeason(this.getActiveDailyDateKey(), { ignoreSeason: Boolean(this.simMode) });
+    }
+
+    isBlitzRun() {
+      return Boolean(this.blitzMode && !this.isDailyRun && !this.simMode && BLITZ);
+    }
+
+    formatStarProgressLine(stars, isBlitz = false) {
+      const s = Math.max(0, Math.min(3, Math.floor(Number(stars) || 0)));
+      const label = isBlitz ? '번개 별점' : '이 맵 별점';
+      if (s <= 0) return `${label} 0/3 · 클리어하면 ★1`;
+      if (s === 1) return `${label} 1/3 · 체력 50% 이상 유지하면 ★2`;
+      if (s === 2) return `${label} 2/3 · 무누수(체력 100%)로 클리어하면 ★3`;
+      return `${label} 3/3 · 최고 별점 달성! ✨`;
+    }
+
+    toggleBlitzMode(force) {
+      const next = typeof force === 'boolean' ? force : !this.blitzMode;
+      this.blitzMode = Boolean(next);
+      if (this.inLobby) this.renderLobby();
     }
 
     syncDailyChallenge(dateKeyOverride = null) {
@@ -726,6 +809,7 @@
         clearedMaps: [...this.clearedMaps],
         clearedModes: [...this.clearedModes],
         records: this.records || {},
+        blitzStars: this.blitzStars ? { ...this.blitzStars } : {},
         achievements: this.achievements || {},
         achProgress: this.achProgress || { claimedTiers: {}, claimedMilestones: [], claimedTrans: [], equippedTitle: '', transFlags: {} },
         research: this.research ? [...this.research] : [],
@@ -800,7 +884,7 @@
       wallTimeSec,
       brewCoinsReward,
     }) {
-      if (this.simMode || !this.cloud || !this.cloud.isLoggedIn() || !wave || wave < 1) return;
+      if (this.simMode || this.isBlitzRun() || !this.cloud || !this.cloud.isLoggedIn() || !wave || wave < 1) return;
       const totalStars = this.getTotalStars();
       const clearedMaps = this.clearedMaps ? this.clearedMaps.size : 0;
       this.cloud
@@ -1058,6 +1142,13 @@
         btnLobbyTitle: document.getElementById('btn-lobby-title'),
         lobbyCoins: document.getElementById('lobby-coins'),
         lobbyCleared: document.getElementById('lobby-cleared'),
+        seasonBanner: document.getElementById('season-banner'),
+        seasonName: document.getElementById('season-name'),
+        seasonDaysLeft: document.getElementById('season-days-left'),
+        seasonCopy: document.getElementById('season-copy'),
+        seasonBuffPill: document.getElementById('season-buff-pill'),
+        blitzToggleCard: document.getElementById('blitz-toggle-card'),
+        btnBlitzToggle: document.getElementById('btn-blitz-toggle'),
         btnLobbyBook: document.getElementById('btn-lobby-book'),
         btnAuthOpen: document.getElementById('btn-auth-open'),
         authOverlay: document.getElementById('auth-overlay'),
@@ -1178,6 +1269,8 @@
 
         pauseOverlay: document.getElementById('pause-overlay'),
         resultOverlay: document.getElementById('result-overlay'),
+        resultBlitzBadge: document.getElementById('result-blitz-badge'),
+        resultStarProgress: document.getElementById('result-star-progress'),
         bookOverlay: document.getElementById('book-overlay'),
         bookContent: document.getElementById('book-content'),
         bookCompleteBadge: document.getElementById('book-complete-badge'),
@@ -1328,6 +1421,7 @@
     }
 
     getMaxWaves() {
+      if (this.isBlitzRun()) return BLITZ.maxWaves;
       return this.getDifficulty().maxWaves;
     }
 
@@ -1348,8 +1442,12 @@
       this.cliffTiles = computeCliffTiles(this.mapDef);
 
       const rb = this.getResearchBonuses();
-      const baseLives = diff.startLivesOverride ? diff.startLivesOverride : this.mapDef.startLives;
-      this.maxLives = baseLives + rb.maxLivesAdd;
+      if (this.isBlitzRun()) {
+        this.maxLives = BLITZ.startLives;
+      } else {
+        const baseLives = diff.startLivesOverride ? diff.startLivesOverride : this.mapDef.startLives;
+        this.maxLives = baseLives + rb.maxLivesAdd;
+      }
       this.lives = this.maxLives;
       this.coins = this.mapDef.startCoins + (diff.coinBonus || 0) + rb.startCashAdd;
       this.spaBuffTimer = 0;
@@ -1481,10 +1579,45 @@
       return html;
     }
 
+    renderSeasonBanner() {
+      const dk = this.getActiveDailyDateKey();
+      const active = this.getActiveSeason();
+      let stateTag = 'none';
+      if (active) {
+        stateTag = 'active';
+      } else if (Array.isArray(SEASONS) && SEASONS.length > 0) {
+        const first = SEASONS[0];
+        if (dk < first.startDate) stateTag = 'before';
+        else if (dk > first.endDate) stateTag = 'after';
+      }
+      if (this.el.lobbyScreen) {
+        this.el.lobbyScreen.dataset.seasonState = stateTag;
+        this.el.lobbyScreen.dataset.dateKey = dk;
+      }
+      if (!this.el.seasonBanner) return;
+      if (!active) {
+        this.el.seasonBanner.classList.add('hidden');
+        return;
+      }
+      this.el.seasonBanner.classList.remove('hidden');
+      if (this.el.seasonName) this.el.seasonName.textContent = active.name;
+      if (this.el.seasonDaysLeft) {
+        const remText = active.daysLeft === 0 ? '오늘 종료' : `남은 ${active.daysLeft + 1}일 (${active.startDate.slice(5)}~${active.endDate.slice(5)})`;
+        this.el.seasonDaysLeft.textContent = remText;
+      }
+      if (this.el.seasonCopy) this.el.seasonCopy.textContent = active.bannerCopy;
+      if (this.el.seasonBuffPill) {
+        this.el.seasonBuffPill.textContent = `🌿 ${active.themeTag} 태그 +${Math.round((active.buffPct || 0) * 100)}%`;
+      }
+    }
+
     // ==================== 대기실(LOBBY) 렌더링 & 상점 해금 ====================
     renderLobby() {
       this.el.lobbyCoins.textContent = this.lobbyCoins;
       this.el.lobbyCleared.textContent = `${this.clearedMaps.size} / ${MAP_ORDER.length}`;
+
+      // 0-0. 시즌 축제 테마 배너
+      this.renderSeasonBanner();
 
       // 0. 일일 도전 카드 렌더링
       const dailySpec = this.syncDailyChallenge();
@@ -1518,23 +1651,37 @@
       for (const id of MAP_ORDER) {
         const m = MAPS[id];
         const cleared = this.clearedMaps.has(id);
-        const bestStars = this.getMapBestStars(id);
+        const bestStars = this.blitzMode
+          ? ((this.blitzStars && this.blitzStars[id]) || 0)
+          : this.getMapBestStars(id);
+        const starProgText = this.formatStarProgressLine(bestStars, Boolean(this.blitzMode));
         const btn = document.createElement('button');
         btn.className = `map-card${id === this.selectedMapId ? ' selected' : ''}`;
         btn.innerHTML = `
           <div class="map-card-top">
             <span class="map-badge ${m.badgeClass}">${m.badge}</span>
-            ${bestStars > 0 ? `<span class="map-stars-tag" title="최고 별점">${this.formatStarsHtml(bestStars)}</span>` : (cleared ? '<span class="map-cleared-tag">🏅 완료</span>' : '')}
+            ${bestStars > 0 ? `<span class="map-stars-tag" title="최고 별점">${this.formatStarsHtml(bestStars)}</span>` : (cleared && !this.blitzMode ? '<span class="map-cleared-tag">🏅 완료</span>' : '')}
           </div>
           <div class="map-icon">${m.icon}</div>
           <div class="map-name">${m.name}</div>
           <div class="map-desc">${m.subtitle}<br/>목표: <strong>${m.goalName}</strong></div>
+          <div class="map-star-progress">${starProgText}</div>
         `;
         btn.addEventListener('click', () => {
           this.selectedMapId = id;
           this.renderLobby();
         });
         this.el.lobbyMapList.appendChild(btn);
+      }
+
+      // 번개 수호 (10웨이브) 토글 UI 동기화
+      if (this.el.blitzToggleCard) {
+        this.el.blitzToggleCard.classList.toggle('is-on', Boolean(this.blitzMode));
+      }
+      if (this.el.btnBlitzToggle) {
+        this.el.btnBlitzToggle.textContent = this.blitzMode ? '⚡ ON' : 'OFF';
+        this.el.btnBlitzToggle.classList.toggle('active', Boolean(this.blitzMode));
+        this.el.btnBlitzToggle.setAttribute('aria-checked', String(Boolean(this.blitzMode)));
       }
 
       // 2. 3단계 난이도 모드 카드 (Easy 25W / Molten 35W / Fallen 40W)
@@ -1881,7 +2028,7 @@
       const curMap = MAPS[this.selectedMapId];
       const curDiff = this.getDifficulty();
       this.el.summaryMap.textContent = `${curMap.icon} ${curMap.name}`;
-      this.el.summaryDiff.textContent = curDiff.badge;
+      this.el.summaryDiff.textContent = this.blitzMode ? `${curDiff.badge} · ⚡ 번개(10W)` : curDiff.badge;
       if (this.el.summaryCommander) {
         this.el.summaryCommander.textContent = this.getCommander().badge;
       }
@@ -3138,6 +3285,7 @@
       }
 
       this._savedNormalLoadout = [...this.loadout];
+      this.blitzMode = false; // 일일 도전과 번개 모드는 동시 활성 불가
       this.isDailyRun = true;
       this.daily.attemptsToday = (this.daily.attemptsToday || 0) + 1;
       this.saveProfile();
@@ -4028,6 +4176,9 @@
     }
 
     bindEvents() {
+      if (this.el.btnBlitzToggle) {
+        this.el.btnBlitzToggle.addEventListener('click', () => this.toggleBlitzMode());
+      }
       this.el.btnDeploy.addEventListener('click', () => this.deployToBattle());
       this.el.btnLobbyBook.addEventListener('click', () => this.toggleBook(true));
       if (this.el.btnAuthOpen) {
@@ -4252,6 +4403,7 @@
       });
 
       this.el.btnEndless.addEventListener('click', () => {
+        if (this.isBlitzRun()) return;
         this.endlessMode = true;
         this.endlessStartKills = this.totalKills;
         this.endlessCombatSec = 0;
@@ -5912,7 +6064,9 @@
       this.el.coins.textContent = this.coins;
       this.el.wave.textContent = this.wave;
       this.el.waveMax.textContent = this.endlessMode ? '/∞' : `/${this.getMaxWaves()}`;
-      this.el.mapCornerBadge.textContent = `${this.mapDef.icon} ${this.mapDef.name} · ${diff.name}`;
+      this.el.mapCornerBadge.textContent = this.isBlitzRun()
+        ? `${this.mapDef.icon} ${this.mapDef.name} · ⚡ 번개(${diff.koName || diff.name})`
+        : `${this.mapDef.icon} ${this.mapDef.name} · ${diff.name}`;
 
       const totalTowers = this.towers.length;
       const atGlobalLimit = totalTowers >= CONST.MAX_TOTAL_TOWERS;
@@ -6169,6 +6323,14 @@
             cls: 'weak',
           });
         }
+      }
+
+      const activeSeason = this.getActiveSeason();
+      if (activeSeason && activeSeason.themeTag && Array.isArray(def.tags) && def.tags.includes(activeSeason.themeTag)) {
+        chips.push({
+          text: `🎉 ${activeSeason.themeTag} 시즌 +${Math.round((activeSeason.buffPct || 0) * 100)}%`,
+          cls: 'season-buff',
+        });
       }
 
       this.el.inspBadges.innerHTML = '';
@@ -6450,6 +6612,7 @@
       if (this.bgm) this.bgm.stop();
 
       const diff = this.getDifficulty();
+      const isBlitz = this.isBlitzRun();
       const maxW = this.getMaxWaves();
       const mapId = this.selectedMapId;
       const diffId = this.selectedDifficultyId;
@@ -6469,7 +6632,13 @@
         noLeak: false,
       };
 
-      if (isVictory) {
+      if (isBlitz) {
+        // 번개 수호 모드: 일반 모드 records를 오염시키지 않고 profile.blitzStars[mapId]에만 별도 저장
+        if (!this.blitzStars || typeof this.blitzStars !== 'object') this.blitzStars = {};
+        if (isVictory) {
+          this.blitzStars[mapId] = Math.max(this.blitzStars[mapId] || 0, earnedStars);
+        }
+      } else if (isVictory) {
         this.records[mapId][diffId] = {
           stars: Math.max(prevRec.stars || 0, earnedStars),
           bestWave: Math.max(prevRec.bestWave || 0, this.wave),
@@ -6488,11 +6657,12 @@
         };
       }
 
-      let rewardCoins = isVictory
+      const rawRewardCoins = isVictory
         ? diff.rewardCoins
         : this.endlessMode
           ? this.calculateExitReward().total
           : Math.max(15, Math.round((this.wave / maxW) * diff.rewardCoins * 0.65));
+      let rewardCoins = isBlitz ? Math.max(1, Math.round(rawRewardCoins * (BLITZ.coinRate || 0.5))) : rawRewardCoins;
       this.exitRewardSettled = true;
 
       const isEndlessDefeat = Boolean(this.endlessMode && !isVictory);
@@ -6504,7 +6674,7 @@
         : (this.runStartedWallMs ? (Date.now() - this.runStartedWallMs) / 1000 : null);
 
       let acCheck = { ok: true };
-      if (submitWave >= 1 && CloudClient) {
+      if (!isBlitz && submitWave >= 1 && CloudClient) {
         acCheck = CloudClient.validateBattleResult({
           diffId,
           wave: submitWave,
@@ -6525,6 +6695,7 @@
         mapId,
         diffId,
         isVictory,
+        isBlitz,
         stars: earnedStars,
         score: resultScore,
         wave: this.wave,
@@ -6532,7 +6703,7 @@
       };
 
       let dailyBonus = 0;
-      if (acCheck.ok && this.isDailyRun && this.daily) {
+      if (!isBlitz && acCheck.ok && this.isDailyRun && this.daily) {
         const todayKey = this.getActiveDailyDateKey();
         this.daily.bestWave = Math.max(this.daily.bestWave || 0, this.wave);
         this.daily.bestStars = Math.max(this.daily.bestStars || 0, earnedStars);
@@ -6560,7 +6731,7 @@
 
       const totalRewardCoins = rewardCoins + dailyBonus;
       this.lobbyCoins += totalRewardCoins;
-      if (acCheck.ok) {
+      if (!isBlitz && acCheck.ok) {
         this.stats.bestWave = Math.max(this.stats.bestWave || 0, this.wave);
         if (isVictory) {
           this.clearedMaps.add(mapId);
@@ -6576,7 +6747,7 @@
           if (diffId === 'hell' && !usedSupp) this.achProgress.transFlags.hellNoSupport = true;
         }
       }
-      const newAchs = acCheck.ok
+      const newAchs = !isBlitz && acCheck.ok
         ? this.checkAchievements('result', {
             isVictory,
             mapId,
@@ -6587,11 +6758,12 @@
           })
         : [];
       const achRewardCoins = newAchs.reduce((s, a) => s + a.reward, 0);
-      if (isVictory) {
+      if (isVictory && !isBlitz) {
         this.renderEncyclopedia();
       }
       this.saveProfile();
-      if (acCheck.ok && submitWave >= 1) {
+      // 번개 수호 모드(BLITZ.submitScore === false)는 시즌 랭킹에 점수를 제출하지 않음
+      if (!isBlitz && acCheck.ok && submitWave >= 1) {
         this.submitCloudBattleScore({
           mapId,
           diffId,
@@ -6607,24 +6779,37 @@
       }
 
       this.el.resultOverlay.classList.remove('hidden');
+      if (this.el.resultBlitzBadge) {
+        this.el.resultBlitzBadge.classList.toggle('hidden', !isBlitz);
+      }
       if (this.el.btnRetry) {
         this.el.btnRetry.classList.toggle('hidden', Boolean(this.isDailyRun));
       }
       if (this.el.resultStars) {
         this.el.resultStars.innerHTML = this.formatStarsHtml(earnedStars);
       }
+      const currentMapBestStars = isBlitz
+        ? ((this.blitzStars && this.blitzStars[mapId]) || 0)
+        : this.getMapBestStars(mapId);
+      if (this.el.resultStarProgress) {
+        this.el.resultStarProgress.textContent = this.formatStarProgressLine(currentMapBestStars, isBlitz);
+      }
       if (this.el.resultStarNote) {
         const starLabels = [
           '별점 미획득 (클리어 시 ★1)',
-          '★1 클리어 (생명 10+ 시 ★2)',
-          '★★ 생명 10+ 클리어 (무누수 시 ★3)',
+          `★1 클리어 (체력 50% 이상 유지 시 ★2)`,
+          '★★ 체력 50%+ 클리어 (무누수 시 ★3)',
           '★★★ 무누수 완벽 클리어!',
         ];
-        const bestStars = this.records[mapId][diffId].stars || 0;
-        const bestWave = this.records[mapId][diffId].bestWave || 0;
-        const dailyTag = this.isDailyRun ? ` · 📅 일일 +${dailyBonus}💰` : '';
-        const achTag = newAchs.length > 0 ? ` · 🏅 업적 ${newAchs.length}건 (+${achRewardCoins}💰)` : '';
-        this.el.resultStarNote.textContent = `${starLabels[earnedStars]} · 최고 ★${bestStars} / W${bestWave}${dailyTag}${achTag}`;
+        if (isBlitz) {
+          this.el.resultStarNote.textContent = `${starLabels[earnedStars]} · ⚡ 번개 최고 ★${currentMapBestStars}/3 (보상 50%)`;
+        } else {
+          const bestStars = (this.records[mapId][diffId] && this.records[mapId][diffId].stars) || 0;
+          const bestWave = (this.records[mapId][diffId] && this.records[mapId][diffId].bestWave) || 0;
+          const dailyTag = this.isDailyRun ? ` · 📅 일일 +${dailyBonus}💰` : '';
+          const achTag = newAchs.length > 0 ? ` · 🏅 업적 ${newAchs.length}건 (+${achRewardCoins}💰)` : '';
+          this.el.resultStarNote.textContent = `${starLabels[earnedStars]} · 최고 ★${bestStars} / W${bestWave}${dailyTag}${achTag}`;
+        }
       }
       this.el.resWave.textContent = `${this.wave} / ${maxW}`;
       this.el.resKills.textContent = this.totalKills;
@@ -6647,11 +6832,14 @@
       if (isVictory) {
         this.sound.victory();
         setResultArt('victory', '🎉⛰️');
-        this.el.resultTitle.textContent = `${diff.badge} 클리어!`;
+        this.el.resultTitle.textContent = isBlitz ? `⚡ 번개 수호 (${diff.koName || diff.name}) 클리어!` : `${diff.badge} 클리어!`;
         this.el.resultDesc.textContent = acCheck.ok
-          ? `${this.mapDef.name} 수호 성공! 힙망이와 함께 대승을 거뒀어요!`
+          ? isBlitz
+            ? `${this.mapDef.name} 10웨이브 번개 방어 성공! (브루코인 50% · 랭킹 미반영)`
+            : `${this.mapDef.name} 수호 성공! 힙망이와 함께 대승을 거뒀어요!`
           : '⚠️ 비정상적인 전투 수치가 감지되어 브루코인 및 대항전 점수 정산이 무효 처리되었습니다.';
-        this.el.btnEndless.classList.remove('hidden');
+        // 번개 모드와 무한 모드는 동시 활성 불가
+        this.el.btnEndless.classList.toggle('hidden', isBlitz);
         this.renderDefeatDiagnosis(true);
       } else {
         this.sound.defeat();

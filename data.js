@@ -2698,6 +2698,51 @@
     maxTotalBrewCoins: 5000000,
   };
 
+  // 번개 수호 모드 상수 (DIFFICULTIES 구조·안티치트 매핑을 건드리지 않고 독립 운영)
+  const BLITZ = {
+    maxWaves: 10,
+    startLives: 10,
+    coinRate: 0.5,
+    submitScore: false,
+  };
+
+  // 시즌 축제 테마 상수 (정확한 행사 명칭·기간은 추후 확정 시 이 상수만 교체)
+  const SEASON_REDGINSENG_DEFAULT = {
+    id: 'jinan_redginseng_festival',
+    name: '진안 홍삼축제 시즌',
+    startDate: '2026-10-01', // KST YYYY-MM-DD (포함, 추후 일정 상수로 변경 가능)
+    endDate: '2026-10-31',   // KST YYYY-MM-DD (포함)
+    themeTag: '농산',         // 기존 TAGS 키
+    buffPct: 0.15,           // 농산 태그 타워 피해·공속 +15%
+    bannerCopy: '진안 홍삼축제 테마 진행 중! [농산] 태그 수호자 피해·공속 +15% & 일일 도전 풍년 고정!',
+    titleId: 'season_redginseng',
+    themeModId: 'harvest',   // 일일 도전 웨이브 모디파이어 풀에 1개 고정 포함
+  };
+
+  const SEASONS = [SEASON_REDGINSENG_DEFAULT];
+
+  function getActiveSeason(dateKey, opts = {}) {
+    if (opts && opts.ignoreSeason) return null;
+    const dk = typeof dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())
+      ? dateKey.trim()
+      : null;
+    if (!dk) return null;
+    for (const s of SEASONS) {
+      if (dk >= s.startDate && dk <= s.endDate) {
+        const [cy, cm, cd] = dk.split('-').map(Number);
+        const [ey, em, ed] = s.endDate.split('-').map(Number);
+        const curMs = Date.UTC(cy, cm - 1, cd);
+        const endMs = Date.UTC(ey, em - 1, ed);
+        const daysLeft = Math.max(0, Math.round((endMs - curMs) / 86400000));
+        return { ...s, dateKey: dk, daysLeft };
+      }
+    }
+    return null;
+  }
+
+  window.JinanTD.BLITZ = BLITZ;
+  window.JinanTD.SEASONS = SEASONS;
+  window.JinanTD.getActiveSeason = getActiveSeason;
   window.JinanTD.SUPABASE_CONFIG = SUPABASE_CONFIG;
   window.JinanTD.JINAN_REGIONS = JINAN_REGIONS;
   window.JinanTD.JINAN_SCHOOLS = JINAN_SCHOOLS;

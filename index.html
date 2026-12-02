@@ -125,6 +125,19 @@
         </div>
       </header>
 
+      <!-- 시즌 축제 테마 배너 (시즌 기간 중 표시 · 일일 도전 배너 상단) -->
+      <section id="season-banner" class="season-banner hidden" aria-label="시즌 축제 테마 배너">
+        <div class="season-banner-info">
+          <div class="season-head-row">
+            <span class="season-badge">🎉 시즌 축제</span>
+            <strong id="season-name" class="season-name">진안 홍삼축제 시즌</strong>
+            <span id="season-days-left" class="season-days-pill">남은 0일</span>
+          </div>
+          <div id="season-copy" class="season-copy"></div>
+        </div>
+        <div id="season-buff-pill" class="season-buff-pill">🌿 농산 태그 +15%</div>
+      </section>
+
       <!-- 오늘의 일일 도전 카드 -->
       <section id="daily-banner" class="daily-banner">
         <div class="daily-info">
@@ -159,6 +172,15 @@
               <span class="lobby-pill-tag">이지 · 노말 · 헬</span>
             </div>
             <div id="lobby-diff-list" class="lobby-diff-grid"></div>
+            <div id="blitz-toggle-card" class="blitz-toggle-card">
+              <div class="blitz-toggle-copy">
+                <strong>⚡ 번개 수호 (10웨이브)</strong>
+                <span>생명 10 · 10웨이브 단판 · 보상 50% · 시즌 랭킹 미반영</span>
+              </div>
+              <button type="button" id="btn-blitz-toggle" class="icon-toggle-btn blitz-toggle-btn" role="switch" aria-checked="false">
+                OFF
+              </button>
+            </div>
           </div>
         </div>
 
@@ -406,7 +428,9 @@
               <img id="result-hipmangi" class="hipmangi-result-img hidden" alt="힙망이 전투 결과" />
               <span id="result-emoji">🎉</span>
             </div>
+            <div id="result-blitz-badge" class="result-blitz-badge hidden">⚡ 번개 모드 · 10웨이브 · 시즌 랭킹 미반영</div>
             <div id="result-stars" class="result-stars" aria-label="별점">☆☆☆</div>
+            <div id="result-star-progress" class="result-star-progress"></div>
             <div id="result-star-note" class="result-star-note"></div>
             <h2 id="result-title">진안의 명소를 지켜냈어요!</h2>
             <p id="result-desc">마이산 천지탑이 무사합니다!</p>

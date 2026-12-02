@@ -878,6 +878,120 @@
     };
 
     try {
+      if (stage === 'blitz_season') {
+        const prevBlitz = game.blitzMode;
+        const prevDailyOverride = game._dailyDateOverride;
+        const origSubmit = game.submitCloudBattleScore.bind(game);
+        let submitCalls = 0;
+        game.submitCloudBattleScore = (...args) => {
+          submitCalls += 1;
+          return origSubmit(...args);
+        };
+        try {
+          // B1: 번개 모드 클리어 시 (a) 점수 제출 0회 (b) blitzStars 저장 (c) 일반 별점 오염 없음 (d) 보상 50%, 배지 노출, 무한 숨김
+          game.simMode = false;
+          game.isDailyRun = false;
+          game.blitzMode = true;
+          game.selectedMapId = 'yongdam';
+          game.selectedDifficultyId = 'easy';
+          game.records.yongdam = { easy: { stars: 1, bestWave: 20, bestTime: 220, bestKills: 180, noLeak: false } };
+          game.blitzStars = {};
+          const coinsBefore = game.lobbyCoins;
+          game.resetState('yongdam');
+          const blitzMaxW = game.getMaxWaves();
+          const blitzStartLives = game.maxLives;
+          game.wave = 10;
+          game.lives = 10;
+          game.totalLeaks = 0;
+          game.totalKills = 95;
+          game.runTimeSec = 110;
+          game.showResultModal(true);
+          const v3 = JSON.parse(localStorage.getItem('jinan_td_profile_v3') || '{}');
+          const coinsGain = game.lobbyCoins - coinsBefore;
+          const expectedHalf = Math.round(DIFFICULTIES.easy.rewardCoins * 0.5);
+          const blitzBadgeVis = !document.getElementById('result-blitz-badge')?.classList.contains('hidden');
+          const endlessHidden = document.getElementById('btn-endless')?.classList.contains('hidden');
+          const starProgText = (document.getElementById('result-star-progress')?.textContent || '').trim();
+          assert(
+            'B1 번개 클리어(점수 미제출·blitzStars 저장·일반 별점 무오염·보상 50%)',
+            blitzMaxW === 10 &&
+              blitzStartLives === 10 &&
+              submitCalls === 0 &&
+              v3.blitzStars?.yongdam === 3 &&
+              game.records.yongdam.easy.stars === 1 &&
+              coinsGain === expectedHalf &&
+              blitzBadgeVis &&
+              endlessHidden &&
+              starProgText.includes('번개 별점 3/3'),
+            `maxW=${blitzMaxW}, lives=${blitzStartLives}, submitCalls=${submitCalls}, blitzStars=${v3.blitzStars?.yongdam}, normalStars=${game.records.yongdam.easy.stars}, coins=${coinsGain}/${expectedHalf}, badge=${blitzBadgeVis}, endlessHidden=${endlessHidden}, prog="${starProgText}"`
+          );
+
+          // B2: 번개 모드 + 일일 도전 동시 활성 불가
+          game.blitzMode = true;
+          game.daily = { ...game.daily, attemptsToday: 0 };
+          game.startDailyChallenge();
+          assert(
+            'B2 일일 도전 시작 시 번개 모드 자동 해제',
+            game.isDailyRun === true && game.blitzMode === false && game.isBlitzRun() === false,
+            `isDailyRun=${game.isDailyRun}, blitzMode=${game.blitzMode}`
+          );
+          game.isDailyRun = false;
+
+          // B3: 시즌 중(?date=2026-10-15) 농산 태그(chili) +15% 단일 적용 vs 비대상(apple) 0%
+          game._dailyDateOverride = '2026-10-15';
+          game.selectedMapId = 'maisan';
+          game.selectedDifficultyId = 'easy';
+          game.resetState('maisan');
+          game.coins = 9999;
+          const tiles = buildScoredTiles(game, true);
+          const chiliPlaced = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'chili');
+          const applePlaced = game.debugPlaceAt(tiles[1].col, tiles[1].row, 'apple');
+          const cBase = TOWERS.chili.levels[0];
+          const aBase = TOWERS.apple.levels[0];
+          const cStats = chiliPlaced.tower.getStats();
+          const aStats = applePlaced.tower.getStats();
+          const expChiliDmg = Math.round(cBase.damage * 1.15);
+          const expChiliRate = Math.round(cBase.fireRate * 1.15 * 100) / 100;
+          assert(
+            'B3 시즌 버프 단일 적용 (농산 chili +15% vs 과수 apple 0%)',
+            cStats.damage === expChiliDmg &&
+              cStats.fireRate === expChiliRate &&
+              aStats.damage === aBase.damage &&
+              aStats.fireRate === aBase.fireRate,
+            `chili=${cStats.damage}/${cStats.fireRate} (exp ${expChiliDmg}/${expChiliRate}), apple=${aStats.damage}/${aStats.fireRate} (base ${aBase.damage}/${aBase.fireRate})`
+          );
+
+          // B4: 시즌 중 일일 도전에 테마 모디파이어(harvest) 1개 고정 포함
+          const dailySeasonSpec = window.JinanTD.getDailyChallenge('2026-10-15');
+          assert(
+            'B4 시즌 중 일일 도전 테마 모디파이어(harvest) 고정 포함',
+            dailySeasonSpec.seasonModId === 'harvest' &&
+              dailySeasonSpec.modOrder[0] === 'harvest' &&
+              Array.isArray(dailySeasonSpec.modSchedule[5]) &&
+              dailySeasonSpec.modSchedule[5].includes('harvest'),
+            `seasonModId=${dailySeasonSpec.seasonModId}, modOrder[0]=${dailySeasonSpec.modOrder[0]}, w5=${JSON.stringify(dailySeasonSpec.modSchedule[5])}`
+          );
+
+          // B5: ?sim=1 시뮬레이션은 시즌 버프 완전 무시 (2026-10-15 vs 2026-09-20 결과 100% 동일)
+          game._dailyDateOverride = '2026-10-15';
+          const simInSeason = run('apple_chili', { map: 'maisan', diff: 'easy', seed: 12345 });
+          game._dailyDateOverride = '2026-09-20';
+          const simOffSeason = run('apple_chili', { map: 'maisan', diff: 'easy', seed: 12345 });
+          assert(
+            'B5 BalanceSim 시즌 무시 격리 (시즌 중 vs 시즌 전 100% 일치)',
+            simInSeason.wave === simOffSeason.wave &&
+              simInSeason.lives === simOffSeason.lives &&
+              simInSeason.leaks === simOffSeason.leaks &&
+              simInSeason.coinsLeft === simOffSeason.coinsLeft &&
+              simInSeason.timeSec === simOffSeason.timeSec,
+            `inSeason=W${simInSeason.wave}/L${simInSeason.lives}/C${simInSeason.coinsLeft}, offSeason=W${simOffSeason.wave}/L${simOffSeason.lives}/C${simOffSeason.coinsLeft}`
+          );
+        } finally {
+          game.submitCloudBattleScore = origSubmit;
+          game.blitzMode = prevBlitz;
+          game._dailyDateOverride = prevDailyOverride;
+        }
+      }
       if (stage === 'defeat') {
         const ENEMIES = window.JinanTD.ENEMIES;
         // D1: 비행(magpie)만 누수 시 flying 진단 (관통 오진단 금지)

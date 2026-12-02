@@ -6457,6 +6457,176 @@ body.is-dragging-tower #game-screen .canvas-fit-wrap.pan-enabled #game-canvas {
 }
 
 
+/* ==================== 시즌 축제 배너 · 번개 수호 토글 · 별점 진행 표시 ==================== */
+.season-banner {
+  background: linear-gradient(135deg, #fff5e6 0%, #fde6d2 52%, #f9f3dc 100%);
+  border: 2px solid #e2954e;
+  border-radius: 18px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  box-shadow: 0 6px 18px rgba(176, 84, 24, 0.14);
+}
+
+.season-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.season-head-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.season-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d95224 0%, #a83214 100%);
+  color: #fffdf5;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.season-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #6b240b;
+}
+
+.season-days-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fff9ec;
+  border: 1px solid #e5a965;
+  color: #8f3b0d;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.season-copy {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #5c3318;
+  line-height: 1.4;
+}
+
+.season-buff-pill {
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4b9f3f 0%, #2d7327 100%);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(45, 115, 39, 0.24);
+}
+
+.blitz-toggle-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffdf2 0%, #f1f8e7 100%);
+  border: 2px solid #d4e3be;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.blitz-toggle-card.is-on {
+  background: linear-gradient(135deg, #fff8dc 0%, #ffeab8 100%);
+  border-color: #e6a825;
+}
+
+.blitz-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.blitz-toggle-copy strong {
+  font-size: 13.5px;
+  color: #364f25;
+}
+
+.blitz-toggle-card.is-on .blitz-toggle-copy strong {
+  color: #7c4404;
+}
+
+.blitz-toggle-copy span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #627157;
+  line-height: 1.35;
+}
+
+.blitz-toggle-btn {
+  min-width: 58px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.blitz-toggle-btn.active {
+  background: linear-gradient(135deg, #f3a81e 0%, #d87a08 100%) !important;
+  border-color: #b56200 !important;
+  color: #ffffff !important;
+}
+
+.map-star-progress {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed #d9e5c6;
+  font-size: 11px;
+  font-weight: 700;
+  color: #466634;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.result-blitz-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0 auto 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffe08a 0%, #f5b22e 100%);
+  color: #542e00;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(245, 178, 46, 0.28);
+}
+
+.result-star-progress {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2f6024;
+  margin: 0 0 4px;
+  line-height: 1.35;
+}
+
+.trait-chip.season-buff {
+  background: #fff1dc;
+  border-color: #e69d46;
+  color: #9b3e0d;
+}
+
 /* ============================================================================
    [작업 1] 모바일 가로 회전 안내 게이트 (#rotate-gate · 인게임 전용)
    ============================================================================ */
