@@ -5603,7 +5603,7 @@
       const badges = [];
       if (e.hidden) badges.push({ text: '👻은신', bg: '#455a8a', fg: '#e3f4ff' });
       else if (e.decamoed) badges.push({ text: '👁️해제', bg: '#1e88b5', fg: '#ffffff' });
-      if (e.lead) badges.push({ text: '⚙️납', bg: '#3e4652', fg: '#ffe082' });
+      if (e.lead) badges.push({ text: '⚙️강철', bg: '#3e4652', fg: '#ffe082' });
       if (e.flying) badges.push({ text: '🪽비행', bg: '#2f82b8', fg: '#ffffff' });
       if (e.armorShredded > 0) {
         badges.push({ text: `💔${Math.round(e.defense * 100)}%`, bg: '#b85a1c', fg: '#fff3d1' });
@@ -6356,7 +6356,7 @@
       }
       if (!t.isNonCombat() && t.hasFlyingDetect()) traits.push('🪽대공');
       if (!t.isNonCombat() && t.hasHiddenDetect()) traits.push('👁️은신');
-      if (!t.isNonCombat() && t.hasLeadPierce()) traits.push('⚙️납관통');
+      if (!t.isNonCombat() && t.hasLeadPierce()) traits.push('⚙️강철관통');
       if (!t.isNonCombat() && t.hasArmorPierce()) traits.push('🛡️방관');
       if (stats.decamoAura) traits.push('👁️은신해제');
       if (stats.shredAura || stats.shredOnHit) traits.push(`💔방어-${Math.round((stats.shredAura || stats.shredOnHit) * 100)}%`);

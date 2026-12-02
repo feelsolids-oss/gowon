@@ -702,17 +702,17 @@
       emoji: '🐷',
       bgColor: '#f4e6de',
       accentColor: '#6d5149',
-      role: '폭발 납 관통 · 충격 기절',
-      shortDesc: 'Lv.3 폭발(납 타격) · Lv.5 기절 · Lv.6 2연타',
+      role: '폭발 강철 관통 · 충격 기절',
+      shortDesc: 'Lv.3 폭발(강철 타격) · Lv.5 기절 · Lv.6 2연타',
       cost: 80,
       unlockCost: 0, // 기본 보유
       maxCount: 6,
-      special: 'Lv.3 고원 충격파 해금 시 납(Lead) 적 타격 & 방어력 관통 가능! 분열 적과 중장갑에 강력합니다.',
+      special: 'Lv.3 고원 충격파 해금 시 강철 적 타격 & 방어력 관통 가능! 분열 적과 중장갑에 강력합니다.',
       evolutions: [
         {
           id: 'pig_quake',
           name: '지진 돌진 깜도야',
-          desc: '충격파 범위를 확장하고 납·방어 관통을 극대화합니다.',
+          desc: '충격파 범위를 확장하고 강철·방어 관통을 극대화합니다.',
           cost: 520,
           patch: { damageMult: 1.30, fireRateMult: 1.05, rangeAdd: 18, splashAdd: 36, addFlags: ['leadPierce', 'armorPierce'] },
         },
@@ -727,7 +727,7 @@
       levels: [
         { damage: 24, range: 120, fireRate: 0.85, projSpeed: 370, upgradeCost: 75 },
         { damage: 36, range: 128, fireRate: 0.95, projSpeed: 390, upgradeCost: 145 },
-        { damage: 50, range: 138, fireRate: 1.05, projSpeed: 410, splash: 68, leadPierce: true, armorPierce: true, unlockNote: '💥 폭발 충격파 + ⚙️ 납/방어 관통 해금', upgradeCost: 260 },
+        { damage: 50, range: 138, fireRate: 1.05, projSpeed: 410, splash: 68, leadPierce: true, armorPierce: true, unlockNote: '💥 폭발 충격파 + ⚙️ 강철/방어 관통 해금', upgradeCost: 260 },
         { damage: 68, range: 148, fireRate: 1.15, projSpeed: 430, splash: 82, leadPierce: true, armorPierce: true, upgradeCost: 470 },
         { damage: 92, range: 158, fireRate: 1.25, projSpeed: 450, splash: 94, leadPierce: true, armorPierce: true, stunChance: 0.35, stunDuration: 0.45, unlockNote: '💫 충격 기절(35%) 해금', upgradeCost: 820 },
         { damage: 118, range: 172, fireRate: 1.35, projSpeed: 480, splash: 106, leadPierce: true, armorPierce: true, stunChance: 0.45, stunDuration: 0.55, burstCount: 2, hiddenDetect: true, unlockNote: '⚡ 2연속 강타 + 👁️ 은신 감지', upgradeCost: 0 },
@@ -742,12 +742,12 @@
       emoji: '🌶️',
       bgColor: '#ffe4cf',
       accentColor: '#e65100',
-      role: '대공 · 화상 도트 · 납 관통 저격',
-      shortDesc: '기본 대공 · Lv.2 화상 도트 · Lv.4 납 관통',
+      role: '대공 · 화상 도트 · 강철 관통 저격',
+      shortDesc: '기본 대공 · Lv.2 화상 도트 · Lv.4 강철 관통',
       cost: 95,
       unlockCost: 300, // 상점 해금
       maxCount: 6,
-      special: '기본 대공 저격! Lv.2 방어 무시 화상(DoT), Lv.3 은신 감지, Lv.4 화염 납(Lead) 관통, Lv.5 방어력 관통을 해금합니다.',
+      special: '기본 대공 저격! Lv.2 방어 무시 화상(DoT), Lv.3 은신 감지, Lv.4 화염 강철 관통, Lv.5 방어력 관통을 해금합니다.',
       evolutions: [
         {
           id: 'chili_inferno',
@@ -768,7 +768,7 @@
         { damage: 30, range: 195, fireRate: 0.72, projSpeed: 650, flyingDetect: true, critChance: 0.22, critMult: 1.8, upgradeCost: 85 },
         { damage: 44, range: 215, fireRate: 0.80, projSpeed: 680, flyingDetect: true, critChance: 0.28, critMult: 1.9, burnDps: 10, burnDuration: 3.0, unlockNote: '🔥 방어 무시 화상 도트(10/s) 해금', upgradeCost: 165 },
         { damage: 64, range: 235, fireRate: 0.90, projSpeed: 710, flyingDetect: true, hiddenDetect: true, critChance: 0.34, critMult: 2.0, burnDps: 16, burnDuration: 3.2, unlockNote: '👁️ 은신 감지 해금', upgradeCost: 300 },
-        { damage: 90, range: 255, fireRate: 1.00, projSpeed: 740, flyingDetect: true, hiddenDetect: true, leadPierce: true, critChance: 0.40, critMult: 2.1, burnDps: 24, burnDuration: 3.5, unlockNote: '⚙️ 화염 납(Lead) 관통 해금', upgradeCost: 520 },
+        { damage: 90, range: 255, fireRate: 1.00, projSpeed: 740, flyingDetect: true, hiddenDetect: true, leadPierce: true, critChance: 0.40, critMult: 2.1, burnDps: 24, burnDuration: 3.5, unlockNote: '⚙️ 화염 강철 관통 해금', upgradeCost: 520 },
         { damage: 126, range: 275, fireRate: 1.12, projSpeed: 780, flyingDetect: true, hiddenDetect: true, leadPierce: true, armorPierce: true, critChance: 0.48, critMult: 2.2, burnDps: 34, burnDuration: 3.8, splash: 58, unlockNote: '💥 화염 폭발 + 방어력 완전 관통', upgradeCost: 900 },
         { damage: 175, range: 300, fireRate: 1.25, projSpeed: 840, flyingDetect: true, hiddenDetect: true, leadPierce: true, armorPierce: true, critChance: 0.58, critMult: 2.4, burnDps: 48, burnDuration: 4.0, splash: 74, unlockNote: '🔥 극화력 치명타 저격(58%)', upgradeCost: 0 },
       ],
@@ -865,11 +865,11 @@
       bgColor: '#ffe8cc',
       accentColor: '#c94a24',
       role: '최상급 사포닌 관통 에이스',
-      shortDesc: '기본 납/방어 관통 · Lv.3 대공 · Lv.6 2연발',
+      shortDesc: '기본 강철/방어 관통 · Lv.3 대공 · Lv.6 2연발',
       cost: 140,
       unlockCost: 1000, // 최고급 상점 해금
       maxCount: 4,
-      special: 'Lv.1부터 납(Lead)과 방어력(Defense)을 100% 관통하는 사포닌 에너지 파동! Lv.3 대공, Lv.4 은신 감지, Lv.6 2연발을 해금합니다.',
+      special: 'Lv.1부터 강철과 방어력(Defense)을 100% 관통하는 사포닌 에너지 파동! Lv.3 대공, Lv.4 은신 감지, Lv.6 2연발을 해금합니다.',
       evolutions: [
         {
           id: 'redginseng_sage',
@@ -1214,12 +1214,12 @@
       emoji: '🥕',
       bgColor: '#f7ead6',
       accentColor: '#a66324',
-      role: '다중 관통 · 납/방어력 완전 돌파',
-      shortDesc: 'Lv.2 관통2 · Lv.3 납관통 · Lv.5 방어관통 · Lv.6 관통5',
+      role: '다중 관통 · 강철/방어력 완전 돌파',
+      shortDesc: 'Lv.2 관통2 · Lv.3 강철관통 · Lv.5 방어관통 · Lv.6 관통5',
       cost: 95,
       unlockCost: 550,
       maxCount: 4,
-      special: '단단한 고원 더덕 뿌리로 일렬의 적을 꿰뚫습니다. 납과 방어력을 모두 돌파해 중장갑 웨이브를 뚫습니다.',
+      special: '단단한 고원 더덕 뿌리로 일렬의 적을 꿰뚫습니다. 강철과 방어력을 모두 돌파해 중장갑 웨이브를 뚫습니다.',
       evolutions: [
         {
           id: 'deodeok_spear',
@@ -1239,7 +1239,7 @@
       levels: applyUpgradeCosts(95, [
         { damage: 26, range: 170, fireRate: 0.75, projSpeed: 560, pierceCount: 1, pierceFalloff: 0.75 },
         { damage: 42, range: 188, fireRate: 0.84, projSpeed: 585, pierceCount: 2, pierceFalloff: 0.78, unlockNote: '🏹 직선 관통 2명 확장' },
-        { damage: 60, range: 206, fireRate: 0.94, projSpeed: 610, pierceCount: 2, pierceFalloff: 0.80, leadPierce: true, unlockNote: '⚙️ 납(Lead) 관통 해금' },
+        { damage: 60, range: 206, fireRate: 0.94, projSpeed: 610, pierceCount: 2, pierceFalloff: 0.80, leadPierce: true, unlockNote: '⚙️ 강철 관통 해금' },
         { damage: 82, range: 224, fireRate: 1.04, projSpeed: 635, pierceCount: 3, pierceFalloff: 0.80, leadPierce: true, unlockNote: '🏹 직선 관통 3명 확장' },
         { damage: 106, range: 242, fireRate: 1.14, projSpeed: 660, pierceCount: 3, pierceFalloff: 0.82, leadPierce: true, armorPierce: true, unlockNote: '🛡️ 방어력 완전 관통 해금' },
         { damage: 136, range: 260, fireRate: 1.25, projSpeed: 680, pierceCount: 5, pierceFalloff: 0.85, leadPierce: true, armorPierce: true, unlockNote: '💥 관통 5명 + 감쇠 15% 최소화' },
@@ -2090,14 +2090,14 @@
         name: '진안 홍삼 (인삼)',
         tag: '대한민국 홍삼 메카 · 상점 해금',
         desc: '해발 300~400m 진안고원의 큰 일교차 속에서 자라 조직이 단단하고 사포닌 함량이 풍부한 진안 대표 특산물입니다.',
-        gameRole: '게임 내: 기본 납/방어력 관통 · Lv.3 대공 · Lv.4 은신 · Lv.6 2연발',
+        gameRole: '게임 내: 기본 강철/방어력 관통 · Lv.3 대공 · Lv.4 은신 · Lv.6 2연발',
       },
       {
         emoji: '🐷',
         name: "진안 흑돼지 '깜도야'",
         tag: '진안 대표 축산 브랜드 · 기본 보유',
         desc: '청정 고원의 맑은 물과 공기로 길러 육질이 쫄깃하고 고소한 진안군의 대표 향토 먹거리 브랜드입니다.',
-        gameRole: '게임 내: Lv.3 폭발 충격파(납/방어 관통) · Lv.5 기절 · Lv.6 2연타',
+        gameRole: '게임 내: Lv.3 폭발 충격파(강철/방어 관통) · Lv.5 기절 · Lv.6 2연타',
       },
       {
         emoji: '🍎',
@@ -2125,14 +2125,14 @@
         name: '진안 청정 고추 & 풍물단',
         tag: '청정 농특산물 · 진안홍삼축제 · 상점 해금',
         desc: '맑은 바람에 말린 진안 고추와 신명나는 진안 풍물놀이·홍삼축제 문화는 진안의 활력을 상징합니다.',
-        gameRole: '게임 내: 고추(기본 대공·Lv.2 화상·Lv.4 납 관통) · 풍물단(공속/할인 버프)',
+        gameRole: '게임 내: 고추(기본 대공·Lv.2 화상·Lv.4 강철 관통) · 풍물단(공속/할인 버프)',
       },
       {
         emoji: '🥕',
         name: '진안 더덕',
         tag: '고원 산채 특산물 · 상점 해금',
         desc: '일교차가 크고 배수가 좋은 진안고원 산간 토양에서 자라 향이 깊고 식감이 아삭한 뿌리 특산물입니다.',
-        gameRole: '게임 내: 다중 직선 관통 · Lv.3 납 관통 · Lv.5 방어력 관통',
+        gameRole: '게임 내: 다중 직선 관통 · Lv.3 강철 관통 · Lv.5 방어력 관통',
       },
       {
         emoji: '🪻',
@@ -2299,7 +2299,7 @@
 
     // 전투 (8)
     { id: 'kill_hidden_50', cat: '전투', emoji: '👁️', name: '안개 너머의 눈', desc: '은신(Hidden) 적 50마리 처치', reward: 150 },
-    { id: 'kill_lead_30', cat: '전투', emoji: '⚙️', name: '강철 분쇄자', desc: '납(Lead) 중장갑 30마리 처치', reward: 150 },
+    { id: 'kill_lead_30', cat: '전투', emoji: '⚙️', name: '강철 분쇄자', desc: '강철 중장갑 30마리 처치', reward: 150 },
     { id: 'kill_flying_50', cat: '전투', emoji: '🪽', name: '고원 대공 에이스', desc: '비행(Flying) 적 50마리 처치', reward: 150 },
     { id: 'kill_breaker_30', cat: '전투', emoji: '💥', name: '바위 격파왕', desc: '분열(Breaker) 적 30마리 처치', reward: 150 },
     { id: 'kill_total_500', cat: '전투', emoji: '⚔️', name: '수호대 베테랑', desc: '누적 침입자 500마리 처치', reward: 200 },

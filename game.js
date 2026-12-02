@@ -6205,7 +6205,7 @@
       } else if (this.wave === u.flying) {
         this.showToast(`🪽 웨이브 ${this.wave} — 비행(Flying) 적 첫 등장!`);
       } else if (this.wave === u.lead) {
-        this.showToast(`⚙️ 웨이브 ${this.wave} — 납(Lead) 중장갑 첫 등장!`);
+        this.showToast(`⚙️ 웨이브 ${this.wave} — 강철 중장갑 첫 등장!`);
       } else if (this.wave === u.breaker) {
         this.showToast(`💥 웨이브 ${this.wave} — 분열(Breaker) 바위 첫 등장!`);
       } else if (mods.length > 0) {
@@ -6927,7 +6927,7 @@
       if (!t.isNonCombat() && t.hasHiddenDetect()) {
         chips.push({ text: t.sharedHiddenDetect && !stats.hiddenDetect ? '👁️ 은신(버프)' : '👁️ 은신감지', cls: 'unlock' });
       }
-      if (!t.isNonCombat() && t.hasLeadPierce()) chips.push({ text: '⚙️ 납 관통', cls: 'unlock' });
+      if (!t.isNonCombat() && t.hasLeadPierce()) chips.push({ text: '⚙️ 강철 관통', cls: 'unlock' });
       if (!t.isNonCombat() && t.hasArmorPierce()) chips.push({ text: '🛡️ 방어관통', cls: '' });
       if (stats.decamoAura) chips.push({ text: '👁️ 은신 영구해제(Decamo)', cls: 'unlock' });
       if (stats.shredAura) chips.push({ text: `💔 방어파쇄 -${Math.round(stats.shredAura * 100)}%`, cls: 'unlock' });
@@ -6949,7 +6949,7 @@
         if (!t.hasLeadPierce() && !t.hasArmorPierce()) {
           const lv = findUnlockLv((lvDef) => lvDef.leadPierce || lvDef.armorPierce);
           chips.push({
-            text: lv ? `⚠️ 장갑·납 취약 (Lv.${lv} 해금)` : '⚠️ 장갑·납 취약',
+            text: lv ? `⚠️ 장갑·강철 취약 (Lv.${lv} 해금)` : '⚠️ 장갑·강철 취약',
             cls: 'weak',
           });
         }
@@ -7052,11 +7052,11 @@
           const burn = stats.burnDps ? ` · 방어무시 화상 ${stats.burnDps}/s` : '';
           specialText = `치명타 ${Math.round(stats.critChance * 100)}% (${stats.critMult}배)${burn}`;
         } else if (t.type === 'pig') {
-          const sp = stats.splash ? `폭발 반경 ${stats.splash} (납/방어 관통)` : '단일 강타 (Lv.3 납 관통)';
+          const sp = stats.splash ? `폭발 반경 ${stats.splash} (강철/방어 관통)` : '단일 강타 (Lv.3 강철 관통)';
           const st = stats.stunChance ? ` · 기절 ${Math.round(stats.stunChance * 100)}%` : '';
           specialText = `${sp}${st}`;
         } else if (t.type === 'redginseng') {
-          specialText = `사포닌 납/방어 완전 관통 · 폭발 반경 ${stats.splash}${stats.burstCount > 1 ? ' · 2연발' : ''}`;
+          specialText = `사포닌 강철/방어 완전 관통 · 폭발 반경 ${stats.splash}${stats.burstCount > 1 ? ' · 2연발' : ''}`;
         }
         this.el.inspSpecial.textContent = specialText;
       }
@@ -7193,7 +7193,7 @@
         const def = ENEMIES[type];
         const tags = [];
         if (def.hidden) tags.push('은신');
-        if (def.lead) tags.push('납');
+        if (def.lead) tags.push('강철');
         if (def.flying) tags.push('비행');
         if (def.defense) tags.push(`방어${Math.round(def.defense * 100)}%`);
         if (def.isBreaker) tags.push('3분열');
@@ -7218,7 +7218,7 @@
           this.showToast('⚠️ 장갑 침입자 출현 예고! 방어 관통·파쇄 타워나 업그레이드를 준비하세요!', { warn: true, durationMs: 3200 });
         } else if (nextWave === u.lead) {
           this.warnedUpcomingWaves.add(nextWave);
-          this.showToast('⚠️ 납(Lead) 중장갑 출현 예고! 납 관통 타워나 업그레이드를 준비하세요!', { warn: true, durationMs: 3200 });
+          this.showToast('⚠️ 강철 중장갑 출현 예고! 강철 관통 타워나 업그레이드를 준비하세요!', { warn: true, durationMs: 3200 });
         }
       }
     }
@@ -7577,7 +7577,7 @@
           rec: ['haneulma', 'gubong'],
         },
         armor: {
-          msg: '장갑·납 적이 뚫었어요. 관통 계열(C)이 없으면 피해가 반만 들어갑니다.',
+          msg: '장갑·강철 적이 뚫었어요. 관통 계열(C)이 없으면 피해가 반만 들어갑니다.',
           rec: ['deodeok', 'hanwoo'],
         },
         swarm: {

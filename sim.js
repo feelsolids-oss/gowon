@@ -1236,7 +1236,7 @@
           `lines="${flyText}" | recs="${flyRecs}"`
         );
 
-        // D2: 장갑·납(ironBeetle)만 누수 시 armor 진단
+        // D2: 장갑·강철(ironBeetle)만 누수 시 armor 진단
         game.resetState('maisan');
         game.wave = 12;
         game.runTimeSec = 140;
@@ -1249,8 +1249,8 @@
         const armText = (document.getElementById('result-diag-lines')?.textContent || '').trim();
         const armRecs = (document.getElementById('result-diag-recs')?.textContent || '').trim();
         assert(
-          'D2 장갑·납 누수 정확 진단',
-          armText.includes('장갑·납 적이 뚫었어요') &&
+          'D2 장갑·강철 누수 정확 진단',
+          armText.includes('장갑·강철 적이 뚫었어요') &&
             armText.includes('관통 계열(C)') &&
             armRecs.includes('더덕') &&
             armRecs.includes('한우'),

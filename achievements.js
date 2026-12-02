@@ -113,7 +113,7 @@
       cat: '상성',
       name: '특수 침입자 격파',
       unit: '마리',
-      descFmt: (t) => `은신·납·비행·분열 적 누적 ${t.toLocaleString()}마리 처치`,
+      descFmt: (t) => `은신·강철·비행·분열 적 누적 ${t.toLocaleString()}마리 처치`,
       targets: [15, 40, 90, 180, 350, 700, 1500, 3000],
       rewards: [20, 30, 40, 50, 65, 80, 90, 100],
       getValue: (ctx) => ctx.specialKills || 0,
