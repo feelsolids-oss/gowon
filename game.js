@@ -6719,6 +6719,7 @@
       }
       this.syncResearchToTowers();
       this.recalculateAuras();
+      this.syncCommanderAuraToTowers();
       this.syncWaveModTowerEffects();
 
       if (!silent) {
@@ -6976,6 +6977,7 @@
       t.branch = evo.id;
       this.syncResearchToTowers();
       this.recalculateAuras();
+      this.syncCommanderAuraToTowers();
       this.syncWaveModTowerEffects();
 
       if (!this.simMode) {
@@ -8219,10 +8221,41 @@
           cls: t.spotBuff.type === 'royal' ? 'spot-buff royal' : 'spot-buff',
         });
       }
+      if (t.commanderAuraActive && !t.isNonCombat()) {
+        const activeCmd = this.getCommander();
+        const cmdParts = [];
+        if (t.commanderDmgBuff > 0) cmdParts.push(`공격력 +${Math.round(t.commanderDmgBuff * 100)}%`);
+        if (t.commanderBuff > 0) cmdParts.push(`공속 +${Math.round(t.commanderBuff * 100)}%`);
+        if (t.commanderRangeBuff > 0) cmdParts.push(`사거리 +${Math.round(t.commanderRangeBuff * 100)}%`);
+        if (t.commanderHiddenDetect) cmdParts.push('은신감지');
+        if (cmdParts.length === 0) cmdParts.push('기절회복 2배');
+        chips.push({
+          text: `${(activeCmd && activeCmd.emoji) || '✨'} ${(activeCmd && activeCmd.name) || '지휘관'} 오라 지속 (${cmdParts.join(' · ')})`,
+          cls: 'commander-buff',
+          title: '지휘관 패시브 오라(반경 115px) 지속 버프 적용 중',
+        });
+      }
+      if ((t.ultDmgBuff > 0 || t.ultFireRateBuff > 0 || t.ultArmorPierce) && !t.isNonCombat()) {
+        const ultParts = [];
+        if (t.ultDmgBuff > 0) ultParts.push(`공격력 +${Math.round(t.ultDmgBuff * 100)}%`);
+        if (t.ultFireRateBuff > 0) ultParts.push(`공속 +${Math.round(t.ultFireRateBuff * 100)}%`);
+        if (t.ultArmorPierce) ultParts.push('장갑무시');
+        chips.push({
+          text: `🔥 지휘관 궁극기 (${ultParts.join(' · ')})`,
+          cls: 'commander-buff',
+        });
+      }
       if (t.onCliff && !t.isNonCombat()) chips.push({ text: '⛰️ 고지대(+10%)', cls: 'unlock' });
       if (!t.isNonCombat() && t.hasFlyingDetect()) chips.push({ text: '🪽 대공', cls: '' });
       if (!t.isNonCombat() && t.hasHiddenDetect()) {
-        chips.push({ text: t.sharedHiddenDetect && !stats.hiddenDetect ? '👁️ 은신(버프)' : '👁️ 은신감지', cls: 'unlock' });
+        chips.push({
+          text: t.commanderHiddenDetect && !stats.hiddenDetect
+            ? '👁️ 은신(지휘관 오라)'
+            : t.sharedHiddenDetect && !stats.hiddenDetect
+              ? '👁️ 은신(버프)'
+              : '👁️ 은신감지',
+          cls: 'unlock',
+        });
       }
       if (!t.isNonCombat() && t.hasLeadPierce()) chips.push({ text: '⚙️ 강철 관통', cls: 'unlock' });
       if (!t.isNonCombat() && t.hasArmorPierce()) chips.push({ text: '🛡️ 방어관통', cls: '' });
@@ -9305,6 +9338,28 @@
       // 근접 시 자동 타워 정보 팝업/인스펙터 전환 비활성화 (클릭 시에만 타워 정보 확인)
       this.proximityTower = null;
       this.selectedByProximity = false;
+      this.syncCommanderAuraToTowers();
+    }
+
+    syncCommanderAuraToTowers() {
+      const activeCmd = this.getCommander();
+      const cmdP = (activeCmd && activeCmd.passive) || {};
+      let selectedChanged = false;
+      for (const t of this.towers) {
+        const prevActive = Boolean(t.commanderAuraActive);
+        const nearCommander = Boolean(this.player && Math.hypot(t.x - this.player.x, t.y - this.player.y) <= 115);
+        t.commanderAuraActive = nearCommander;
+        t.commanderRangeBuff = nearCommander ? (cmdP.rangeBuff || 0) : 0;
+        t.commanderDmgBuff = nearCommander ? (cmdP.dmgBuff || 0) : 0;
+        t.commanderBuff = nearCommander ? (cmdP.fireRateBuff || 0) : 0;
+        t.commanderHiddenDetect = Boolean(nearCommander && cmdP.shareHidden);
+        if (this.selectedTower === t && prevActive !== nearCommander) {
+          selectedChanged = true;
+        }
+      }
+      if (selectedChanged && !this.simMode) {
+        this.updateInspector();
+      }
     }
 
     update(dt) {

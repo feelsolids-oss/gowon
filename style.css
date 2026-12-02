@@ -8245,6 +8245,14 @@ body.is-dragging-tower #game-screen .canvas-fit-wrap.pan-enabled #game-canvas {
   color: #92400e;
 }
 
+.trait-chip.commander-buff {
+  background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 100%);
+  border-color: #f59e0b;
+  color: #9a3412;
+  font-weight: 800;
+  box-shadow: 0 1px 4px rgba(245, 158, 11, 0.22);
+}
+
 .pp-spot-banner {
   margin-top: 2px;
   padding: 2px 7px;

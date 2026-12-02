@@ -953,7 +953,7 @@
           `c1=${c1.ok}, c2=${c2.ok}, shadeRate=+${Math.round(shadeRateDelta * 100)}%`
         );
 
-        // MR4: 지휘관 근접 시 타워 정보 자동 팝업/인스펙터 전환 비활성화 + 115px 오라 버프 정상 유지 확인
+        // MR4: 지휘관 근접 시 타워 정보 자동 팝업/인스펙터 전환 비활성화 + 타워 클릭 시 상세내역에 지휘관 지속 버프 실시간 표기 확인
         game.selectedTower = null;
         game.updateInspector();
         game.player.x = apShade.x + 12;
@@ -961,19 +961,25 @@
         game.updatePlayer(0.05);
         game.update(0.05);
         const noAutoProx = game.proximityTower === null && game.selectedTower === null && game.selectedByProximity === false;
-        const inspHidden = game.el.inspBox ? game.el.inspBox.classList.contains('hidden') : true;
-        // 115px 지휘관 오라 버프 자체는 정상 적용되는지 확인
-        const cmd = game.getCommander();
-        const cmdP = (cmd && cmd.passive) || {};
-        const auraApplied = Boolean(
-          (cmdP.dmgBuff && apShade.commanderDmgBuff === cmdP.dmgBuff) ||
-          (cmdP.fireRateBuff && apShade.commanderBuff === cmdP.fireRateBuff) ||
-          (cmdP.rangeBuff && apShade.commanderRangeBuff === cmdP.rangeBuff)
-        );
+        const inspHiddenBeforeClick = game.el.inspBox ? game.el.inspBox.classList.contains('hidden') : true;
+
+        // 타워를 직접 클릭했을 때만 상세내역이 열리고, 지휘관 지속 오라 버프 배지가 표시됨
+        game.handleTileClick(apShade.col, apShade.row);
+        const inspShownOnClick = game.selectedTower === apShade && game.el.inspBox && !game.el.inspBox.classList.contains('hidden');
+        const badgesWithAura = game.el.inspBadges ? game.el.inspBadges.textContent : '';
+        const hasCmdBuffBadge = badgesWithAura.includes('오라 지속');
+
+        // 지휘관이 115px 밖으로 멀어지면 클릭된 타워 상세내역에서 오라 배지가 실시간 해제됨
+        game.player.x = apShade.x + 260;
+        game.player.y = apShade.y;
+        game.updatePlayer(0.05);
+        const badgesWithoutAura = game.el.inspBadges ? game.el.inspBadges.textContent : '';
+        const removedWhenFar = !badgesWithoutAura.includes('오라 지속');
+
         assert(
-          'MR4_proximity_info_disabled_and_commander_115px_aura_active',
-          noAutoProx && inspHidden && auraApplied,
-          `noAutoProx=${noAutoProx}, inspHidden=${inspHidden}, auraApplied=${auraApplied}`
+          'MR4_click_only_inspector_and_live_commander_aura_detail',
+          noAutoProx && inspHiddenBeforeClick && inspShownOnClick && hasCmdBuffBadge && removedWhenFar,
+          `noAutoProx=${noAutoProx}, hiddenBeforeClick=${inspHiddenBeforeClick}, shownOnClick=${inspShownOnClick}, hasCmdBuff=${hasCmdBuffBadge}, removedFar=${removedWhenFar}`
         );
       } else if (stage === 'unilam_gimmicks') {
         const MAPS = window.JinanTD.MAPS;

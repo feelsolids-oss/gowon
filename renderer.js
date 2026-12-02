@@ -7133,8 +7133,12 @@
       ctx.restore();
     }
 
-    // 내 캐릭터가 유닛 근처에 갔을 때 캔버스 위에 뜨는 상세 정보 카드
+    // 근접 자동 상세 정보 카드 비활성화 (타워 클릭 시에만 상세내역 표시)
     drawProximityCard(ctx, state) {
+      return;
+    }
+
+    _legacyDrawProximityCardDisabled(ctx, state) {
       const t = state.proximityTower;
       if (!t || state.inLobby) return;
 
