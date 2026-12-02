@@ -1169,7 +1169,9 @@
         btnToLobby: document.getElementById('btn-to-lobby'),
         btnEndless: document.getElementById('btn-endless'),
         btnShareResult: document.getElementById('btn-share-result'),
+        btnSaveCardResult: document.getElementById('btn-save-card-result'),
         btnShareExit: document.getElementById('btn-share-exit'),
+        btnSaveCardExit: document.getElementById('btn-save-card-exit'),
         tutorialGuide: document.getElementById('tutorial-guide'),
         tutorialStepBadge: document.getElementById('tutorial-step-badge'),
         tutorialTitle: document.getElementById('tutorial-title'),
@@ -3368,33 +3370,177 @@
       }
     }
 
+    getShareCardParams(context = 'result') {
+      const myProf = this.cloud && this.cloud.isLoggedIn() ? this.cloud.profile : null;
+      const nickname = (myProf && myProf.nickname) || '진안수호자';
+      const regName = myProf ? this.getRegionLabel(myProf.region_id).replace(/^\S+\s*/, '') : '진안읍';
+      const hasSchool = Boolean(myProf && myProf.school_id && myProf.school_id !== 'none' && myProf.school_id !== 'outside');
+      const schoolText = hasSchool ? `${regName} · ${myProf.school_name}` : regName;
+
+      const mapId = this.selectedMapId || (this.mapDef && this.mapDef.id) || 'maisan';
+      const diffId = this.selectedDifficultyId || 'easy';
+      const mapName = this.mapDef ? this.mapDef.name : '마이산 탑사';
+      const diff = this.getDifficulty();
+      const diffName = diff ? diff.name : '이지';
+
+      const reachedW = Math.max(1, this.wave || 1);
+      const maxW = this.getMaxWaves();
+      const isClear = !this.endlessMode && reachedW >= maxW && this.lives > 0;
+      const meta = this._lastResultMeta && this._lastResultMeta.mapId === mapId && this._lastResultMeta.diffId === diffId
+        ? this._lastResultMeta
+        : null;
+
+      const stars = meta
+        ? meta.stars
+        : isClear
+          ? (this.totalLeaks === 0 ? 3 : this.lives >= Math.min(10, Math.ceil((this.maxLives || 20) * 0.5)) ? 2 : 1)
+          : 0;
+
+      const dId = diffId === 'hell' || diffId === 'fallen' ? 'hell' : diffId === 'normal' || diffId === 'molten' ? 'normal' : 'easy';
+      const diffMult = dId === 'hell' ? 3.2 : dId === 'normal' ? 1.8 : 1.0;
+      const fallbackScore = Math.max(
+        1,
+        Math.round(reachedW * 40 * diffMult + (this.totalKills || 0) * 2 + (isClear ? 300 * diffMult : 0) + stars * 150 * diffMult)
+      );
+      const score = meta && typeof meta.score === 'number' && meta.score > 0 ? meta.score : fallbackScore;
+
+      const rec = this.records && this.records[mapId] && this.records[mapId][diffId] ? this.records[mapId][diffId] : null;
+      const bestWave = Math.max(reachedW, (rec && rec.bestWave) || 0);
+      const bestStars = Math.max(stars, (rec && rec.stars) || 0);
+      const best = `최고 W${bestWave} · ★${bestStars}`;
+
+      let rankText = '';
+      if (myProf && this.cloud && typeof this.cloud.getLeaderboardState === 'function') {
+        const lb = this.cloud.getLeaderboardState(this.activeRankSeason || 'all') || this.cloud.getLeaderboardState('all');
+        if (lb) {
+          const parts = [];
+          if (hasSchool) {
+            const sIdx = (lb.schools || []).findIndex((s) => s.school_id === myProf.school_id);
+            if (sIdx >= 0) parts.push(`학교 ${sIdx + 1}위`);
+          }
+          const rIdx = (lb.regions || []).findIndex((r) => r.region_id === myProf.region_id);
+          if (rIdx >= 0) parts.push(`${regName} ${rIdx + 1}위`);
+          if (parts.length > 0) rankText = parts.join(' · ');
+        }
+      }
+
+      return {
+        nickname,
+        mapName,
+        diffName,
+        stars,
+        score,
+        wave: reachedW,
+        best,
+        schoolText,
+        rankText,
+      };
+    }
+
     async shareRecord(context = 'result') {
       const shareText = this.buildShareText(context);
       const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
 
+      // 1200×630 결과 카드 PNG 생성 (실패 시 예외를 던지지 않고 기존 텍스트 공유로 폴백)
+      let card = null;
+      if (context !== 'ranking' && typeof window.JinanTD.buildShareCard === 'function') {
+        try {
+          card = await window.JinanTD.buildShareCard(this.getShareCardParams(context));
+          this._lastShareCard = card;
+          if (card && card.width && card.height) {
+            const metaStr = `${card.width}x${card.height}:${card.sizeBytes || 0}`;
+            if (this.el.btnShareResult) this.el.btnShareResult.dataset.shareCard = metaStr;
+            if (this.el.btnShareExit) this.el.btnShareExit.dataset.shareCard = metaStr;
+          }
+        } catch (_) {
+          card = null;
+        }
+      }
+
+      // 모바일에서 navigator.canShare({ files }) 지원 시 PNG 파일 + 텍스트 함께 공유
       if (isMobileUa && typeof navigator.share === 'function') {
+        let canShareFile = false;
+        if (card && card.file && typeof navigator.canShare === 'function') {
+          try {
+            canShareFile = Boolean(navigator.canShare({ files: [card.file] }));
+          } catch (_) {
+            canShareFile = false;
+          }
+        }
+        if (canShareFile) {
+          try {
+            await navigator.share({
+              title: '⛰️ 진안고원 수호대 — 진안군 학교·읍면 대항전',
+              text: shareText,
+              files: [card.file],
+            });
+            return { ok: true, method: 'web_share_file', text: shareText, card };
+          } catch (err) {
+            if (err && err.name === 'AbortError') {
+              return { ok: false, aborted: true, method: 'web_share_file', text: shareText, card };
+            }
+          }
+        }
         try {
           await navigator.share({
             title: '⛰️ 진안고원 수호대 — 진안군 학교·읍면 대항전',
             text: shareText,
             url: SHARE_URL,
           });
-          return { ok: true, method: 'web_share', text: shareText };
+          return { ok: true, method: 'web_share', text: shareText, card };
         } catch (err) {
           if (err && err.name === 'AbortError') {
-            return { ok: false, aborted: true, method: 'web_share', text: shareText };
+            return { ok: false, aborted: true, method: 'web_share', text: shareText, card };
           }
         }
       }
 
       await this.copyTextToClipboard(shareText);
-      const toastMsg = '공유 링크가 복사되었습니다! 카톡방에 붙여넣어 보세요 🎉';
+      const toastMsg = card && card.sizeBytes
+        ? `공유 링크 복사 완료! (결과 카드 ${card.width}×${card.height} · ${(card.sizeBytes / 1024).toFixed(1)}KB 생성됨 — 아래 버튼으로 저장 가능)`
+        : '공유 링크가 복사되었습니다! 카톡방에 붙여넣어 보세요 🎉';
       if (this.inLobby) {
         this.showLobbyToast(toastMsg);
       } else {
         this.showToast(toastMsg);
       }
-      return { ok: true, method: 'clipboard', text: shareText };
+      return { ok: true, method: 'clipboard', text: shareText, card };
+    }
+
+    async saveShareCardImage(context = 'result') {
+      if (typeof window.JinanTD.buildShareCard !== 'function') {
+        this.showToast('결과 카드 생성을 지원하지 않는 환경입니다.');
+        return { ok: false };
+      }
+      try {
+        const card = await window.JinanTD.buildShareCard(this.getShareCardParams(context));
+        this._lastShareCard = card;
+        if (!card || (!card.blob && !card.dataUrl)) {
+          throw new Error('empty_card');
+        }
+        const metaStr = `${card.width}x${card.height}:${card.sizeBytes || 0}`;
+        if (this.el.btnSaveCardResult) this.el.btnSaveCardResult.dataset.shareCard = metaStr;
+        if (this.el.btnSaveCardExit) this.el.btnSaveCardExit.dataset.shareCard = metaStr;
+
+        const url = card.blob ? URL.createObjectURL(card.blob) : card.dataUrl;
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `jinan-defense-${this.selectedMapId || 'result'}-w${Math.max(1, this.wave || 1)}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        if (card.blob) {
+          setTimeout(() => {
+            try { URL.revokeObjectURL(url); } catch (_) {}
+          }, 5000);
+        }
+        const kb = card.sizeBytes ? `${(card.sizeBytes / 1024).toFixed(1)}KB` : 'PNG';
+        this.showToast(`🖼️ 결과 카드(${card.width}×${card.height}, ${kb})를 저장했어요!`);
+        return { ok: true, card };
+      } catch (_) {
+        this.showToast('⚠️ 이미지 저장에 실패했어요. 링크 공유하기를 이용해 주세요.');
+        return { ok: false };
+      }
     }
 
     formatKoreanDuration(totalSec) {
@@ -3900,8 +4046,14 @@
       if (this.el.btnShareResult) {
         this.el.btnShareResult.addEventListener('click', () => this.shareRecord('result'));
       }
+      if (this.el.btnSaveCardResult) {
+        this.el.btnSaveCardResult.addEventListener('click', () => this.saveShareCardImage('result'));
+      }
       if (this.el.btnShareExit) {
         this.el.btnShareExit.addEventListener('click', () => this.shareRecord('exit'));
+      }
+      if (this.el.btnSaveCardExit) {
+        this.el.btnSaveCardExit.addEventListener('click', () => this.saveShareCardImage('exit'));
       }
 
       this.el.btnWave.addEventListener('click', () => this.startNextWave(false));
@@ -6233,6 +6385,20 @@
           brewCoinsReward: rewardCoins,
         });
       }
+
+      const dMult = diffId === 'hell' || diffId === 'fallen' ? 3.2 : diffId === 'normal' || diffId === 'molten' ? 1.8 : 1.0;
+      const resultScore = typeof acCheck.score === 'number'
+        ? acCheck.score
+        : Math.max(1, Math.round(Math.max(1, submitWave) * 40 * dMult + submitKills * 2 + (isVictory ? 300 * dMult : 0) + earnedStars * 150 * dMult));
+      this._lastResultMeta = {
+        mapId,
+        diffId,
+        isVictory,
+        stars: earnedStars,
+        score: resultScore,
+        wave: this.wave,
+        kills: this.totalKills,
+      };
 
       let dailyBonus = 0;
       if (acCheck.ok && this.isDailyRun && this.daily) {

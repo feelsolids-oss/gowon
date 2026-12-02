@@ -1,6 +1,11 @@
 (function () {
   window.JinanTD = window.JinanTD || {};
 
+  // 래스터 에셋 요청 플래그: false면 assets/maps|towers|enemies 네트워크 요청 없이 절차적·벡터 그리기로 직행 (404 0건)
+  const USE_RASTER_ASSETS = false;
+  const SHARE_W = 1200;
+  const SHARE_H = 630;
+
   function roundRectPath(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -207,11 +212,44 @@
     },
   };
 
-  // 하이브리드 에셋 로더 (assets/maps|towers|enemies .webp -> .png 자동 탐색 + 무중단 절차적 폴백)
+  // 하이브리드 에셋 로더 (USE_RASTER_ASSETS=true + manifest 등록 항목만 요청, 기본 false로 404 완전 차단)
   class JinanAssetLoader {
     constructor(basePath = 'assets') {
       this.basePath = basePath;
       this.entries = new Map();
+      this.manifests = { maps: null, towers: null, enemies: null };
+      this._manifestLoading = false;
+      this._manifestReady = false;
+      if (USE_RASTER_ASSETS) {
+        this.loadManifests();
+      }
+    }
+
+    async loadManifests() {
+      if (this._manifestLoading || this._manifestReady) return;
+      this._manifestLoading = true;
+      const loadOne = async (kind) => {
+        try {
+          const res = await fetch(`${this.basePath}/${kind}/manifest.json`);
+          if (!res.ok) return {};
+          const json = await res.json();
+          return json && typeof json === 'object' ? json : {};
+        } catch (_) {
+          return {};
+        }
+      };
+      const [maps, towers] = await Promise.all([loadOne('maps'), loadOne('towers')]);
+      this.manifests.maps = maps;
+      this.manifests.towers = towers;
+      this.manifests.enemies = {};
+      this._manifestReady = true;
+      this._manifestLoading = false;
+    }
+
+    hasInManifest(kind, id) {
+      if (!USE_RASTER_ASSETS || !this._manifestReady) return false;
+      const m = this.manifests[kind];
+      return Boolean(m && Object.prototype.hasOwnProperty.call(m, id) && m[id]);
     }
 
     setBasePath(path) {
@@ -225,6 +263,14 @@
 
     injectImage(key, img, url = 'injected') {
       this.entries.set(key, { status: 'loaded', img, url });
+    }
+
+    getInjectedOrLoaded(key) {
+      const entry = this.entries.get(key);
+      if (entry && entry.status === 'loaded' && entry.img && entry.img.complete && entry.img.naturalWidth > 0) {
+        return entry.img;
+      }
+      return null;
     }
 
     request(key, urls) {
@@ -271,37 +317,57 @@
     getMapImage(mapId) {
       if (!mapId) return null;
       const key = `map:${mapId}`;
-      return this.getOrRequest(key, [
-        `${this.basePath}/maps/${mapId}.webp`,
-        `${this.basePath}/maps/${mapId}.png`,
-      ]);
+      const loaded = this.getInjectedOrLoaded(key);
+      if (loaded) return loaded;
+      if (!USE_RASTER_ASSETS || !this.hasInManifest('maps', mapId)) return null;
+      const mVal = this.manifests.maps[mapId];
+      const urls = typeof mVal === 'string'
+        ? [`${this.basePath}/maps/${mVal}`]
+        : [`${this.basePath}/maps/${mapId}.webp`, `${this.basePath}/maps/${mapId}.png`];
+      return this.getOrRequest(key, urls);
     }
 
     getTowerImage(towerId, level = 0, branch = null) {
       if (!towerId) return null;
       const isMax = level >= 4 || Boolean(branch);
       if (isMax) {
-        const maxImg = this.getOrRequest(`tower:${towerId}_max`, [
-          `${this.basePath}/towers/${towerId}_max.webp`,
-          `${this.basePath}/towers/${towerId}_max.png`,
-        ]);
-        if (maxImg) return maxImg;
+        const maxKey = `tower:${towerId}_max`;
+        const maxLoaded = this.getInjectedOrLoaded(maxKey);
+        if (maxLoaded) return maxLoaded;
+        if (USE_RASTER_ASSETS && this.hasInManifest('towers', `${towerId}_max`)) {
+          const mv = this.manifests.towers[`${towerId}_max`];
+          const urls = typeof mv === 'string'
+            ? [`${this.basePath}/towers/${mv}`]
+            : [`${this.basePath}/towers/${towerId}_max.webp`, `${this.basePath}/towers/${towerId}_max.png`];
+          const maxImg = this.getOrRequest(maxKey, urls);
+          if (maxImg) return maxImg;
+        }
       }
-      return this.getOrRequest(`tower:${towerId}`, [
-        `${this.basePath}/towers/${towerId}.webp`,
-        `${this.basePath}/towers/${towerId}.png`,
-      ]);
+      const key = `tower:${towerId}`;
+      const loaded = this.getInjectedOrLoaded(key);
+      if (loaded) return loaded;
+      if (!USE_RASTER_ASSETS || !this.hasInManifest('towers', towerId)) return null;
+      const tv = this.manifests.towers[towerId];
+      const urls = typeof tv === 'string'
+        ? [`${this.basePath}/towers/${tv}`]
+        : [`${this.basePath}/towers/${towerId}.webp`, `${this.basePath}/towers/${towerId}.png`];
+      return this.getOrRequest(key, urls);
     }
 
     getEnemyImage(enemyId) {
       if (!enemyId) return null;
-      return this.getOrRequest(`enemy:${enemyId}`, [
+      const key = `enemy:${enemyId}`;
+      const loaded = this.getInjectedOrLoaded(key);
+      if (loaded) return loaded;
+      if (!USE_RASTER_ASSETS || !this.hasInManifest('enemies', enemyId)) return null;
+      return this.getOrRequest(key, [
         `${this.basePath}/enemies/${enemyId}.webp`,
         `${this.basePath}/enemies/${enemyId}.png`,
       ]);
     }
 
     preloadStage(mapId, towerIds = [], enemyIds = []) {
+      if (!USE_RASTER_ASSETS) return;
       if (mapId) this.getMapImage(mapId);
       for (const tid of towerIds) {
         this.getTowerImage(tid, 0, null);
@@ -6385,5 +6451,241 @@
     }
   }
 
+  // ==================== SNS·카카오톡 공유 결과 카드 이미지 생성기 (1200×630) ====================
+  async function buildShareCard({
+    nickname = '진안수호자',
+    mapName = '마이산 탑사 벚꽃길',
+    diffName = '이지',
+    stars = 3,
+    score = 0,
+    wave = 20,
+    best = '',
+    schoolText = '진안읍',
+    rankText = '',
+    width = SHARE_W,
+    height = SHARE_H,
+    isCover = false,
+  } = {}) {
+    if (document.fonts && document.fonts.ready) {
+      try {
+        await Promise.race([
+          document.fonts.ready,
+          new Promise((resolve) => setTimeout(resolve, 1500)),
+        ]);
+      } catch (_) {}
+    }
+
+    const W = Math.max(400, Number(width) || SHARE_W);
+    const H = Math.max(400, Number(height) || SHARE_H);
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // 1. 진안고원 초록/크림 그라디언트 배경
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#e3f4cf');
+    bg.addColorStop(0.45, '#f8f4e8');
+    bg.addColorStop(1, '#cde7ab');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 배경 장식: 마이산 두 봉우리 실루엣 & 벚꽃잎 포인트
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = '#4e7c3e';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.56, H);
+    ctx.quadraticCurveTo(W * 0.67, H * 0.34, W * 0.74, H * 0.54);
+    ctx.quadraticCurveTo(W * 0.81, H * 0.26, W * 0.94, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffb7c5';
+    const petalPts = [
+      [0.12, 0.22, 11], [0.87, 0.2, 13], [0.91, 0.44, 9],
+      [0.09, 0.72, 10], [0.22, 0.84, 8], [0.78, 0.76, 11],
+    ];
+    for (const [px, py, pr] of petalPts) {
+      ctx.beginPath();
+      ctx.ellipse(W * px, H * py, pr * 1.4, pr * 0.75, px * 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 3. 메인 크림 카드 패널
+    const pad = Math.round(Math.min(W, H) * 0.055);
+    const cardX = pad;
+    const cardY = pad;
+    const cardW = W - pad * 2;
+    const cardH = H - pad * 2;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(58, 92, 38, 0.16)';
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 10;
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, 30);
+    ctx.fillStyle = 'rgba(255, 253, 246, 0.95)';
+    ctx.fill();
+    ctx.restore();
+
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, 30);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#b9d89c';
+    ctx.stroke();
+
+    // 상단 초록 악센트 바
+    ctx.save();
+    roundRectPath(ctx, cardX + 2, cardY + 2, cardW - 4, 14, 14);
+    const topAccent = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY);
+    topAccent.addColorStop(0, '#5fb85b');
+    topAccent.addColorStop(0.55, '#86cf66');
+    topAccent.addColorStop(1, '#f5b31a');
+    ctx.fillStyle = topAccent;
+    ctx.fill();
+    ctx.restore();
+
+    // 4. 좌상단 타이틀 로고
+    const innerPadX = cardX + 46;
+    const topY = cardY + 62;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = '#3a682a';
+    ctx.font = '400 34px "Jua", "Noto Sans KR", sans-serif';
+    ctx.fillText('⛰️ 진안고원 수호대', innerPadX, topY);
+
+    ctx.fillStyle = '#74695a';
+    ctx.font = '700 18px "Noto Sans KR", sans-serif';
+    ctx.fillText('전북특별자치도 진안군 공식 로컬 타워 디펜스', innerPadX, topY + 34);
+
+    // 5. 우상단 맵 이름 + 난이도 배지
+    const badgeText = `${mapName} · ${diffName}`;
+    ctx.font = '800 21px "Noto Sans KR", sans-serif';
+    const badgeW = Math.min(cardW * 0.48, ctx.measureText(badgeText).width + 38);
+    const badgeH = 44;
+    const badgeX = cardX + cardW - 46 - badgeW;
+    const badgeY = topY - 14;
+
+    roundRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 22);
+    ctx.fillStyle = '#edf8e2';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#97cc82';
+    ctx.stroke();
+
+    ctx.fillStyle = '#2d6226';
+    ctx.textAlign = 'center';
+    ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 1, badgeW - 22);
+
+    // 6. 중앙 큰 점수 (또는 대표 타이틀)
+    const centerX = W / 2;
+    const scoreY = cardY + cardH * 0.44;
+    ctx.textAlign = 'center';
+
+    const scoreLabel = isCover
+      ? String(score || '진안고원 수호대')
+      : typeof score === 'number'
+        ? `${Math.max(0, Math.round(score)).toLocaleString()}점`
+        : String(score);
+
+    ctx.save();
+    ctx.font = isCover
+      ? '400 84px "Jua", "Noto Sans KR", sans-serif'
+      : '400 96px "Jua", "Noto Sans KR", sans-serif';
+    ctx.fillStyle = '#2e5c24';
+    ctx.shadowColor = 'rgba(95, 184, 91, 0.22)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+    ctx.fillText(scoreLabel, centerX, scoreY, cardW - 96);
+    ctx.restore();
+
+    // 7. 중앙 아래 별점 ★☆ 3개
+    const starCount = Math.max(0, Math.min(3, Math.floor(Number(stars) || 0)));
+    const starsY = scoreY + 78;
+    const starStr = '★'.repeat(starCount) + '☆'.repeat(3 - starCount);
+    ctx.font = '700 54px "Noto Sans KR", sans-serif';
+    ctx.fillStyle = '#f5a61a';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#8f5904';
+    ctx.strokeText(starStr, centerX, starsY);
+    ctx.fillText(starStr, centerX, starsY);
+
+    // 8. 웨이브 / 최고 기록 보조 한 줄
+    const subParts = [];
+    if (isCover) {
+      if (wave) subParts.push(String(wave));
+      if (nickname) subParts.push(String(nickname));
+    } else {
+      subParts.push(`🌊 도달 웨이브 W${wave}`);
+      if (best) subParts.push(`🏆 ${best}`);
+    }
+    const subLine = subParts.join('   ·   ');
+    ctx.font = '800 24px "Noto Sans KR", sans-serif';
+    ctx.fillStyle = '#534739';
+    ctx.fillText(subLine, centerX, starsY + 56, cardW - 100);
+
+    // 9. 하단 구분선 + 좌하단 닉네임 / 우하단 소속·순위 한 줄
+    const footerLineY = cardY + cardH - 96;
+    ctx.beginPath();
+    ctx.moveTo(innerPadX, footerLineY);
+    ctx.lineTo(cardX + cardW - 46, footerLineY);
+    ctx.strokeStyle = '#e0ebd3';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const metaRowY = footerLineY + 34;
+    ctx.textAlign = 'left';
+    ctx.font = '800 22px "Noto Sans KR", sans-serif';
+    ctx.fillStyle = '#3b3228';
+    ctx.fillText(isCover ? '🎮 설치 없이 바로 플레이' : `🛡️ 수호자 ${nickname}`, innerPadX, metaRowY, cardW * 0.42);
+
+    const rightParts = [];
+    if (schoolText) rightParts.push(schoolText);
+    if (rankText) rightParts.push(rankText);
+    ctx.textAlign = 'right';
+    ctx.font = '800 22px "Noto Sans KR", sans-serif';
+    ctx.fillStyle = '#2f6c27';
+    ctx.fillText(rightParts.join(' · ') || '전북 진안군 대항전', cardX + cardW - 46, metaRowY, cardW * 0.52);
+
+    // 10. 최하단 URL
+    ctx.textAlign = 'center';
+    ctx.font = '700 18px "Noto Sans KR", sans-serif';
+    ctx.fillStyle = '#7b7163';
+    ctx.fillText('https://feelsolids-oss.github.io/gowon/', centerX, cardY + cardH - 22);
+
+    const dataUrl = canvas.toDataURL('image/png');
+    const blob = await new Promise((resolve) => {
+      if (typeof canvas.toBlob === 'function') {
+        canvas.toBlob((b) => resolve(b), 'image/png');
+      } else {
+        resolve(null);
+      }
+    });
+
+    let file = null;
+    if (blob && typeof File === 'function') {
+      try {
+        file = new File([blob], 'jinan-defense-result.png', { type: 'image/png' });
+      } catch (_) {
+        file = null;
+      }
+    }
+
+    return {
+      canvas,
+      blob,
+      file,
+      dataUrl,
+      width: W,
+      height: H,
+      sizeBytes: blob ? blob.size : Math.round((dataUrl.length * 3) / 4),
+    };
+  }
+
+  window.JinanTD.USE_RASTER_ASSETS = USE_RASTER_ASSETS;
+  window.JinanTD.SHARE_W = SHARE_W;
+  window.JinanTD.SHARE_H = SHARE_H;
+  window.JinanTD.buildShareCard = buildShareCard;
   window.JinanTD.JinanRenderer = JinanRenderer;
 })();

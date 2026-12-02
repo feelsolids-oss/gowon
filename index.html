@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>진안고원 수호대 — 전북 진안군 타워 디펜스</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <meta name="theme-color" content="#5fb85b" />
   <meta name="description" content="전북 진안군 10개 관광지를 30종 특산물 타워로 지키는 전략 타워 디펜스! 진안군 학교 대표전(Top 3)·읍면 대항전(Top 5)에 지금 합류하세요." />
   <meta property="og:type" content="website" />
@@ -12,7 +13,12 @@
   <meta property="og:description" content="마이산 탑사부터 진안읍 교차로까지 30종 진안 특산물 타워로 지켜라! 우리 학교·읍면 대표 수호자로 랭킹에 도전하세요!" />
   <meta property="og:url" content="https://feelsolids-oss.github.io/gowon/" />
   <meta property="og:locale" content="ko_KR" />
-  <meta name="twitter:card" content="summary" />
+  <!-- TODO: tools/og-cover.html로 assets/og-cover.png(1200x630) 생성 후 아래 4줄 주석 해제 -->
+  <!-- <meta property="og:image" content="https://feelsolids-oss.github.io/gowon/assets/og-cover.png" /> -->
+  <!-- <meta property="og:image:width" content="1200" /> -->
+  <!-- <meta property="og:image:height" content="630" /> -->
+  <!-- <meta property="og:image:alt" content="진안고원 수호대 — 전북 진안군 타워 디펜스 대표 이미지" /> -->
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="⛰️ 진안고원 수호대 — 전북 진안군 타워 디펜스" />
   <meta name="twitter:description" content="30종 진안 특산물 타워 디펜스 · 진안군 학교·읍면 대표 대항전!" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -402,6 +408,7 @@
               <button id="btn-endless" class="action-btn skill-btn large hidden">♾️ 무한 모드 도전!</button>
               <a href="ranking.html" id="btn-result-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
               <button id="btn-share-result" class="action-btn skip-btn large">📤 기록·순위 공유하기</button>
+              <button type="button" id="btn-save-card-result" class="action-btn secondary-btn large">🖼️ 결과 이미지 저장</button>
               <button id="btn-retry" class="action-btn primary-btn large">다시 도전</button>
               <button id="btn-to-lobby" class="action-btn secondary-btn large">🏠 대기실(상점)</button>
             </div>
@@ -433,6 +440,7 @@
               <button id="btn-exit-confirm" class="action-btn primary-btn large">✅ 확인 (정산 후 나가기)</button>
               <a href="ranking.html" id="btn-exit-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
               <button id="btn-share-exit" class="action-btn skip-btn large">📤 기록·순위 공유하기</button>
+              <button type="button" id="btn-save-card-exit" class="action-btn secondary-btn large">🖼️ 결과 이미지 저장</button>
               <button id="btn-exit-cancel" class="action-btn secondary-btn large">취소 (계속 방어)</button>
             </div>
           </div>
