@@ -1584,6 +1584,9 @@
         bossHpText: document.getElementById('boss-hp-text'),
         bossBarFill: document.getElementById('boss-bar-fill'),
         toast: document.getElementById('toast'),
+        placePreviewHud: document.getElementById('place-preview-hud'),
+        dockDragHint: document.getElementById('dock-drag-hint'),
+        btnCancelPlace: document.getElementById('btn-cancel-place'),
 
         pauseOverlay: document.getElementById('pause-overlay'),
         resultOverlay: document.getElementById('result-overlay'),
@@ -1833,6 +1836,7 @@
       this.floatingTexts = [];
 
       this.placingType = null;
+      this.renderPlacementPreview();
       this.selectedTower = null;
       this.selectedByProximity = false;
       this.proximityTower = null;
@@ -4338,6 +4342,7 @@
       this.clearTutorialHighlights();
       if (this.el.tutorialGuide) this.el.tutorialGuide.classList.add('hidden');
       this.placingType = null;
+      this.renderPlacementPreview();
       this.selectedTower = null;
       this.selectedByProximity = false;
       this.proximityTower = null;
@@ -5599,6 +5604,9 @@
       if (this.el.btnTutorialSkip) {
         this.el.btnTutorialSkip.addEventListener('click', () => this.completeTutorial(true));
       }
+      if (this.el.btnCancelPlace) {
+        this.el.btnCancelPlace.addEventListener('click', () => this.cancelTowerDrag(true));
+      }
       if (this.el.btnRetryRecommended) {
         this.el.btnRetryRecommended.addEventListener('click', () => this.retryWithRecommendedDeck());
       }
@@ -6150,13 +6158,8 @@
         this.showToast(`${def.emoji} ${def.name}은(는) 최대 ${def.maxCount}기까지만 설치할 수 있어요!`);
         return;
       }
-      const effCost = this.getEffectiveTowerCost(type);
-      if (this.coins < effCost) {
-        this.sound.error();
-        this.showToast(`🪙 전투 캐시가 부족해요! (${effCost} 필요)`);
-        return;
-      }
 
+      const wasAlreadyPlacing = this.placingType === type && !(this.dragState && this.dragState.active);
       if (this.dragState && this.dragState.active) {
         this.cancelTowerDrag(false);
       }
@@ -6168,6 +6171,7 @@
         pointerId: e.pointerId,
         pointerType: e.pointerType || 'mouse',
         towerId: type,
+        wasAlreadyPlacing,
         startX: e.clientX,
         startY: e.clientY,
         curX: e.clientX,
@@ -6297,7 +6301,7 @@
       } else {
         // 맵 바깥(덱 위 등)에서는 타워 아이콘 카드를 손가락/커서 따라 표시
         const effCost = this.getEffectiveTowerCost(ds.towerId);
-        const hint = ds.everOverCanvas ? '↩️ 여기서 놓으면 취소' : '🗺️ 맵 위로 끌어놓기';
+        const hint = ds.everOverCanvas ? '↩️ 여기서 놓으면 취소 (골드 소모 없음)' : '🗺️ 맵 위로 끌어놓기';
         const cardY = Math.max(46, Math.min(window.innerHeight - 36, y));
         ghost.className = 'tower-drag-ghost mode-card';
         ghost.style.left = `${clampX}px`;
@@ -6319,7 +6323,7 @@
       if (!ds || !ds.active) return;
 
       this.updateTowerDrag(e.clientX, e.clientY);
-      const { towerId, tile, moved, pointerType } = ds;
+      const { towerId, tile, moved, wasAlreadyPlacing } = ds;
 
       this._lastDropAt = performance.now();
       this.stopDragEdgePan();
@@ -6365,19 +6369,20 @@
         return;
       }
 
-      // 맵 밖에서 손을 뗌 → 배치 취소
+      // 드래그 없이 카드를 가볍게 클릭/터치한 경우 -> 2단계 터치/클릭 배치 대기 모드 토글 (능력 프리뷰 상시 유지!)
+      if (!moved) {
+        this.placingType = wasAlreadyPlacing ? null : towerId;
+        this.hoverTile = null;
+        this.updateShopHighlight();
+        this.updateInspector();
+        return;
+      }
+
+      // 드래그 후 맵 밖(덱 영역 등)에서 손을 뗌 -> 골드 소모 없이 배치 취소
       this.placingType = null;
       this.hoverTile = null;
       this.updateShopHighlight();
       this.updateInspector();
-
-      if (!moved) {
-        this.showToast(
-          pointerType === 'touch'
-            ? '👆 타워 카드를 터치한 채 맵 위로 끌어서 놓아주세요!'
-            : '🖱️ 타워 카드를 클릭한 채 맵 위로 드래그해서 놓아주세요!'
-        );
-      }
     }
 
     cancelTowerDrag(showMsg = false) {
@@ -6433,12 +6438,6 @@
         if (this.getTowerCountByType(type) >= def.maxCount) {
           this.sound.error();
           this.showToast(`${def.emoji} ${def.name}은(는) 최대 ${def.maxCount}기까지만 설치할 수 있어요!`);
-          return;
-        }
-        const effCost = this.getEffectiveTowerCost(type);
-        if (this.coins < effCost) {
-          this.sound.error();
-          this.showToast(`🪙 전투 캐시가 부족해요! (${effCost} 필요)`);
           return;
         }
         this.placingType = type;
@@ -7632,6 +7631,118 @@
         btn.classList.toggle('at-limit', limitReached);
         btn.classList.toggle('cant-afford', !limitReached && this.coins < effCost);
       }
+      this.renderPlacementPreview();
+    }
+
+    renderPlacementPreview() {
+      const box = this.el && this.el.placePreviewHud;
+      const cancelBtn = this.el && this.el.btnCancelPlace;
+      const dragHint = this.el && this.el.dockDragHint;
+      const activeType = (this.dragState && this.dragState.active) ? this.dragState.towerId : this.placingType;
+      const show = Boolean(activeType && TOWERS[activeType] && !this.inLobby && !this.gameOver);
+
+      if (cancelBtn) cancelBtn.classList.toggle('hidden', !show);
+      if (dragHint) dragHint.classList.toggle('hidden', show);
+
+      if (!box) return;
+      if (!show) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+
+      const def = TOWERS[activeType];
+      const lv1 = (Array.isArray(def.levels) && def.levels[0]) || {};
+      const allLvs = Array.isArray(def.levels) ? def.levels : [lv1];
+      const effCost = this.getEffectiveTowerCost(activeType);
+      const cantAfford = this.coins < effCost;
+
+      const famName = def.family && TOWER_FAMILIES && TOWER_FAMILIES[def.family]
+        ? `${def.family} ${TOWER_FAMILIES[def.family]}`
+        : (def.family || '');
+      const famHtml = famName ? `<span class="pp-fam-badge fam-${def.family}">${this.escapeHtml(famName)}</span>` : '';
+      const tagsHtml = Array.isArray(def.tags)
+        ? def.tags.slice(0, 2).map((tk) => `<span class="pp-tag-chip">${this.escapeHtml(tk)}</span>`).join('')
+        : '';
+
+      // 핵심 능력/상성 하이라이트 배지 (최대 3개, 0.5초 스캔용)
+      const traits = [];
+      const findLv = (pred) => {
+        for (let i = 0; i < allLvs.length; i++) {
+          if (pred(allLvs[i])) return i + 1;
+        }
+        return 0;
+      };
+      if (def.isFarm) {
+        traits.push('💰 매 웨이브 고정 수입');
+      } else if (def.isSupport) {
+        if (lv1.fireRateBuff) traits.push(`🥁 주변 공속 +${Math.round(lv1.fireRateBuff * 100)}%`);
+        if (lv1.discountBuff) traits.push(`🏷️ 업글 -${Math.round(lv1.discountBuff * 100)}%`);
+        if (lv1.aura && lv1.aura.enemySlow) traits.push(`❄️ 오라 둔화 ${Math.round((1 - lv1.aura.enemySlow) * 100)}%`);
+        if (findLv((l) => l.decamoAura)) traits.push('👁️ 은신 해제 오라');
+        if (findLv((l) => l.shredAura)) traits.push('💔 방어 파쇄 오라');
+        if (lv1.summon) traits.push('🐉 소환·관통');
+        if (traits.length === 0) traits.push(`✨ ${def.role || '특수 서포트'}`);
+      } else {
+        const lpLv = findLv((l) => l.leadPierce || l.armorPierce);
+        const flyLv = findLv((l) => l.flyingDetect);
+        const hidLv = findLv((l) => l.hiddenDetect);
+        const slowLv = findLv((l) => l.slowFactor && l.slowFactor < 1);
+        const splashLv = findLv((l) => (l.splash || 0) > 0);
+        const burnLv = findLv((l) => (l.burnDps || 0) > 0);
+        const stunLv = findLv((l) => (l.stunChance || 0) > 0);
+
+        if (lpLv === 1) traits.push('🛡️ 강철·중장갑 관통');
+        else if (lpLv > 1 && def.family === 'C') traits.push(`🛡️ 강철 관통(Lv.${lpLv})`);
+        if (slowLv === 1) traits.push('❄️ 범위 둔화');
+        else if (splashLv === 1) traits.push('💥 광역 폭발');
+        if (flyLv === 1 && hidLv === 1) traits.push('👁️ 은신 감지 · 🦇 대공 가능');
+        else {
+          if (flyLv === 1) traits.push('🦇 대공 가능');
+          if (hidLv === 1) traits.push('👁️ 은신 감지');
+        }
+        if (traits.length < 2 && burnLv > 0) traits.push(burnLv === 1 ? '🔥 화상 도트' : `🔥 화상(Lv.${burnLv})`);
+        if (traits.length < 2 && stunLv > 0) traits.push(stunLv === 1 ? '💫 충격 기절' : `💫 기절(Lv.${stunLv})`);
+        if (traits.length < 2 && (lv1.fireRate || 0) >= 1.4) traits.push('⚡ 고속 연사');
+        if (traits.length < 2 && flyLv > 1) traits.push(`🦇 대공(Lv.${flyLv})`);
+        if (traits.length < 2 && hidLv > 1) traits.push(`👁️ 은신(Lv.${hidLv})`);
+        if (traits.length === 0) traits.push(`⚔️ ${def.role || '전투 타워'}`);
+      }
+
+      let statsText = '';
+      if (def.isFarm) {
+        statsText = `💰 수입 +${lv1.income || 0}🪙/W · 🗼 최대 ${def.maxCount}기`;
+      } else if (def.isSupport) {
+        const parts = [];
+        if (lv1.fireRateBuff) parts.push(`🥁 공속 +${Math.round(lv1.fireRateBuff * 100)}%`);
+        if (lv1.discountBuff) parts.push(`🏷️ 할인 -${Math.round(lv1.discountBuff * 100)}%`);
+        if (lv1.aura && lv1.aura.enemySlow) parts.push(`❄️ 둔화 ${Math.round((1 - lv1.aura.enemySlow) * 100)}%`);
+        if (lv1.range) parts.push(`🎯 반경 ${lv1.range}`);
+        statsText = parts.join(' · ') || `🎯 반경 ${lv1.range || 0}`;
+      } else {
+        statsText = `⚔️ 공격력 ${lv1.damage || 0} · 🎯 사거리 ${lv1.range || 0} · ⏱️ 공속 ${(lv1.fireRate || 0).toFixed(2)}/s`;
+      }
+
+      const costText = cantAfford ? `🪙 ${effCost} (부족)` : `🪙 ${effCost}`;
+      const traitsHtml = traits.slice(0, 3).map((t) => `<span class="pp-trait-pill">${this.escapeHtml(t)}</span>`).join('');
+
+      box.innerHTML = `
+        <div class="pp-row pp-row-top">
+          <div class="pp-identity">
+            <span class="pp-icon" style="background:${def.bgColor}">${renderTowerIcon(activeType, 'tower-svg-inline', def.emoji)}</span>
+            <strong class="pp-name">${this.escapeHtml(def.name)}</strong>
+            ${famHtml}
+            ${tagsHtml}
+          </div>
+          <span class="pp-cost${cantAfford ? ' cant-afford' : ''}">${costText}</span>
+        </div>
+        <div class="pp-row pp-row-bottom">
+          <div class="pp-traits">${traitsHtml}</div>
+          <span class="pp-stats">${statsText}</span>
+          <span class="pp-cancel-hint">ESC·우클릭 취소</span>
+        </div>
+      `;
+      box.classList.remove('hidden');
     }
 
     renderInspectorCommanderInfo() {
@@ -8029,6 +8140,9 @@
     showResultModal(isVictory) {
       this.gameOver = true;
       this.waveActive = false;
+      if (this.dragState && this.dragState.active) this.cancelTowerDrag(false);
+      this.placingType = null;
+      this.renderPlacementPreview();
       if (this.simMode) return;
       if (this.bgm) this.bgm.stop();
 

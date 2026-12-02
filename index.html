@@ -393,6 +393,9 @@
           </div>
 
           <div id="toast" class="toast hidden"></div>
+
+          <!-- 실시간 타워 배치 프리뷰 능력 카드 (클릭·드래그 중 상시 노출 · pointer-events: none) -->
+          <div id="place-preview-hud" class="place-preview-hud hidden" aria-live="polite"></div>
         </div>
 
         <!-- 중앙 3:2 캔버스 (ResizeObserver로 비율/좌표 1:1 정밀 맞춤) -->
@@ -565,7 +568,10 @@
         <div class="bottom-dock-head">
           <div class="dock-title-wrap">
             <span class="dock-title">🎒 출격 덱</span>
-            <span class="dock-drag-hint">✋ 끌어서 배치</span>
+            <span id="dock-drag-hint" class="dock-drag-hint">✋ 클릭·끌어서 배치</span>
+            <button type="button" id="btn-cancel-place" class="dock-cancel-place-btn hidden" title="타워 배치를 취소합니다 (ESC / 우클릭)">
+              ✕ 배치 취소 (골드 소모 없음)
+            </button>
           </div>
           <span id="shop-total-limit" class="limit-tag">0 / 25</span>
         </div>

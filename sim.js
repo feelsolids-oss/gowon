@@ -878,7 +878,62 @@
     };
 
     try {
-      if (stage === 'tier_guide') {
+      if (stage === 'place_preview') {
+        game.simMode = false;
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'redginseng', 'haneulma', 'support']);
+        game.loadout = ['apple', 'watermelon', 'redginseng', 'haneulma', 'support'];
+        game.deployToBattle();
+
+        // PP1: 단축키/클릭 선택 시 프리뷰 HUD 노출 + pointer-events: none + 2줄 핵심 스탯/배지 표시
+        game.coins = 500;
+        game.togglePlaceMode('redginseng');
+        const box = document.getElementById('place-preview-hud');
+        const cancelBtn = document.getElementById('btn-cancel-place');
+        const peStyle = box ? window.getComputedStyle(box).pointerEvents : '';
+        const text1 = box ? box.textContent : '';
+        assert(
+          'PP1_click_select_preview_and_pointer_events_none',
+          box &&
+            !box.classList.contains('hidden') &&
+            peStyle === 'none' &&
+            text1.includes('홍삼') &&
+            text1.includes('관통') &&
+            text1.includes('공격력') &&
+            cancelBtn &&
+            !cancelBtn.classList.contains('hidden'),
+          `pe=${peStyle}, cancelVis=${cancelBtn && !cancelBtn.classList.contains('hidden')}, text="${text1.slice(0, 60)}"`
+        );
+
+        // PP2: 보유 골드 부족 시 비용 빨간색 강조 (.cant-afford) + 골드 소모 없이 배치 취소
+        game.coins = 30;
+        game.updateHUD();
+        const costEl = box ? box.querySelector('.pp-cost') : null;
+        const redHighlighted = Boolean(costEl && costEl.classList.contains('cant-afford') && costEl.textContent.includes('부족'));
+        const coinsBeforeCancel = game.coins;
+        if (cancelBtn) cancelBtn.click();
+        const hiddenAfterCancel = Boolean(box && box.classList.contains('hidden') && !game.placingType && game.coins === coinsBeforeCancel);
+        assert(
+          'PP2_cant_afford_red_and_cancel_zero_loss',
+          redHighlighted && hiddenAfterCancel,
+          `redHighlighted=${redHighlighted}, hiddenAfterCancel=${hiddenAfterCancel}, coins=${game.coins}`
+        );
+
+        // PP3: 드래그 시작 -> 이동 중 상시 유지 -> 배치 완료 시 즉시 숨김
+        game.coins = 500;
+        game.startTowerDrag('watermelon', { pointerType: 'mouse', button: 0, isPrimary: true, pointerId: 1, clientX: 100, clientY: 500, cancelable: false });
+        const visOnDrag = Boolean(box && !box.classList.contains('hidden') && box.textContent.includes('수박') && box.textContent.includes('둔화'));
+        game.updateTowerDrag(140, 320);
+        const visOnMove = Boolean(box && !box.classList.contains('hidden'));
+        const tiles = buildScoredTiles(game, false);
+        const placed = game.tryPlaceTower(tiles[0].col, tiles[0].row, 'watermelon', { silent: true });
+        game.cancelTowerDrag(false);
+        const hiddenAfterPlace = Boolean(placed.ok && box && box.classList.contains('hidden'));
+        assert(
+          'PP3_drag_move_sustained_and_hide_after_place',
+          visOnDrag && visOnMove && hiddenAfterPlace,
+          `visOnDrag=${visOnDrag}, visOnMove=${visOnMove}, hiddenAfterPlace=${hiddenAfterPlace}`
+        );
+      } else if (stage === 'tier_guide') {
         // TG1: 추천 덱 80점 역할 한계선 (5병과 각 1종씩 균형 — 극단적 2~3C 몰아주기 배제)
         game.simMode = false;
         game.inLobby = true;
