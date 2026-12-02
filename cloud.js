@@ -3,6 +3,7 @@
   const SESSION_KEY = 'jinan_td_supabase_session_v1';
   const PENDING_PROFILE_KEY = 'jinan_td_pending_profile_v1';
   const INTERNAL_ID_DOMAIN = '@id.gowon.jinan.kr';
+  const BOARDS_TTL_MS = 30 * 1000;
 
   function getConfig() {
     const cfg = TD.SUPABASE_CONFIG || {};
@@ -136,6 +137,11 @@
         alltime: { schools: [], regions: [], players: [], loadedAt: 0, error: null },
         weekly: { schools: [], regions: [], players: [], loadedAt: 0, error: null },
       };
+      this._boardsInFlight = {
+        alltime: null,
+        weekly: null,
+      };
+      this.boardFetchCounts = {};
       this.leaderboards = this.leaderboardsBySeason.alltime;
       this.syncing = false;
       this.lastSyncAt = 0;
@@ -764,43 +770,78 @@
           this.profile.best_wave = Math.max(this.profile.best_wave || 0, Math.floor(wave));
           this.profile.games_played = (this.profile.games_played || 0) + 1;
         }
+        this.invalidateLeaderboards();
         return { ok: true, result: data };
       } catch (_) {
         return { ok: false, reason: 'network_error' };
       }
     }
 
-    async fetchLeaderboards(season = 'alltime') {
+    async getBoards({ season = 'alltime', force = false } = {}) {
       const key = season === 'weekly' ? 'weekly' : 'alltime';
       const bucket = this.leaderboardsBySeason[key];
       if (!this.isConfigured()) {
-        return { ok: false, schools: [], regions: [], players: [] };
+        return { ok: false, schools: [], regions: [], players: [], error: '클라우드 설정이 없습니다.' };
       }
+
+      const now = Date.now();
+      if (!force && bucket.loadedAt > 0 && !bucket.error && now - bucket.loadedAt < BOARDS_TTL_MS) {
+        this.leaderboards = bucket;
+        return { ok: true, cached: true, ...bucket };
+      }
+
+      if (!force && this._boardsInFlight[key]) {
+        return this._boardsInFlight[key];
+      }
+
       const { url } = getConfig();
       const headers = this.buildHeaders(false);
       const schoolView = key === 'weekly' ? 'leaderboard_schools_weekly' : 'leaderboard_schools_top3';
       const regionView = key === 'weekly' ? 'leaderboard_regions_weekly' : 'leaderboard_regions_top5';
       const playerView = key === 'weekly' ? 'leaderboard_players_weekly' : 'leaderboard_players_alltime';
-      try {
-        const [sRes, rRes, pRes] = await Promise.all([
-          fetch(`${url}/rest/v1/${schoolView}?select=*&limit=40`, { headers }),
-          fetch(`${url}/rest/v1/${regionView}?select=*&limit=20`, { headers }),
-          fetch(`${url}/rest/v1/${playerView}?select=*&limit=200`, { headers }),
-        ]);
-        const schools = sRes.ok ? await sRes.json() : [];
-        const regions = rRes.ok ? await rRes.json() : [];
-        const players = pRes.ok ? await pRes.json() : [];
-        bucket.schools = Array.isArray(schools) ? schools : [];
-        bucket.regions = Array.isArray(regions) ? regions : [];
-        bucket.players = Array.isArray(players) ? players : [];
-        bucket.loadedAt = Date.now();
-        bucket.error = sRes.ok && rRes.ok && pRes.ok ? null : '일부 랭킹을 불러오지 못했습니다.';
-        this.leaderboards = bucket;
-        return { ok: true, ...bucket };
-      } catch (_) {
-        bucket.error = '네트워크 연결을 확인해 주세요.';
-        return { ok: false, ...bucket };
-      }
+
+      const reqPromise = (async () => {
+        try {
+          this.boardFetchCounts[schoolView] = (this.boardFetchCounts[schoolView] || 0) + 1;
+          this.boardFetchCounts[regionView] = (this.boardFetchCounts[regionView] || 0) + 1;
+          this.boardFetchCounts[playerView] = (this.boardFetchCounts[playerView] || 0) + 1;
+          if (typeof document !== 'undefined' && document.documentElement) {
+            document.documentElement.dataset.boardFetches = JSON.stringify(this.boardFetchCounts);
+          }
+          const [sRes, rRes, pRes] = await Promise.all([
+            fetch(`${url}/rest/v1/${schoolView}?select=*&limit=40`, { headers }),
+            fetch(`${url}/rest/v1/${regionView}?select=*&limit=20`, { headers }),
+            fetch(`${url}/rest/v1/${playerView}?select=*&limit=200`, { headers }),
+          ]);
+          const allOk = Boolean(sRes.ok && rRes.ok && pRes.ok);
+          const schools = sRes.ok ? await sRes.json().catch(() => []) : [];
+          const regions = rRes.ok ? await rRes.json().catch(() => []) : [];
+          const players = pRes.ok ? await pRes.json().catch(() => []) : [];
+          bucket.schools = Array.isArray(schools) ? schools : [];
+          bucket.regions = Array.isArray(regions) ? regions : [];
+          bucket.players = Array.isArray(players) ? players : [];
+          bucket.loadedAt = allOk ? Date.now() : 0;
+          bucket.error = allOk ? null : '일부 랭킹을 불러오지 못했습니다.';
+          this.leaderboards = bucket;
+          return { ok: allOk, cached: false, ...bucket };
+        } catch (_) {
+          bucket.loadedAt = 0;
+          bucket.error = '네트워크 연결을 확인해 주세요.';
+          this.leaderboards = bucket;
+          return { ok: false, cached: false, ...bucket };
+        } finally {
+          if (this._boardsInFlight[key] === reqPromise) {
+            this._boardsInFlight[key] = null;
+          }
+        }
+      })();
+
+      this._boardsInFlight[key] = reqPromise;
+      return reqPromise;
+    }
+
+    async fetchLeaderboards(season = 'alltime', opts = {}) {
+      return this.getBoards({ season, force: Boolean(opts && opts.force) });
     }
 
     // 실시간 진안 응원 한줄 게시판 조회 (cheer_messages 테이블 연동, 미생성 시 로컬 폴백)

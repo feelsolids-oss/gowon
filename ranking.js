@@ -70,6 +70,7 @@
       this.tab = 'players';    // 'players' | 'schools' | 'regions'
       this.searchQuery = '';
       this.data = { players: [], schools: [], regions: [] };
+      this.loadError = null;
       this.cheers = [];
       this.cheerByUser = new Map();
       this.toastTimer = null;
@@ -79,6 +80,7 @@
         updatedAt: document.getElementById('rank-updated-at'),
         btnRefresh: document.getElementById('btn-rank-refresh'),
         btnShareBoard: document.getElementById('btn-rank-share-board'),
+        btnBackToGame: document.getElementById('btn-back-to-game'),
         spotPlayer: document.getElementById('spot-player'),
         spotSchool: document.getElementById('spot-school'),
         spotRegion: document.getElementById('spot-region'),
@@ -86,6 +88,7 @@
         btnSeasonAlltime: document.getElementById('btn-season-alltime'),
         searchInput: document.getElementById('rank-search-input'),
         btnSearchClear: document.getElementById('btn-search-clear'),
+        liveStatus: document.getElementById('rank-live-status'),
         podium: document.getElementById('rank-podium'),
         boardTitle: document.getElementById('board-title'),
         boardCount: document.getElementById('board-count'),
@@ -141,11 +144,41 @@
       });
 
       this.el.cheerForm?.addEventListener('submit', (e) => this.handleCheerSubmit(e));
+
+      this.el.podium?.addEventListener('click', (e) => {
+        const placeholderBtn = e.target.closest('.podium-placeholder');
+        if (!placeholderBtn) return;
+        const rank = Number(placeholderBtn.dataset.placeholderRank || 1);
+        const guideMsg = `🎮 ${rank}위 도전자 모집 중! 상단 [🚀 우리 학교 대표로 참전하기] 버튼으로 게임에 참전해 기록을 남겨보세요!`;
+        this.announceLive(guideMsg);
+        this.showToast(guideMsg);
+        if (this.el.btnBackToGame) {
+          this.el.btnBackToGame.classList.remove('rank-cta-pulse');
+          void this.el.btnBackToGame.offsetWidth;
+          this.el.btnBackToGame.classList.add('rank-cta-pulse');
+        }
+      });
+    }
+
+    announceLive(msg) {
+      if (!this.el.liveStatus || !msg) return;
+      this.el.liveStatus.textContent = msg;
     }
 
     async init() {
       // URL 쿼리(?tab=schools&season=weekly) 초기 진입 지원
       const params = new URLSearchParams(window.location.search);
+      const verifyMode = params.get('verify');
+      if (verifyMode === 'offline' && typeof window.fetch === 'function') {
+        const origFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          const u = typeof input === 'string' ? input : (input && input.url) || '';
+          if (u.includes('supabase.co')) {
+            return Promise.reject(new TypeError('Failed to fetch (simulated offline)'));
+          }
+          return origFetch(input, init);
+        };
+      }
       const qTab = params.get('tab');
       const qSeason = params.get('season');
       if (qTab === 'schools' || qTab === 'regions' || qTab === 'players') {
@@ -165,6 +198,44 @@
       }
       this.renderCheerAuthState();
       await this.refreshAll(false);
+      if (verifyMode === 'metrics' || verifyMode === 'offline') {
+        this.recordLayoutMetrics();
+      }
+    }
+
+    recordLayoutMetrics() {
+      const btn = this.el.btnShareBoard;
+      const eyebrow = document.querySelector('.rank-eyebrow');
+      const wBtn = this.el.btnSeasonWeekly;
+      const aBtn = this.el.btnSeasonAlltime;
+      const readEl = (el) => {
+        if (!el) return null;
+        const cs = window.getComputedStyle(el);
+        const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.35) || 18;
+        const rect = el.getBoundingClientRect();
+        return {
+          text: (el.innerText || el.textContent || '').trim(),
+          ariaLabel: el.getAttribute('aria-label') || '',
+          scrollWidth: Math.round(el.scrollWidth),
+          clientWidth: Math.round(el.clientWidth),
+          fitsWidth: el.scrollWidth <= el.clientWidth + 1,
+          height: Math.round(rect.height * 10) / 10,
+          lineHeight: Math.round(lh * 10) / 10,
+          singleLine: rect.height <= lh * 2.2,
+          whiteSpace: cs.whiteSpace,
+          textOverflow: cs.textOverflow,
+        };
+      };
+      const metrics = {
+        viewportW: window.innerWidth,
+        docScrollW: document.documentElement.scrollWidth,
+        docClientW: document.documentElement.clientWidth,
+        shareBtn: readEl(btn),
+        eyebrow: readEl(eyebrow),
+        seasonWeekly: readEl(wBtn),
+        seasonAlltime: readEl(aBtn),
+      };
+      document.documentElement.dataset.rankMetrics = JSON.stringify(metrics);
     }
 
     updateSeasonButtons() {
@@ -187,12 +258,17 @@
 
     async refreshAll(showToastFlag) {
       if (this.el.btnRefresh) this.el.btnRefresh.disabled = true;
+      const force = Boolean(showToastFlag);
       try {
         if (this.cloud) {
+          const boardsCall = typeof this.cloud.getBoards === 'function'
+            ? this.cloud.getBoards({ season: this.season, force })
+            : this.cloud.fetchLeaderboards(this.season);
           const [lb, ch] = await Promise.all([
-            this.cloud.fetchLeaderboards(this.season),
-            this.cloud.fetchCheerMessages(30),
+            boardsCall.catch(() => ({ ok: false, schools: [], regions: [], players: [], error: '네트워크 연결을 확인해 주세요.' })),
+            this.cloud.fetchCheerMessages(30).catch(() => ({ ok: false, mode: 'local_fallback', items: [] })),
           ]);
+          this.loadError = lb && !lb.ok ? (lb.error || '네트워크 연결을 확인해 주세요.') : null;
           this.data = {
             players: lb && Array.isArray(lb.players) ? lb.players : [],
             schools: lb && Array.isArray(lb.schools) ? lb.schools : [],
@@ -213,13 +289,25 @@
         const hh = String(now.getHours()).padStart(2, '0');
         const mm = String(now.getMinutes()).padStart(2, '0');
         const ss = String(now.getSeconds()).padStart(2, '0');
-        if (this.el.updatedAt) this.el.updatedAt.textContent = `마지막 갱신 ${hh}:${mm}:${ss}`;
+        if (this.el.updatedAt) {
+          this.el.updatedAt.textContent = this.loadError
+            ? `오프라인/연결 대기 (${hh}:${mm}:${ss})`
+            : `마지막 갱신 ${hh}:${mm}:${ss}`;
+        }
 
         this.renderSpotlight();
         this.renderCurrentTab();
         this.renderCheerList();
         this.renderStickyMyBar();
-        if (showToastFlag) this.showToast('🔄 최신 진안 대항전 순위표를 불러왔습니다!');
+        if (showToastFlag) {
+          this.showToast(this.loadError ? `📡 ${this.loadError}` : '🔄 최신 진안 대항전 순위표를 불러왔습니다!');
+        }
+      } catch (_) {
+        this.loadError = '네트워크 연결을 확인해 주세요.';
+        this.renderSpotlight();
+        this.renderCurrentTab();
+        this.renderCheerList();
+        this.renderStickyMyBar();
       } finally {
         if (this.el.btnRefresh) this.el.btnRefresh.disabled = false;
       }
@@ -252,7 +340,44 @@
       else this.renderPlayers();
     }
 
-    renderPodium(items, renderMeta) {
+    buildEmptyListMessage(category, totalCount, hasSearch) {
+      if (hasSearch) {
+        if (category === 'schools') return '검색 조건과 일치하는 학교가 없어요.';
+        if (category === 'regions') return '검색 조건과 일치하는 읍·면이 없어요.';
+        return '검색 조건과 일치하는 수호자가 없어요.';
+      }
+      if (this.loadError && totalCount === 0) {
+        return '📡 순위 데이터를 불러오지 못했어요. 오프라인 상태이거나 연결이 불안정합니다. 연결 후 [실시간 새로고침]을 눌러주세요.';
+      }
+      const base = totalCount <= 3 ? totalCount + 1 : 4;
+      if (totalCount === 0) {
+        if (category === 'schools') {
+          return '아직 등록된 학교가 없어요. 우리 학교가 첫 1위 대표가 되어보세요! (소규모 학교도 1명부터 즉시 등재)';
+        }
+        if (category === 'regions') {
+          return '아직 등록된 읍·면 기록이 없어요. 우리 고장이 첫 1위 대표가 되어보세요! 🚀';
+        }
+        return '아직 등록된 수호자가 없어요. 첫 1위 도전자가 되어보세요! 🚀';
+      }
+      if (totalCount === 1) {
+        if (category === 'schools') {
+          return '아직 2위 도전 학교가 없어요. 우리 학교가 첫 도전자가 되어보세요! (1명부터 즉시 등재)';
+        }
+        if (category === 'regions') {
+          return '아직 2위 도전 읍·면이 없어요. 우리 고장이 첫 도전자가 되어보세요! 🚀';
+        }
+        return '아직 2위 도전자가 없어요. 첫 도전자가 되어보세요! 🚀';
+      }
+      if (category === 'schools') {
+        return `${base}위 이하 도전 학교를 기다리고 있어요! 우리 학교를 대표해 기록을 남겨 보세요!`;
+      }
+      if (category === 'regions') {
+        return `${base}위 이하 읍·면 수호자들의 참전을 기다리고 있어요! 지금 참전해 보세요 🚀`;
+      }
+      return `${base}위 이하 도전자를 기다리고 있어요! 지금 참전해 보세요 🚀`;
+    }
+
+    renderPodium(items, renderMeta, categoryLabel = '개인') {
       if (!this.el.podium) return;
       if (this.searchQuery) {
         // 검색 중에는 시상대 대신 필터된 테이블에 집중
@@ -261,28 +386,53 @@
         return;
       }
       this.el.podium.classList.remove('hidden');
-      if (!items || items.length === 0) {
-        this.el.podium.innerHTML = `<div class="podium-empty">아직 등록된 기록이 없어요! 첫 번째 1위 트로피의 주인공이 되어보세요 🏆</div>`;
-        return;
-      }
 
-      const top3 = items.slice(0, 3);
+      const list = Array.isArray(items) ? items : [];
       const trophies = ['👑', '🥈', '🥉'];
       const labels = ['1위 · GOLD', '2위 · SILVER', '3위 · BRONZE'];
-      this.el.podium.innerHTML = top3
-        .map((row, idx) => {
+      const cardsHtml = [];
+      const openRanks = [];
+
+      for (let idx = 0; idx < 3; idx++) {
+        const rank = idx + 1;
+        const row = list[idx];
+        if (row) {
           const meta = renderMeta(row, idx);
-          return `
-            <article class="podium-card podium-${idx + 1}">
+          cardsHtml.push(`
+            <article class="podium-card podium-${rank}">
               <div class="podium-crown" aria-hidden="true">${trophies[idx]}</div>
               <span class="podium-rank-tag">${labels[idx]}</span>
               <div class="podium-name">${meta.title}</div>
               <div class="podium-score">${meta.score}</div>
               <div class="podium-sub">${meta.sub}</div>
             </article>
-          `;
-        })
-        .join('');
+          `);
+        } else {
+          openRanks.push(`${rank}위`);
+          cardsHtml.push(`
+            <button
+              type="button"
+              class="podium-card podium-${rank} podium-placeholder"
+              data-placeholder-rank="${rank}"
+              aria-label="${categoryLabel} ${rank}위 도전자 모집 중 — 클릭 시 게임 참전 안내"
+            >
+              <div class="podium-crown" aria-hidden="true">${trophies[idx]}</div>
+              <span class="podium-rank-tag">${labels[idx]}</span>
+              <div class="podium-name">도전자 모집 중</div>
+              <div class="podium-placeholder-desc">${rank}위 자리가 비어 있어요!<br />게임에 참전해 기록을 세워보세요</div>
+              <span class="podium-placeholder-cta" aria-hidden="true">🎮 게임 참전 안내</span>
+            </button>
+          `);
+        }
+      }
+
+      this.el.podium.innerHTML = cardsHtml.join('');
+      if (openRanks.length > 0) {
+        const notice = this.loadError && list.length === 0
+          ? `${categoryLabel} 순위 데이터를 불러오지 못해 오프라인 빈 상태를 표시 중입니다.`
+          : `${categoryLabel} 시상대 ${openRanks.join(', ')} 자리는 현재 도전자 모집 중입니다.`;
+        this.announceLive(notice);
+      }
     }
 
     renderPlayers() {
@@ -319,13 +469,13 @@
           score: `${Number(r.best_score || 0).toLocaleString()}점`,
           sub: `${reg}${sch}<span>최고 W${r.best_wave || 0}</span>${cheerHtml}`,
         };
-      });
+      }, '개인 명예의 전당');
 
       const listRows = q ? filtered : filtered.slice(3);
       if (listRows.length === 0) {
-        this.el.tableWrap.innerHTML = `<div class="table-empty-msg">${
-          q ? '검색 조건과 일치하는 수호자가 없어요.' : '4위 이하 도전자를 기다리고 있어요! 지금 참전해 보세요 🚀'
-        }</div>`;
+        const emptyMsg = this.buildEmptyListMessage('players', filtered.length, Boolean(q));
+        const isOffline = Boolean(this.loadError && filtered.length === 0 && !q);
+        this.el.tableWrap.innerHTML = `<div class="table-empty-msg${isOffline ? ' is-offline' : ''}" role="status" aria-live="polite">${escapeHtml(emptyMsg)}</div>`;
         return;
       }
 
@@ -406,13 +556,13 @@
         title: `🏫 ${escapeHtml(r.school_name)}`,
         score: `${Number(r.rep_score || 0).toLocaleString()}점`,
         sub: `${this.renderRepChips(r.rep_names, r.rep_scores)}<span>🔥 총 ${r.member_count || 0}명 참여</span>`,
-      }));
+      }), '학교 대표전');
 
       const listRows = q ? filtered : filtered.slice(3);
       if (listRows.length === 0) {
-        this.el.tableWrap.innerHTML = `<div class="table-empty-msg">${
-          q ? '검색된 학교가 없어요.' : '우리 학교를 대표해 첫 기록을 남겨 보세요! (소규모 학교도 1명부터 즉시 등재)'
-        }</div>`;
+        const emptyMsg = this.buildEmptyListMessage('schools', filtered.length, Boolean(q));
+        const isOffline = Boolean(this.loadError && filtered.length === 0 && !q);
+        this.el.tableWrap.innerHTML = `<div class="table-empty-msg${isOffline ? ' is-offline' : ''}" role="status" aria-live="polite">${escapeHtml(emptyMsg)}</div>`;
         return;
       }
 
@@ -469,13 +619,13 @@
         title: escapeHtml(getRegionLabel(r.region_id)),
         score: `${Number(r.rep_score || 0).toLocaleString()}점`,
         sub: `${this.renderRepChips(r.rep_names, r.rep_scores)}<span>🔥 총 ${r.member_count || 0}명 참여</span>`,
-      }));
+      }), '읍·면 대항전');
 
       const listRows = q ? filtered : filtered.slice(3);
       if (listRows.length === 0) {
-        this.el.tableWrap.innerHTML = `<div class="table-empty-msg">${
-          q ? '검색된 읍·면이 없어요.' : '4위 이하 읍·면 수호자들의 참전을 기다리고 있어요!'
-        }</div>`;
+        const emptyMsg = this.buildEmptyListMessage('regions', filtered.length, Boolean(q));
+        const isOffline = Boolean(this.loadError && filtered.length === 0 && !q);
+        this.el.tableWrap.innerHTML = `<div class="table-empty-msg${isOffline ? ' is-offline' : ''}" role="status" aria-live="polite">${escapeHtml(emptyMsg)}</div>`;
         return;
       }
 

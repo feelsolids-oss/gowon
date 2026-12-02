@@ -2509,7 +2509,7 @@
         return;
       }
       try {
-        const res = await this.cloud.fetchLeaderboards('alltime');
+        const res = await this.cloud.getBoards({ season: 'alltime', force: false });
         const topRegion = res && Array.isArray(res.regions) && res.regions[0] ? res.regions[0] : null;
         const topSchool = res && Array.isArray(res.schools) && res.schools[0] ? res.schools[0] : null;
         if (topRegion || topSchool) {
@@ -2838,10 +2838,11 @@
           .join('')}</div>`;
       };
 
-      if (!lb.loadedAt && this.cloud && !this._fetchingLeaderboards) {
-        tableWrap.innerHTML = `<div class="ranking-empty">⏳ ${season === 'weekly' ? '이번 주 시즌' : '역대 최고'} 진안 대항전 순위를 불러오는 중...</div>`;
+      const isBoardFresh = Boolean(lb.loadedAt && !lb.error && Date.now() - lb.loadedAt < 30000);
+      if (!isBoardFresh && this.cloud && !this._fetchingLeaderboards) {
+        tableWrap.innerHTML = `<div class="ranking-empty" role="status" aria-live="polite">⏳ ${season === 'weekly' ? '이번 주 시즌' : '역대 최고'} 진안 대항전 순위를 불러오는 중...</div>`;
         this._fetchingLeaderboards = true;
-        this.cloud.fetchLeaderboards(season).finally(() => {
+        this.cloud.getBoards({ season, force: false }).finally(() => {
           this._fetchingLeaderboards = false;
           if (this.inLobby && this.activeLobbyTab === 'ranking') {
             this.renderLobby();
@@ -2955,7 +2956,7 @@
         refBtn.addEventListener('click', async () => {
           refBtn.disabled = true;
           refBtn.textContent = '⏳ 불러오는 중...';
-          await this.cloud.fetchLeaderboards(this.activeRankSeason);
+          await this.cloud.getBoards({ season: this.activeRankSeason, force: true });
           if (this.inLobby && this.activeLobbyTab === 'ranking') this.renderLobby();
         });
       }

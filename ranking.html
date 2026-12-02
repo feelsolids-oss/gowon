@@ -33,7 +33,7 @@
       <div class="rank-hero-inner">
         <div class="rank-brand">
           <div class="rank-emblem" aria-hidden="true">🏆</div>
-          <div>
+          <div class="rank-brand-copy">
             <div class="rank-eyebrow">전북특별자치도 진안군 공식 로컬 디펜스 · 실시간 순위표</div>
             <h1 class="rank-main-title">진안고원 수호대 명예의 전당</h1>
             <div class="rank-meta-line">
@@ -47,8 +47,9 @@
           <button type="button" id="btn-rank-refresh" class="rk-btn rk-btn-ghost" title="최신 랭킹 다시 불러오기">
             🔄 실시간 새로고침
           </button>
-          <button type="button" id="btn-rank-share-board" class="rk-btn rk-btn-gold">
-            📤 현재 순위표 카톡 공유
+          <button type="button" id="btn-rank-share-board" class="rk-btn rk-btn-gold" aria-label="현재 순위표 카톡 공유">
+            <span class="btn-label-full">📤 현재 순위표 카톡 공유</span>
+            <span class="btn-label-short" aria-hidden="true">📤 카톡 공유</span>
           </button>
           <a href="./" id="btn-back-to-game" class="rk-btn rk-btn-primary">
             🚀 우리 학교 대표로 참전하기
@@ -116,6 +117,9 @@
           🚩 11개 읍·면 대항전 <span class="tab-sub">(Top 5 합산)</span>
         </button>
       </nav>
+
+      <!-- 접근성 실시간 상태 안내 (빈 상태·도전자 모집 플레이스홀더 안내) -->
+      <div id="rank-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
       <!-- Top 3 시각적 시상대 (Podium) -->
       <section id="rank-podium" class="rank-podium" aria-label="상위 3위 시상대"></section>
