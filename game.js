@@ -503,6 +503,7 @@
       this.dead = false;
       this.reachedEnd = false;
       this.seed = (randFn ? randFn() : Math.random()) * 10;
+      this.balloonPhase = (randFn ? randFn() : Math.random()) * Math.PI * 2;
     }
   }
 
@@ -1911,6 +1912,7 @@
       this.enemies = [];
       this.projectiles = [];
       this.particles = [];
+      this.fallingEnemies = [];
       this.floatingTexts = [];
 
       this.placingType = null;
@@ -5441,8 +5443,8 @@
             </div>
             <div class="help-matchup-card fam-D">
               <div class="hm-head"><span class="card-family-badge fam-D">D 대공·은신</span><strong>공중 요격 · 은신 감지</strong></div>
-              <p>지상 타워가 못 치는 비행 적과 투명한 은신 적을 저격합니다.</p>
-              <div class="hm-tags"><span>✅ 강함: 🪽비행 · 👻은신 · 장거리 저격</span><span>💡 팁: 고지대 배치 시 효율 극대화</span></div>
+              <p>지상 타워가 못 치는 풍선 비행 적과 투명한 은신 적을 저격합니다.</p>
+              <div class="hm-tags"><span>✅ 강함: 🎈비행 · 👻은신 · 장거리 저격</span><span>💡 팁: 고지대 배치 시 효율 극대화</span></div>
             </div>
             <div class="help-matchup-card fam-E">
               <div class="hm-head"><span class="card-family-badge fam-E">E 서포트·특수</span><strong>공속·할인 오라 · 경제</strong></div>
@@ -7769,6 +7771,10 @@
           this.checkAchievements('kill');
         }
         this.sound.kill();
+        if (enemy.flying) {
+          this.sound.balloonPop();
+          this.spawnFlyingPopAndFall(enemy);
+        }
 
         this.spawnBurst(enemy.x, enemy.y, enemy.def.color, enemy.isBoss ? 26 : 11);
 
@@ -7818,6 +7824,75 @@
           color,
         });
       }
+    }
+
+    // 비행 몬스터 격추 시 풍선 '팡!' 파편·충격파 링 + 본체 빠른 추락·페이드아웃 (시각 전용, 판정/보상 지연 0)
+    spawnFlyingPopAndFall(enemy) {
+      if (this.simMode || !enemy || !enemy.flying) return;
+      const metrics = this.renderer && typeof this.renderer.getFlyingBalloonMetrics === 'function'
+        ? this.renderer.getFlyingBalloonMetrics(enemy, this.time)
+        : {
+            bodyY: enemy.y - 21,
+            balloons: [{ x: enemy.x, y: enemy.y - enemy.radius - 44, rx: 8.2, ry: 10.2, color: '#ff3b5c', stroke: '#6e0d20' }],
+          };
+
+      for (const b of metrics.balloons) {
+        // 1) 짧은 원형 충격파(Pop 링) + 코믹 팝 스파크
+        this.particles.push({
+          kind: 'popRing',
+          x: b.x,
+          y: b.y,
+          startR: 4,
+          endR: b.rx * 2.75,
+          life: 0.24,
+          maxLife: 0.24,
+          color: b.color,
+          strokeColor: b.stroke || '#ffffff',
+        });
+
+        // 2) 풍선 색상 조각 파티클 7개 방사형 파열
+        const shardCount = 7;
+        for (let i = 0; i < shardCount; i++) {
+          const baseAng = (i / shardCount) * Math.PI * 2 + (this.rand() - 0.5) * 0.45;
+          const sp = 62 + this.rand() * 78;
+          const life = 0.22 + this.rand() * 0.08;
+          this.particles.push({
+            kind: 'balloonShard',
+            x: b.x + Math.cos(baseAng) * 3,
+            y: b.y + Math.sin(baseAng) * 3,
+            vx: Math.cos(baseAng) * sp,
+            vy: Math.sin(baseAng) * sp - 24,
+            size: 3.4 + this.rand() * 2.2,
+            rot: this.rand() * Math.PI * 2,
+            vrot: (this.rand() - 0.5) * 18,
+            life,
+            maxLife: life,
+            color: i === 0 ? '#ffffff' : b.color,
+            strokeColor: b.stroke || '#333333',
+          });
+        }
+      }
+
+      // 3) 본체 빠른 추락 & 페이드아웃 (0.24초 · this.enemies와 완전히 분리)
+      if (!this.fallingEnemies) this.fallingEnemies = [];
+      if (this.fallingEnemies.length >= 40) {
+        this.fallingEnemies.shift();
+      }
+      this.fallingEnemies.push({
+        type: enemy.type,
+        def: enemy.def,
+        x: enemy.x,
+        groundY: enemy.y,
+        startY: metrics.bodyY,
+        radius: enemy.radius,
+        facingLeft: Boolean(enemy.facingLeft),
+        seed: enemy.seed || 0,
+        isBoss: Boolean(enemy.isBoss),
+        armorShredded: enemy.armorShredded || 0,
+        life: 0.24,
+        maxLife: 0.24,
+        spinDir: enemy.facingLeft ? -1 : 1,
+      });
     }
 
     addFloatingText(x, y, text, color, big = false) {
@@ -8567,7 +8642,7 @@
       if (hasArmorThreat) hintBadges.push({ cls: 'hint-armor', text: '🛡️ 중장갑 (C관통 필수)' });
       if (hasHiddenThreat) hintBadges.push({ cls: 'hint-hidden', text: '👻 은신 (D감지 필수)' });
       if (hasSwarmThreat) hintBadges.push({ cls: 'hint-swarm', text: '🐝 군집물량 (B광역 필수)' });
-      if (hasFlyingThreat) hintBadges.push({ cls: 'hint-flying', text: '✈️ 비행 (D대공 필수)' });
+      if (hasFlyingThreat) hintBadges.push({ cls: 'hint-flying', text: '🎈 비행 (풍선 부유 · D대공 필수)' });
 
       for (const hb of hintBadges) {
         const hChip = document.createElement('span');
@@ -8594,7 +8669,7 @@
         const tags = [];
         if (def.hidden) tags.push('은신');
         if (def.lead) tags.push('강철');
-        if (def.flying) tags.push('비행');
+        if (def.flying) tags.push('🎈비행');
         if (def.defense) tags.push(`방어${Math.round(def.defense * 100)}%`);
         if (def.aoeResist > 0) tags.push('🛡️폭발저항');
         if (def.spreadRunner) tags.push('💨분산질주');
@@ -8621,6 +8696,9 @@
         } else if (nextWave === u.lead) {
           this.warnedUpcomingWaves.add(nextWave);
           this.showToast('⚠️ 강철 중장갑 출현 예고! 강철 관통 타워나 업그레이드를 준비하세요!', { warn: true, durationMs: 3200 });
+        } else if (nextWave === u.flying) {
+          this.warnedUpcomingWaves.add(nextWave);
+          this.showToast('🎈 풍선 비행 침입자 출현 예고! 공중을 나는 적은 D 대공 타워로 풍선을 격추하세요!', { warn: true, durationMs: 3200 });
         }
       }
     }
@@ -9756,12 +9834,27 @@
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const pt = this.particles[i];
         pt.life -= dt;
-        if (pt.kind !== 'ring') {
+        if (pt.kind === 'balloonShard') {
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          const drag = Math.max(0.75, 1 - 3.2 * dt);
+          pt.vx *= drag;
+          pt.vy = pt.vy * drag + 165 * dt;
+          pt.rot = (pt.rot || 0) + (pt.vrot || 0) * dt;
+        } else if (pt.kind !== 'ring' && pt.kind !== 'popRing') {
           pt.x += pt.vx * dt;
           pt.y += pt.vy * dt;
           pt.vy += 120 * dt;
         }
         if (pt.life <= 0) this.particles.splice(i, 1);
+      }
+
+      if (this.fallingEnemies && this.fallingEnemies.length > 0) {
+        for (let i = this.fallingEnemies.length - 1; i >= 0; i--) {
+          const f = this.fallingEnemies[i];
+          f.life -= dt;
+          if (f.life <= 0) this.fallingEnemies.splice(i, 1);
+        }
       }
 
       for (let i = this.floatingTexts.length - 1; i >= 0; i--) {

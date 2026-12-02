@@ -2438,6 +2438,14 @@
           draw: () => this.drawTower(ctx, t, state),
         });
       }
+      if (Array.isArray(state.fallingEnemies) && state.fallingEnemies.length > 0) {
+        for (const f of state.fallingEnemies) {
+          drawables.push({
+            y: f.groundY + 11,
+            draw: () => this.drawFallingEnemy(ctx, f, state.time),
+          });
+        }
+      }
       for (const e of state.enemies) {
         drawables.push({
           y: e.y + 12,
@@ -6262,14 +6270,190 @@
       ctx.fill();
     }
 
+    // 비행 몬스터 공중 부유 높이·풍선 좌표 계산 (렌더러 & 격추 이펙트 단일 기준)
+    getFlyingBalloonMetrics(e, time) {
+      const phase = typeof e.balloonPhase === 'number' ? e.balloonPhase : (e.seed || 0);
+      const hoverWave = Math.sin(time * 4.4 + phase);
+      const flyLift = 21 + hoverWave * 3.5; // 바닥 기준 -17.5 ~ -24.5px 부드러운 호버링
+      const bodyY = e.y - flyLift;
+      const isBoss = Boolean(e.isBoss);
+      const isEliteTier = Boolean(isBoss || (e.def && e.def.isElite) || (e.maxHp >= 280));
+
+      // 이동 방향 반대쪽으로 미세하게 끌리며 좌우 ±2.6px 살랑거림
+      const trailX = (e.facingLeft ? 1 : -1) * 3.0;
+      const swayX = Math.sin(time * 3.2 + phase * 1.37) * 2.6;
+      const balloonBob = Math.sin(time * 4.4 + phase - 0.55) * 1.4;
+      const anchorX = e.x;
+      const anchorY = bodyY - e.radius * 0.62;
+
+      const balloons = [];
+      if (isEliteTier) {
+        // 정예·고체력·보스 비행 몬스터: 살짝 더 큰 보라/황금 2개 묶음 풍선
+        const rx = isBoss ? 11.0 : 9.0;
+        const ry = isBoss ? 13.4 : 11.0;
+        const spread = isBoss ? 10.5 : 8.2;
+        const baseY = bodyY - e.radius - (isBoss ? 29 : 24) + balloonBob;
+        balloons.push({
+          x: e.x + trailX + swayX - spread,
+          y: baseY - 1.5,
+          rx,
+          ry,
+          tilt: -0.17 + swayX * 0.018,
+          color: '#9b51e0',
+          stroke: '#3c1366',
+          knotColor: '#7b32c2',
+        });
+        balloons.push({
+          x: e.x + trailX + swayX + spread,
+          y: baseY + 1.2,
+          rx,
+          ry,
+          tilt: 0.17 + swayX * 0.018,
+          color: '#ffbe26',
+          stroke: '#784700',
+          knotColor: '#de9500',
+        });
+      } else {
+        // 일반 비행 몬스터: 배경·체력바와 확실히 구분되는 선명한 빨강/노랑 풍선 1개
+        const useYellow = Math.floor(Math.abs(phase) * 10) % 2 === 1;
+        const rx = 8.2;
+        const ry = 10.2;
+        balloons.push({
+          x: e.x + trailX + swayX,
+          y: bodyY - e.radius - 23 + balloonBob,
+          rx,
+          ry,
+          tilt: (trailX + swayX) * 0.028,
+          color: useYellow ? '#ffd426' : '#ff3b5c',
+          stroke: useYellow ? '#784e00' : '#6e0d20',
+          knotColor: useYellow ? '#e0a500' : '#d61c3f',
+        });
+      }
+
+      let topY = bodyY - e.radius - 24;
+      for (const b of balloons) {
+        const bt = b.y - b.ry;
+        if (bt < topY) topY = bt;
+      }
+
+      return {
+        phase,
+        hoverWave,
+        flyLift,
+        bodyY,
+        isEliteTier,
+        anchorX,
+        anchorY,
+        balloons,
+        topY,
+      };
+    }
+
+    // 절차적 Canvas 풍선 & 살짝 휘어진 연결 줄 렌더링 (경량 연산 · 다수 물량 60fps 유지)
+    drawBalloonBundle(ctx, e, time, metrics) {
+      const { anchorX, anchorY, balloons } = metrics;
+
+      // 1) 연결 줄 (몬스터 상단 중심 → 풍선 하단 매듭, 살짝 휘어진 곡선)
+      ctx.strokeStyle = 'rgba(74, 86, 104, 0.68)';
+      ctx.lineWidth = 1.25;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < balloons.length; i++) {
+        const b = balloons[i];
+        const knotX = b.x - Math.sin(b.tilt) * (b.ry + 1.5);
+        const knotY = b.y + Math.cos(b.tilt) * (b.ry + 1.5);
+        const ctrlX = (anchorX + knotX) * 0.5 + (b.x - anchorX) * 0.25;
+        const ctrlY = (anchorY + knotY) * 0.5 + 2.2;
+        ctx.moveTo(anchorX, anchorY);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, knotX, knotY);
+      }
+      ctx.stroke();
+
+      // 2) 물방울/타원형 풍선 본체 + 하단 삼각형 매듭 + 좌측 상단 흰색 반사광
+      for (let i = 0; i < balloons.length; i++) {
+        const b = balloons[i];
+        const rx = b.rx;
+        const ry = b.ry;
+
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.tilt);
+
+        // 하단 작은 삼각형 매듭
+        ctx.fillStyle = b.knotColor;
+        ctx.strokeStyle = b.stroke;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, ry - 0.6);
+        ctx.lineTo(-2.4, ry + 3.2);
+        ctx.lineTo(2.4, ry + 3.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 풍선 본체 (상단은 둥글고 하단은 매듭 쪽으로 살짝 모이는 물방울 타원)
+        ctx.fillStyle = b.color;
+        ctx.strokeStyle = b.stroke;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(0, ry);
+        ctx.bezierCurveTo(-rx * 0.96, ry * 0.55, -rx * 1.06, -ry * 0.45, 0, -ry);
+        ctx.bezierCurveTo(rx * 1.06, -ry * 0.45, rx * 0.96, ry * 0.55, 0, ry);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 좌측 상단 광택 반사광 (작은 흰색 타원 + 포인트)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
+        ctx.beginPath();
+        ctx.ellipse(-rx * 0.36, -ry * 0.34, rx * 0.24, ry * 0.30, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.beginPath();
+        ctx.arc(-rx * 0.14, -ry * 0.64, Math.max(1.0, rx * 0.12), 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    // 격추된 비행 몬스터의 빠른 추락 & 페이드아웃 연출 (0.24초 · 시각 전용)
+    drawFallingEnemy(ctx, f, time) {
+      const t = Math.min(1, Math.max(0, 1 - f.life / f.maxLife));
+      const fallEase = t * t; // 중력 가속 낙하
+      const curY = f.startY + (f.groundY - f.startY) * fallEase;
+      const alpha = Math.max(0, 1 - t * t * 0.95);
+      if (alpha <= 0.01) return;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // 바닥 그림자 (떨어지며 본체와 가까워지고 함께 페이드아웃)
+      ctx.fillStyle = 'rgba(24, 30, 26, 0.32)';
+      ctx.beginPath();
+      const shScale = 0.56 + fallEase * 0.28;
+      ctx.ellipse(f.x + 2, f.groundY + f.radius * 0.72, f.radius * shScale, f.radius * (0.24 + fallEase * 0.10), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 본체 회전 추락
+      ctx.translate(f.x, curY);
+      if (f.facingLeft) ctx.scale(-1, 1);
+      ctx.rotate(f.spinDir * t * 0.95);
+      const shrink = 1 - t * 0.14;
+      ctx.scale(shrink, shrink);
+      this.drawEnemyBody(ctx, f, time, 0, t < 0.22);
+
+      ctx.restore();
+    }
+
     drawEnemy(ctx, e, time) {
       const strideRate = e.type === 'hopper' ? 11 : e.isBoss ? 4.8 : 8.5;
       const stride = Math.sin(time * strideRate + e.seed);
-      const hop = Math.abs(stride) * (e.type === 'hopper' ? 8.5 : e.isBoss ? 2.4 : 3.2);
+      const hop = e.flying ? 0 : Math.abs(stride) * (e.type === 'hopper' ? 8.5 : e.isBoss ? 2.4 : 3.2);
       const wobble = e.flying ? 0 : stride * (e.isBoss ? 0.05 : 0.08);
-      const flyLift = e.flying ? 13 + Math.sin(time * 7 + e.seed) * 3.2 : 0;
+      const flyMetrics = e.flying ? this.getFlyingBalloonMetrics(e, time) : null;
       const x = e.x;
-      const y = e.y - hop - flyLift;
+      const y = e.flying ? flyMetrics.bodyY : e.y - hop;
 
       // 보스 전용 바닥 진동 파장 (걸음마다 퍼져나가는 충격 파동)
       if (e.isBoss) {
@@ -6331,17 +6515,161 @@
         ctx.globalAlpha = 0.54;
       }
 
-      // 2.5D 지면 그림자
-      ctx.fillStyle = e.flying ? 'rgba(28, 34, 24, 0.18)' : 'rgba(26, 36, 20, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(e.x + 2, e.y + e.radius * 0.72, e.radius * (e.flying ? 0.65 : 0.92), e.radius * 0.38, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // 2.5D 지면 그림자 (비행 적은 실제 경로 바닥에 작고 연하게 분리 렌더링)
+      if (e.flying) {
+        const shBreath = 1 - flyMetrics.hoverWave * 0.06;
+        ctx.fillStyle = 'rgba(24, 30, 26, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(e.x + 2, e.y + e.radius * 0.72, e.radius * 0.56 * shBreath, e.radius * 0.24 * shBreath, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 풍선 & 연결 줄 (몬스터 등/머리 뒤에서 자연스럽게 올라가도록 본체 직전 드로잉)
+        this.drawBalloonBundle(ctx, e, time, flyMetrics);
+      } else {
+        ctx.fillStyle = 'rgba(26, 36, 20, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(e.x + 2, e.y + e.radius * 0.72, e.radius * 0.92, e.radius * 0.38, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.translate(x, y);
       if (e.facingLeft) ctx.scale(-1, 1);
       ctx.rotate(wobble);
 
       const flash = e.hitFlash > 0;
+      this.drawEnemyBody(ctx, e, time, stride, flash);
+
+      ctx.restore();
+
+      // 상태 이상 링 (둔화 / 화상 / 기절 / 은신 해제)
+      if (e.decamoed && !e.hidden) {
+        ctx.strokeStyle = 'rgba(56, 200, 255, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(x, y, e.radius + 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (e.slowTimer > 0) {
+        ctx.strokeStyle = 'rgba(82, 196, 255, 0.88)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(x, y, e.radius + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (e.burnTimer > 0) {
+        ctx.strokeStyle = 'rgba(255, 115, 45, 0.92)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(x, y, e.radius + 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (e.stunTimer > 0) {
+        for (let i = 0; i < 3; i++) {
+          const a = time * 6 + (i * Math.PI * 2) / 3;
+          ctx.fillStyle = '#ffe04d';
+          ctx.beginPath();
+          ctx.arc(x + Math.cos(a) * 12, y - e.radius - 6 + Math.sin(a) * 4, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 특수 속성 배지 목록 계산
+      const badges = [];
+      if (e.hidden) badges.push({ text: '👻은신', bg: '#455a8a', fg: '#e3f4ff' });
+      else if (e.decamoed) badges.push({ text: '👁️해제', bg: '#1e88b5', fg: '#ffffff' });
+      if (e.lead) badges.push({ text: '⚙️강철', bg: '#3e4652', fg: '#ffe082' });
+      if (e.flying) badges.push({ text: '🎈비행', bg: '#2582c4', fg: '#ffffff' });
+      if (e.armorShredded > 0) {
+        badges.push({ text: `💔${Math.round(e.defense * 100)}%`, bg: '#b85a1c', fg: '#fff3d1' });
+      } else if (e.defense > 0) {
+        badges.push({ text: `🛡️${Math.round(e.defense * 100)}%`, bg: '#496387', fg: '#e8f1ff' });
+      }
+      if (e.aoeResist > 0 || (e.def && e.def.aoeResist > 0)) {
+        badges.push({ text: '🛡️폭저', bg: '#7c3f00', fg: '#ffe8a3' });
+      }
+      if (e.def && e.def.isBreaker) badges.push({ text: '💥분열', bg: '#b85d19', fg: '#fff4d6' });
+
+      const showBar = e.hp < e.maxHp || e.isBoss || badges.length > 0;
+      if (showBar) {
+        const ratio = Math.max(0, e.hp / e.maxHp);
+        if (e.isBoss) {
+          // 보스 전용 화려한 체력바 (비행 보스는 풍선 상단 위로 겹침 방지)
+          const bw = 92;
+          const bh = 9;
+          const bx = x - bw / 2;
+          const by = e.flying ? flyMetrics.topY - 22 : y - e.radius - 46;
+          ctx.save();
+          // 보스 이름표
+          ctx.fillStyle = 'rgba(22, 14, 36, 0.82)';
+          roundRectPath(ctx, bx - 4, by - 14, bw + 8, 13, 5);
+          ctx.fill();
+          ctx.fillStyle = '#ffe066';
+          ctx.font = '800 9px "Noto Sans KR", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`👑 ${e.def.name}`, x, by - 4.5);
+
+          ctx.fillStyle = 'rgba(28, 18, 34, 0.85)';
+          ctx.strokeStyle = '#ffd541';
+          ctx.lineWidth = 1.6;
+          roundRectPath(ctx, bx - 1.5, by - 1.5, bw + 3, bh + 3, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          const hpG = ctx.createLinearGradient(bx, by, bx + bw, by);
+          hpG.addColorStop(0, '#ff4d6d');
+          hpG.addColorStop(0.5, '#ff922b');
+          hpG.addColorStop(1, '#ffd43b');
+          ctx.fillStyle = hpG;
+          roundRectPath(ctx, bx, by, bw * ratio, bh, 3);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          const bw = 32;
+          const bh = 4.5;
+          const bx = x - bw / 2;
+          // 비행 몬스터는 체력바·배지를 풍선 꼭대기 위쪽에 배치해 겹침 방지
+          const by = e.flying ? flyMetrics.topY - 12 : y - e.radius - 14;
+          ctx.fillStyle = 'rgba(45, 36, 28, 0.58)';
+          roundRectPath(ctx, bx - 1, by - 1, bw + 2, bh + 2, 3);
+          ctx.fill();
+          ctx.fillStyle = ratio > 0.5 ? '#66d964' : ratio > 0.25 ? '#ffc947' : '#ff6675';
+          roundRectPath(ctx, bx, by, bw * ratio, bh, 2.5);
+          ctx.fill();
+
+          // [폭발 저항(중장갑)] 체력바 좌측 미니 방패 아이콘
+          if (e.aoeResist > 0 || (e.def && e.def.aoeResist > 0)) {
+            ctx.save();
+            ctx.font = '700 10px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('🛡️', bx - 2.5, by + 5.5);
+            ctx.restore();
+          }
+
+          // 체력바 바로 옆에 속성 미니 배지 렌더링
+          if (badges.length > 0) {
+            ctx.save();
+            ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'left';
+            let curX = bx + bw + 4;
+            const badgeY = by - 4;
+            for (const b of badges) {
+              const tw = ctx.measureText(b.text).width + 7;
+              ctx.fillStyle = b.bg;
+              roundRectPath(ctx, curX, badgeY, tw, 12, 4);
+              ctx.fill();
+              ctx.fillStyle = b.fg;
+              ctx.fillText(b.text, curX + 3.5, badgeY + 9);
+              curX += tw + 2;
+            }
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    drawEnemyBody(ctx, e, time, stride, flash) {
       const legSwing = stride * 4.2;
       const customEnemySpr = this.assets ? this.assets.getEnemyImage(e.type) : null;
 
@@ -6753,134 +7081,6 @@
         ctx.lineTo(-3, 7);
         ctx.stroke();
       }
-
-      ctx.restore();
-
-      // 상태 이상 링 (둔화 / 화상 / 기절 / 은신 해제)
-      if (e.decamoed && !e.hidden) {
-        ctx.strokeStyle = 'rgba(56, 200, 255, 0.72)';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.arc(x, y, e.radius + 5, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      if (e.slowTimer > 0) {
-        ctx.strokeStyle = 'rgba(82, 196, 255, 0.88)';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(x, y, e.radius + 3, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      if (e.burnTimer > 0) {
-        ctx.strokeStyle = 'rgba(255, 115, 45, 0.92)';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(x, y, e.radius + 2, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      if (e.stunTimer > 0) {
-        for (let i = 0; i < 3; i++) {
-          const a = time * 6 + (i * Math.PI * 2) / 3;
-          ctx.fillStyle = '#ffe04d';
-          ctx.beginPath();
-          ctx.arc(x + Math.cos(a) * 12, y - e.radius - 6 + Math.sin(a) * 4, 3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // 특수 속성 배지 목록 계산
-      const badges = [];
-      if (e.hidden) badges.push({ text: '👻은신', bg: '#455a8a', fg: '#e3f4ff' });
-      else if (e.decamoed) badges.push({ text: '👁️해제', bg: '#1e88b5', fg: '#ffffff' });
-      if (e.lead) badges.push({ text: '⚙️강철', bg: '#3e4652', fg: '#ffe082' });
-      if (e.flying) badges.push({ text: '🪽비행', bg: '#2f82b8', fg: '#ffffff' });
-      if (e.armorShredded > 0) {
-        badges.push({ text: `💔${Math.round(e.defense * 100)}%`, bg: '#b85a1c', fg: '#fff3d1' });
-      } else if (e.defense > 0) {
-        badges.push({ text: `🛡️${Math.round(e.defense * 100)}%`, bg: '#496387', fg: '#e8f1ff' });
-      }
-      if (e.aoeResist > 0 || (e.def && e.def.aoeResist > 0)) {
-        badges.push({ text: '🛡️폭저', bg: '#7c3f00', fg: '#ffe8a3' });
-      }
-      if (e.def && e.def.isBreaker) badges.push({ text: '💥분열', bg: '#b85d19', fg: '#fff4d6' });
-
-      const showBar = e.hp < e.maxHp || e.isBoss || badges.length > 0;
-      if (showBar) {
-        const ratio = Math.max(0, e.hp / e.maxHp);
-        if (e.isBoss) {
-          // 보스 전용 화려한 체력바 (황금 테두리 + 보스 이름 + 체력 그라데이션)
-          const bw = 92;
-          const bh = 9;
-          const bx = x - bw / 2;
-          const by = y - e.radius - 46;
-          ctx.save();
-          // 보스 이름표
-          ctx.fillStyle = 'rgba(22, 14, 36, 0.82)';
-          roundRectPath(ctx, bx - 4, by - 14, bw + 8, 13, 5);
-          ctx.fill();
-          ctx.fillStyle = '#ffe066';
-          ctx.font = '800 9px "Noto Sans KR", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(`👑 ${e.def.name}`, x, by - 4.5);
-
-          ctx.fillStyle = 'rgba(28, 18, 34, 0.85)';
-          ctx.strokeStyle = '#ffd541';
-          ctx.lineWidth = 1.6;
-          roundRectPath(ctx, bx - 1.5, by - 1.5, bw + 3, bh + 3, 4);
-          ctx.fill();
-          ctx.stroke();
-
-          const hpG = ctx.createLinearGradient(bx, by, bx + bw, by);
-          hpG.addColorStop(0, '#ff4d6d');
-          hpG.addColorStop(0.5, '#ff922b');
-          hpG.addColorStop(1, '#ffd43b');
-          ctx.fillStyle = hpG;
-          roundRectPath(ctx, bx, by, bw * ratio, bh, 3);
-          ctx.fill();
-          ctx.restore();
-        } else {
-          const bw = 32;
-          const bh = 4.5;
-          const bx = x - bw / 2;
-          const by = y - e.radius - 14;
-          ctx.fillStyle = 'rgba(45, 36, 28, 0.58)';
-          roundRectPath(ctx, bx - 1, by - 1, bw + 2, bh + 2, 3);
-          ctx.fill();
-          ctx.fillStyle = ratio > 0.5 ? '#66d964' : ratio > 0.25 ? '#ffc947' : '#ff6675';
-          roundRectPath(ctx, bx, by, bw * ratio, bh, 2.5);
-          ctx.fill();
-
-          // [폭발 저항(중장갑)] 체력바 좌측 미니 방패 아이콘
-          if (e.aoeResist > 0 || (e.def && e.def.aoeResist > 0)) {
-            ctx.save();
-            ctx.font = '700 10px "Noto Sans KR", sans-serif';
-            ctx.textAlign = 'right';
-            ctx.fillText('🛡️', bx - 2.5, by + 5.5);
-            ctx.restore();
-          }
-
-          // 체력바 바로 옆에 속성 미니 배지 렌더링
-          if (badges.length > 0) {
-            ctx.save();
-            ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
-            ctx.textAlign = 'left';
-            let curX = bx + bw + 4;
-            const badgeY = by - 4;
-            for (const b of badges) {
-              const tw = ctx.measureText(b.text).width + 7;
-              ctx.fillStyle = b.bg;
-              roundRectPath(ctx, curX, badgeY, tw, 12, 4);
-              ctx.fill();
-              ctx.fillStyle = b.fg;
-              ctx.fillText(b.text, curX + 3.5, badgeY + 9);
-              curX += tw + 2;
-            }
-            ctx.restore();
-          }
-        }
-      }
     }
 
     drawProjectiles(ctx, state) {
@@ -7064,6 +7264,45 @@
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
           ctx.stroke();
+        } else if (pt.kind === 'popRing') {
+          // 풍선 '팡!' 짧은 원형 충격파 + 4방향 경쾌한 팝 스파크
+          const prog = 1 - alpha;
+          const r = pt.startR + (pt.endR - pt.startR) * (1 - (1 - prog) * (1 - prog));
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(1.2, 3.2 * alpha);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = pt.color;
+          ctx.lineWidth = Math.max(1, 2.0 * alpha);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, Math.max(2, r - 2.2), 0, Math.PI * 2);
+          ctx.stroke();
+
+          const spIn = r * 0.72;
+          const spOut = r * 1.24;
+          ctx.beginPath();
+          for (let k = 0; k < 4; k++) {
+            const ang = Math.PI * 0.25 + k * (Math.PI * 0.5);
+            const ca = Math.cos(ang);
+            const sa = Math.sin(ang);
+            ctx.moveTo(pt.x + ca * spIn, pt.y + sa * spIn);
+            ctx.lineTo(pt.x + ca * spOut, pt.y + sa * spOut);
+          }
+          ctx.stroke();
+        } else if (pt.kind === 'balloonShard') {
+          // 풍선 고무 조각 파티클 (회전하는 작은 삼각 파편)
+          const sz = pt.size * (0.45 + 0.55 * alpha);
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(pt.rot || 0);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.moveTo(0, -sz);
+          ctx.lineTo(sz * 0.85, sz * 0.65);
+          ctx.lineTo(-sz * 0.75, sz * 0.45);
+          ctx.closePath();
+          ctx.fill();
         } else {
           ctx.fillStyle = pt.color;
           ctx.beginPath();

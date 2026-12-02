@@ -878,7 +878,163 @@
     };
 
     try {
-      if (stage === 'sanctuary_gimmicks') {
+      if (stage === 'flying_balloon') {
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+
+        const spawnReal = (type, hpScale = 1.0) => {
+          const prevLen = game.enemies.length;
+          game.waveActive = true;
+          game.activeSpawners = [{ waveNum: 14, timer: 0, queue: [{ time: 0, type, hpScale, speedScale: 1, pathIndex: 0 }] }];
+          game.update(1 / 60);
+          return game.enemies[prevLen] || game.enemies[game.enemies.length - 1];
+        };
+
+        // FB1: 비행 플래그(e.flying) 판별 + 개체별 고유 위상 + Y축 부유(-17.5 ~ -24.5px) + 지상 적 미영향
+        const m1 = spawnReal('magpie', 1.0);
+        const m2 = spawnReal('magpie', 1.0);
+        const g1 = spawnReal('caterpillar', 1.0);
+        m1.x = 260; m1.y = 240;
+        m2.x = 340; m2.y = 240;
+        g1.x = 260; g1.y = 320;
+        const met1 = game.renderer.getFlyingBalloonMetrics(m1, 1.25);
+        const met2 = game.renderer.getFlyingBalloonMetrics(m2, 1.25);
+        const liftOk = met1.flyLift >= 17.4 && met1.flyLift <= 24.6 && met2.flyLift >= 17.4 && met2.flyLift <= 24.6;
+        const distinctPhase = m1.balloonPhase !== m2.balloonPhase;
+        const flagOk = m1.flying === true && m2.flying === true && g1.flying === false;
+        assert(
+          'FB1_flying_flag_phase_and_altitude_lift',
+          flagOk && liftOk && distinctPhase,
+          `flagOk=${flagOk}, lift1=${met1.flyLift.toFixed(1)}, lift2=${met2.flyLift.toFixed(1)}, phaseDiff=${Math.abs(m1.balloonPhase - m2.balloonPhase).toFixed(3)}`
+        );
+
+        // FB2: 일반(1개 빨강/노랑) vs 정예/고체력(2개 보라·황금 묶음) 풍선 차별화 & 체력바 비겹침
+        const eliteFly = spawnReal('magpie', 4.0); // maxHp >= 344 -> 고체력/정예 티어
+        eliteFly.x = 460; eliteFly.y = 240;
+        const metNorm = game.renderer.getFlyingBalloonMetrics(m1, 2.0);
+        const metElite = game.renderer.getFlyingBalloonMetrics(eliteFly, 2.0);
+        const normSingleOk = !metNorm.isEliteTier && metNorm.balloons.length === 1 && ['#ff3b5c', '#ffd426'].includes(metNorm.balloons[0].color);
+        const eliteDualOk = metElite.isEliteTier && metElite.balloons.length === 2 && metElite.balloons[0].color === '#9b51e0' && metElite.balloons[1].color === '#ffbe26';
+        const hpNoOverlap = (metNorm.topY - 12 + 4.5) < metNorm.topY && (metElite.topY - 12 + 4.5) < metElite.topY;
+        assert(
+          'FB2_tier_balloons_and_hp_bar_no_overlap',
+          normSingleOk && eliteDualOk && hpNoOverlap,
+          `normCount=${metNorm.balloons.length} (${metNorm.balloons[0].color}), eliteCount=${metElite.balloons.length} (${metElite.balloons.map((b) => b.color).join('+')}), hpClear=${hpNoOverlap}`
+        );
+
+        // FB3: 격추 즉시 사망·보상·리스트 제거(지연 0) + '팡!' 링/조각 파티클 + 0.24초 본체 추락 후 정리
+        const killsBefore = game.totalKills;
+        const coinsBefore = game.coins;
+        game.particles = [];
+        game.fallingEnemies = [];
+        game.damageEnemy(m1, 9999, null, { armorPierce: true, leadPierce: true });
+        game.enemies = game.enemies.filter((e) => !e.dead);
+        const immediateRemoved = m1.dead === true && !game.enemies.includes(m1) && game.totalKills === killsBefore + 1 && game.coins >= coinsBefore;
+        const popRings = game.particles.filter((p) => p.kind === 'popRing').length;
+        const shards = game.particles.filter((p) => p.kind === 'balloonShard').length;
+        const fallCount = game.fallingEnemies.length;
+        // 0.35초 경과 후 추락 연출·팝 파티클 깔끔 정리 확인
+        for (let i = 0; i < 24; i++) game.update(1 / 60);
+        const cleanedUp = game.fallingEnemies.length === 0 && game.particles.filter((p) => p.kind === 'popRing' || p.kind === 'balloonShard').length === 0;
+        assert(
+          'FB3_instant_kill_pop_vfx_and_falling_cleanup',
+          immediateRemoved && popRings === 1 && shards >= 6 && fallCount === 1 && cleanedUp,
+          `immediate=${immediateRemoved}, popRings=${popRings}, shards=${shards}, fallStart=${fallCount}, cleanedUp=${cleanedUp}`
+        );
+
+        // FB4: 30마리 동시 비행 물량 + 웨이브 예고 🎈비행 연동 + 경량 Canvas 프레임 부하 검증
+        game.enemies = [];
+        game.fallingEnemies = [];
+        game.particles = [];
+        const swarmQueue = [];
+        for (let i = 0; i < 30; i++) {
+          swarmQueue.push({ time: 0, type: 'magpie', hpScale: i % 5 === 0 ? 4.0 : 1.0, speedScale: 1, pathIndex: 0 });
+        }
+        game.activeSpawners = [{ waveNum: 14, timer: 0, queue: swarmQueue }];
+        game.update(1 / 60);
+        for (let i = 0; i < game.enemies.length; i++) {
+          const fl = game.enemies[i];
+          fl.x = 120 + (i % 10) * 68;
+          fl.y = 140 + Math.floor(i / 10) * 140;
+          fl.hp = Math.round(fl.maxHp * 0.72);
+        }
+        const t0 = performance.now();
+        game.renderer.render(game);
+        const renderMs = performance.now() - t0;
+        game.wave = 13; // Easy 14W = 비행 첫 등장 웨이브
+        game.waveActive = false;
+        game.updateWavePreview();
+        const prevText = document.getElementById('wave-preview-list')?.textContent || '';
+        const previewHasBalloon = prevText.includes('🎈') && prevText.includes('비행');
+        assert(
+          'FB4_30_flying_swarm_render_perf_and_preview_ui',
+          game.enemies.length === 30 && renderMs < 80 && previewHasBalloon,
+          `flyingCount=${game.enemies.length}, renderMs=${renderMs.toFixed(1)}ms, previewHasBalloon=${previewHasBalloon}`
+        );
+      } else if (stage === 'flying_balloon_visual') {
+        // 시각 확인용 전용 스냅샷 스테이지: 지상 적 vs 일반 비행(빨강/노랑 1개) vs 정예 비행(보라·황금 2개) vs 격추 '팡!' & 추락 동시 연출
+        game.simMode = false;
+        game.sound.enabled = false;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.deployToBattle();
+        game.paused = false;
+        game.waveActive = true;
+        game.activeSpawners = [{
+          waveNum: 14,
+          timer: 0,
+          queue: [
+            { time: 0, type: 'caterpillar', hpScale: 1.0, speedScale: 1, pathIndex: 0 },
+            { time: 0, type: 'boar', hpScale: 1.0, speedScale: 1, pathIndex: 0 },
+            { time: 0, type: 'magpie', hpScale: 1.0, speedScale: 1, pathIndex: 0 },
+            { time: 0, type: 'magpie', hpScale: 1.0, speedScale: 1, pathIndex: 0 },
+            { time: 0, type: 'magpie', hpScale: 4.0, speedScale: 1, pathIndex: 0 },
+            { time: 0, type: 'magpie', hpScale: 1.0, speedScale: 1, pathIndex: 0 },
+            { time: 0, type: 'magpie', hpScale: 4.0, speedScale: 1, pathIndex: 0 },
+          ],
+        }];
+        game.update(1 / 60);
+        game.paused = true;
+        const [eCat, eBoar, eFlyRed, eFlyYel, eFlyElite, ePopNorm, ePopElite] = game.enemies;
+        eCat.x = 180; eCat.y = 260; eCat.hp = Math.round(eCat.maxHp * 0.72);
+        eBoar.x = 260; eBoar.y = 260; eBoar.hp = Math.round(eBoar.maxHp * 0.75);
+        eFlyRed.x = 370; eFlyRed.y = 260; eFlyRed.balloonPhase = 0.2; eFlyRed.hp = Math.round(eFlyRed.maxHp * 0.78);
+        eFlyYel.x = 480; eFlyYel.y = 260; eFlyYel.balloonPhase = 0.35; eFlyYel.hp = Math.round(eFlyYel.maxHp * 0.62);
+        eFlyElite.x = 610; eFlyElite.y = 260; eFlyElite.balloonPhase = 1.1; eFlyElite.hp = Math.round(eFlyElite.maxHp * 0.68);
+        ePopNorm.x = 420; ePopNorm.y = 390; ePopNorm.balloonPhase = 0.2;
+        ePopElite.x = 580; ePopElite.y = 390; ePopElite.balloonPhase = 1.4;
+        game.damageEnemy(ePopNorm, 9999, null, { armorPierce: true, leadPierce: true });
+        game.damageEnemy(ePopElite, 9999, null, { armorPierce: true, leadPierce: true });
+        game.enemies = game.enemies.filter((e) => !e.dead);
+        // 0.08초 진행해 '팡!' 링 + 조각 파티클 + 본체 추락 중간 프레임 정지 렌더
+        for (let i = 0; i < 5; i++) {
+          for (const pt of game.particles) {
+            pt.life -= 1 / 60;
+            if (pt.kind === 'balloonShard') {
+              pt.x += pt.vx / 60;
+              pt.y += pt.vy / 60;
+              pt.rot += (pt.vrot || 0) / 60;
+            }
+          }
+          for (const f of game.fallingEnemies) f.life -= 1 / 60;
+        }
+        game.wave = 13;
+        game.waveActive = false;
+        game.updateWavePreview();
+        game.renderer.render(game);
+        window.__spritePreviews = [
+          {
+            title: '지상 적 vs 일반 비행(빨강·노랑 1풍선) vs 정예 비행(보라·황금 2풍선) + 하단 격추 "팡!" & 추락 연출',
+            src: game.canvas.toDataURL('image/png'),
+          },
+        ];
+        assert('FBV_visual_showcase_rendered', game.enemies.length === 5 && game.fallingEnemies.length === 2, `alive=${game.enemies.length}, falling=${game.fallingEnemies.length}, particles=${game.particles.length}`);
+      } else if (stage === 'sanctuary_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         game.simMode = false;
@@ -5050,7 +5206,7 @@
                   `<div style="background:#1c251c;padding:4px;border-radius:8px;text-align:center;"><div style="color:#fff;font-size:12px;font-weight:700;margin-bottom:3px;">${p.id} · ${p.name}</div><img src="${p.src}" style="width:100%;height:auto;border-radius:4px;display:block;"/></div>`
               )
               .join('')}</div>`
-          : (stage === 'sprites' || stage === 'assets' || stage === 'hipmangi') && Array.isArray(window.__spritePreviews)
+          : (stage === 'sprites' || stage === 'assets' || stage === 'hipmangi' || stage === 'flying_balloon_visual') && Array.isArray(window.__spritePreviews)
             ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">${window.__spritePreviews
                 .map(
                   (p) =>

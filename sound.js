@@ -8,6 +8,7 @@
       this.volume = 0.7; // 0.0 ~ 1.0 (기본 70%)
       this.ctx = null;
       this.lastShootTime = 0;
+      this.lastPopTime = 0;
       this.playCount = 0;
     }
 
@@ -131,6 +132,14 @@
 
     kill() {
       this.tone({ freq: 620, endFreq: 880, duration: 0.07, type: 'sine', volume: 0.065 });
+    }
+
+    balloonPop() {
+      const now = performance.now();
+      if (now - (this.lastPopTime || 0) < 35) return;
+      this.lastPopTime = now;
+      this.tone({ freq: 780, endFreq: 185, duration: 0.055, type: 'sine', volume: 0.095 });
+      this.tone({ freq: 1480, endFreq: 520, duration: 0.032, type: 'triangle', volume: 0.052, delay: 0.004 });
     }
 
     coin() {
