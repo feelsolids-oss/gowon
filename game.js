@@ -1,6 +1,8 @@
 (function () {
   const {
     CONST,
+    SPECIAL_SPOT_STYLES,
+    OBSTACLE_THEMES,
     TOWER_FAMILIES,
     TAGS,
     WAVE_MODS,
@@ -337,24 +339,26 @@
     getRange() {
       const base = this.getStats().range;
       if (this.getDef().isFarm) return base;
-      if (this.getDef().isSupport) {
-        return Math.round(base * (this.researchRangeMult || this.researchSupportRangeMult || 1));
-      }
-      const cliffBonus = this.onCliff ? CONST.CLIFF_RANGE_BONUS : 0;
       const spotRange = (this.spotBuff && this.spotBuff.rangeBonus) || 0;
-      return Math.round(
-        base *
-        (1 + this.rangeBuff + cliffBonus + (this.commanderRangeBuff || 0) + spotRange) *
-        (this.researchRangeMult || 1)
-      );
+      if (this.getDef().isSupport) {
+        const resSupRangeAdd = (this.researchRangeMult || this.researchSupportRangeMult || 1) - 1;
+        return Math.round(base * (1 + resSupRangeAdd + spotRange));
+      }
+      // 밸런스 안전장치: 명당 타일 · 연구소 · 지휘관 · 오라 · 고지대 버프는 모두 합연산(+) 고정
+      const cliffBonus = this.onCliff ? CONST.CLIFF_RANGE_BONUS : 0;
+      const resRangeAdd = (this.researchRangeMult || 1) - 1;
+      const totalRangeMult = 1 + this.rangeBuff + cliffBonus + (this.commanderRangeBuff || 0) + resRangeAdd + spotRange;
+      return Math.round(base * totalRangeMult);
     }
 
     getEffectiveDamage() {
       const base = this.getStats().damage;
       if (!base) return 0;
+      // 밸런스 안전장치: 명당 타일 · 연구소 · 지휘관 · 궁극기 공격력 버프 합연산(+) 고정
       const spotDmg = (this.spotBuff && this.spotBuff.damageBonus) || 0;
-      const dmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0) + spotDmg;
-      return Math.max(1, Math.round(base * dmgMult * (this.researchDamageMult || 1)));
+      const resDmgAdd = (this.researchDamageMult || 1) - 1;
+      const totalDmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0) + resDmgAdd + spotDmg;
+      return Math.max(1, Math.round(base * totalDmgMult));
     }
 
     getEffectiveFireRate() {
@@ -363,13 +367,22 @@
       const aoeMult = this.isAoEAttack()
         ? (typeof CONST.AOE_FIRE_RATE_MULT === 'number' ? CONST.AOE_FIRE_RATE_MULT : 0.85)
         : 1;
+      // 밸런스 안전장치: 명당 타일 · 연구소 · 지휘관 · 궁극기 · 오라 공속 버프 합연산(+) 고정
       const spotRate = (this.spotBuff && this.spotBuff.fireRateBonus) || 0;
+      const resRateAdd = (this.researchFireRateMult || 1) - 1;
+      const totalRateMult =
+        1 +
+        this.fireRateBuff +
+        (this.commanderBuff || 0) +
+        (this.ultFireRateBuff || 0) +
+        (this.spaBuff || 0) +
+        resRateAdd +
+        spotRate;
       return (
         base *
         aoeMult *
-        (1 + this.fireRateBuff + (this.commanderBuff || 0) + (this.ultFireRateBuff || 0) + (this.spaBuff || 0) + spotRate) *
+        totalRateMult *
         (this.waveFireRateMult || 1) *
-        (this.researchFireRateMult || 1) *
         (this.rapidFormationMult || 1)
       );
     }
@@ -381,7 +394,9 @@
     getUpgradeCost() {
       const raw = this.getBaseUpgradeCost();
       if (!raw) return 0;
-      return Math.max(1, Math.round(raw * (1 - this.discountBuff)));
+      const spotDiscount = (this.spotBuff && this.spotBuff.discountBonus) || 0;
+      const totalDiscount = Math.min(0.60, (this.discountBuff || 0) + spotDiscount);
+      return Math.max(1, Math.round(raw * (1 - totalDiscount)));
     }
 
     getSellValue(extraRate = 0, baseRate = 0.70) {
@@ -1871,6 +1886,8 @@
       this.selectedByProximity = false;
       this.proximityTower = null;
       this.hoverTile = null;
+      this.inspectedSpot = null;
+      this.inspectedSpotTimer = 0;
 
       // 자유 활보 중앙 출격 지휘관 (선택된 5인 중 1명)
       this.player = {
@@ -6208,13 +6225,22 @@
       this.selectedObstacle = obs;
       this.selectedTower = null;
       this.selectedByProximity = false;
+      this.inspectedSpot = null;
+      this.inspectedSpotTimer = 0;
       this.updateInspector();
 
+      const themeMeta = (OBSTACLE_THEMES && OBSTACLE_THEMES[obs.theme]) || (OBSTACLE_THEMES && OBSTACLE_THEMES.boulder) || { icon: '⛏️' };
+      const obsIcon = obs.icon || themeMeta.icon || '⛏️';
       if (this.el.obsPopTitle) {
-        this.el.obsPopTitle.textContent = `🌺 ${obs.name}`;
+        this.el.obsPopTitle.textContent = `${obsIcon} ${obs.name || themeMeta.label || '장애물'}`;
       }
-      if (this.el.obsPopDesc && obs.rewardSpot) {
-        this.el.obsPopDesc.innerHTML = `화단을 철거하면 정중앙에 <strong>${obs.rewardSpot.icon} ${this.escapeHtml(obs.rewardSpot.name)}(${this.escapeHtml(obs.rewardSpot.desc)})</strong>이 열립니다!`;
+      if (this.el.obsPopDesc) {
+        if (obs.rewardSpot) {
+          const rIcon = obs.rewardSpot.icon || '👑';
+          this.el.obsPopDesc.innerHTML = `장애물을 철거하면 숨겨진 <strong>${rIcon} ${this.escapeHtml(obs.rewardSpot.name)}(${this.escapeHtml(obs.rewardSpot.desc)})</strong> 자리가 열립니다!`;
+        } else {
+          this.el.obsPopDesc.innerHTML = this.escapeHtml(obs.desc || '장애물을 철거하면 이 자리에 타워를 자유롭게 배치할 수 있습니다!');
+        }
       }
       if (this.el.btnObstacleClear) {
         const canAfford = this.coins >= obs.clearCost;
@@ -6251,12 +6277,18 @@
       this.coins -= target.clearCost;
       if (!this.clearedObstacles) this.clearedObstacles = new Set();
       this.clearedObstacles.add(target.id);
+      if (this.blockedTiles) {
+        this.blockedTiles.delete(`${target.col},${target.row}`);
+      }
       this.closeObstaclePopover();
 
+      const themeMeta = (OBSTACLE_THEMES && OBSTACLE_THEMES[target.theme]) || (OBSTACLE_THEMES && OBSTACLE_THEMES.boulder) || { burstColor: '#ffe066', ringColor: '#f59e0b' };
+      const burstColor = target.clearColor || (target.rewardSpot ? '#ffe066' : themeMeta.burstColor);
+      const ringColor = target.rewardSpot ? '#f59e0b' : themeMeta.ringColor;
       const cx = target.col * CONST.TILE + CONST.TILE / 2;
       const cy = target.row * CONST.TILE + CONST.TILE / 2;
       this.sound.upgrade();
-      this.spawnBurst(cx, cy, '#ffe066', 24);
+      this.spawnBurst(cx, cy, burstColor, 26);
       this.particles.push({
         kind: 'ring',
         x: cx,
@@ -6265,12 +6297,18 @@
         endR: 62,
         life: 0.48,
         maxLife: 0.48,
-        color: '#f59e0b',
+        color: ringColor,
       });
-      this.addFloatingText(cx, cy - 22, '👑 최상급 명당 개척!', '#ffe875', true);
-      this.showToast(`👑 중앙 화단 개척 완료! [${target.rewardSpot.name}: ${target.rewardSpot.desc}] 자리가 열렸어요!`, { durationMs: 3500 });
+      if (target.rewardSpot) {
+        const rIcon = target.rewardSpot.icon || '👑';
+        this.addFloatingText(cx, cy - 22, `${rIcon} ${target.rewardSpot.name} 개척!`, '#ffe875', true);
+        this.showToast(`${rIcon} 지형 개척 완료! [${target.rewardSpot.name}: ${target.rewardSpot.desc}] 자리가 열렸어요!`, { durationMs: 3500 });
+      } else {
+        this.addFloatingText(cx, cy - 22, '⛏️ 지형 개척 완료!', '#d9f99d', true);
+        this.showToast(`⛏️ ${target.name || '장애물'} 철거 완료! 이제 타워를 배치할 수 있어요!`, { durationMs: 3000 });
+      }
       this.updateHUD();
-      return { ok: true, obstacle: target, spot: target.rewardSpot };
+      return { ok: true, obstacle: target, spot: target.rewardSpot || null };
     }
 
     getDragPlacementReason(col, row, towerId) {
@@ -6429,6 +6467,9 @@
         // 맵 위에서는 캔버스에 정확한 사거리+타워 프리뷰가 그려지므로 깔끔한 상태 배지만 띄움
         const isCliff = this.cliffTiles.has(`${ds.tile.col},${ds.tile.row}`);
         const spot = this.getActiveSpecialSpot(ds.tile.col, ds.tile.row);
+        const obsHere = this.getUnclearedObstacleAt(ds.tile.col, ds.tile.row);
+        const obsTheme = obsHere && OBSTACLE_THEMES && OBSTACLE_THEMES[obsHere.theme];
+        const obsIcon = obsHere ? (obsHere.icon || (obsTheme && obsTheme.icon) || '⛏️') : '⛏️';
         const reason = this.getDragPlacementReason(ds.tile.col, ds.tile.row, ds.towerId);
         const statusText = ds.canPlace
           ? spot
@@ -6436,8 +6477,8 @@
             : isCliff
               ? '⛰️ 고지대 배치 (손을 떼세요)'
               : '✅ 배치 가능 (손을 떼세요)'
-          : reason === 'obstacle'
-            ? '🌺 중앙 화단 (클릭해 500🪙 개척)'
+          : reason === 'obstacle' && obsHere
+            ? `${obsIcon} ${obsHere.name} (클릭해 ${obsHere.clearCost}🪙 개척)`
             : reason === 'on_path'
               ? '🚫 경로 위 배치 불가'
               : reason === 'occupied'
@@ -6802,6 +6843,22 @@
         return;
       }
 
+      // 우선순위 3.5: 빈 명당 타일 클릭/터치 시 버프 효과 툴팁 표시 (모바일 터치 대응)
+      const clickedSpot = this.getActiveSpecialSpot(col, row);
+      if (clickedSpot) {
+        const alreadyInspecting = this.inspectedSpot && this.inspectedSpot.col === col && this.inspectedSpot.row === row && this.inspectedSpotTimer > 0;
+        if (!alreadyInspecting) {
+          this.inspectedSpot = clickedSpot;
+          this.inspectedSpotTimer = 3.5;
+          return;
+        }
+        this.inspectedSpot = null;
+        this.inspectedSpotTimer = 0;
+      } else {
+        this.inspectedSpot = null;
+        this.inspectedSpotTimer = 0;
+      }
+
       // 우선순위 4: 아무 UI도 선택되지 않은 평상시에만 빈 땅 클릭/터치 시 아바타 이동
       if (this.player) {
         this.player.targetX = Math.max(24, Math.min(CONST.WIDTH - 24, col * CONST.TILE + CONST.TILE / 2));
@@ -7010,7 +7067,9 @@
       for (const t of this.towers) {
         if (t.getDef().isFarm) {
           const baseInc = t.getStats().income || 0;
-          const inc = hasDrought ? Math.round(baseInc * 0.70) : baseInc;
+          const spotIncomeBonus = (t.spotBuff && t.spotBuff.incomeBonus) || 0;
+          const boostedInc = Math.round(baseInc * (1 + spotIncomeBonus));
+          const inc = hasDrought ? Math.round(boostedInc * 0.70) : boostedInc;
           if (inc > 0) {
             farmIncomeTotal += inc;
             t.totalIncome += inc;
@@ -7121,8 +7180,14 @@
           : g.hpScale
             ? g.hpScale * diff.hpMult
             : baseHpScale;
-        const scale = rawScale * harvestHpMult;
         const enemyDef = ENEMIES[g.type];
+        // 전 맵 명당 도입 밸런스 미세 보정: 노말(Normal)·헬(Hell) 6웨이브 이후 엘리트·보스 기본 체력 +10%
+        const isEliteOrBoss = Boolean(enemyDef && (enemyDef.isBoss || enemyDef.isElite));
+        const isNormalOrHell = diff.id === 'normal' || diff.id === 'hell';
+        const lateWaveMin = typeof CONST.ELITE_BOSS_LATE_WAVE_START === 'number' ? CONST.ELITE_BOSS_LATE_WAVE_START : 6;
+        const lateHpBonus = typeof CONST.ELITE_BOSS_LATE_HP_BONUS === 'number' ? CONST.ELITE_BOSS_LATE_HP_BONUS : 0.10;
+        const eliteBossLateMult = (isNormalOrHell && this.wave >= lateWaveMin && isEliteOrBoss) ? (1 + lateHpBonus) : 1.0;
+        const scale = rawScale * harvestHpMult * eliteBossLateMult;
         const isFlying = Boolean(enemyDef && enemyDef.flying);
         const speedScale = diff.speedMult * (northwindActive && isFlying ? 1.15 : 1.0);
         const isSpreadRunner = Boolean(g.spread || (!waveDef.isSwarm && enemyDef && enemyDef.spreadRunner));
@@ -7980,10 +8045,13 @@
         : this.hoverTile;
       const hoverSpot = hoverTile ? this.getActiveSpecialSpot(hoverTile.col, hoverTile.row) : null;
       const hoverObs = hoverTile ? this.getUnclearedObstacleAt(hoverTile.col, hoverTile.row) : null;
+      const hoverObsIcon = hoverObs
+        ? (hoverObs.icon || (OBSTACLE_THEMES && OBSTACLE_THEMES[hoverObs.theme] && OBSTACLE_THEMES[hoverObs.theme].icon) || '⛏️')
+        : '⛏️';
       const spotBannerHtml = hoverSpot
         ? `<div class="pp-spot-banner${hoverSpot.type === 'royal' ? ' royal' : ''}">✨ ${hoverSpot.icon} <strong>${this.escapeHtml(hoverSpot.name)}</strong> 버프 적용: ${this.escapeHtml(hoverSpot.desc)}</div>`
         : hoverObs
-          ? `<div class="pp-spot-banner">🌺 <strong>${this.escapeHtml(hoverObs.name)}</strong> · 클릭 후 🪙${hoverObs.clearCost}로 개척 시 ${hoverObs.rewardSpot ? `${hoverObs.rewardSpot.icon} ${this.escapeHtml(hoverObs.rewardSpot.desc)}` : '명당 개방'}</div>`
+          ? `<div class="pp-spot-banner">${hoverObsIcon} <strong>${this.escapeHtml(hoverObs.name)}</strong> · 클릭 후 🪙${hoverObs.clearCost}로 개척 시 ${hoverObs.rewardSpot ? `${hoverObs.rewardSpot.icon} ${this.escapeHtml(hoverObs.rewardSpot.desc)}` : '타워 배치 구역 개방'}</div>`
           : '';
 
       box.innerHTML = `
@@ -9066,7 +9134,8 @@
         dmg = Math.round(dmg * 1.25);
         isCrit = true;
       }
-      if (stats.critChance && this.rand() < stats.critChance) {
+      const effCritChance = (stats.critChance || 0) + ((tower.spotBuff && tower.spotBuff.critBonus) || 0);
+      if (effCritChance > 0 && this.rand() < effCritChance) {
         dmg = Math.round(dmg * (stats.critMult || 1.85));
         isCrit = true;
       }
@@ -9204,6 +9273,10 @@
       if (this.spaFlash > 0) this.spaFlash = Math.max(0, this.spaFlash - dt * 1.4);
       if (this.pagodaFlash > 0) this.pagodaFlash = Math.max(0, this.pagodaFlash - dt * 1.6);
       if (this.houseShake > 0) this.houseShake = Math.max(0, this.houseShake - dt * 2.5);
+      if (this.inspectedSpotTimer > 0) {
+        this.inspectedSpotTimer = Math.max(0, this.inspectedSpotTimer - dt);
+        if (this.inspectedSpotTimer <= 0) this.inspectedSpot = null;
+      }
 
       if (this.inLobby || !this.started || this.bookOpen || this.helpOpen || this.gameOver) return;
       this.updatePlayer(dt);

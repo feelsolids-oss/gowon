@@ -599,6 +599,8 @@
           id: 'rotary_center_garden',
           col: 7,
           row: 4,
+          theme: 'rotary',
+          icon: '🌺',
           name: '중앙 로터리 화단 조형물',
           clearCost: 500,
           rewardSpot: {
@@ -1647,6 +1649,7 @@
       color: '#8c614c',
       defense: 0.35,
       armored: true,
+      isElite: true,
       flatArmor: 12,
       aoeResist: 0.45,
     },
@@ -1700,6 +1703,7 @@
       color: '#5c6675',
       lead: true,
       armored: true,
+      isElite: true,
       defense: 0.40,
       flatArmor: 16,
       aoeResist: 0.45,
@@ -1715,6 +1719,7 @@
       radius: 19,
       color: '#8e877a',
       armored: true,
+      isElite: true,
       defense: 0.35,
       flatArmor: 10,
       isBreaker: true,
@@ -2723,6 +2728,8 @@
     SPLASH_EDGE_MULT: 0.60,      // 광역 바깥 50~100% 60% 피해
     AOE_FIRE_RATE_MULT: 0.85,    // 광역 타워 기본 공속 -15%
     SINGLE_BOSS_ELITE_BONUS: 0.35, // 단일 타겟 보스·엘리트/중장갑 최종 피해 +35%
+    ELITE_BOSS_LATE_WAVE_START: 6, // Normal/Hell 중후반 엘리트·보스 HP 보정 시작 웨이브
+    ELITE_BOSS_LATE_HP_BONUS: 0.10, // Normal/Hell 6W+ 엘리트·보스 기본 체력 +10%
     DAMAGE_CASH_RATE: 0.22,
     SKIP_UNLOCK_SECONDS: 8,
     INTERMISSION_SECONDS: 6,
@@ -2978,6 +2985,27 @@
     return null;
   }
 
+  // 전 맵 공통 명당 타일(특수 버프 스팟) 스타일 레지스트리
+  const SPECIAL_SPOT_STYLES = {
+    sniper: { rgb: '56, 189, 248', stroke: '#38bdf8', pillBg: 'rgba(12, 74, 110, 0.88)', pillText: '#e0f2fe', icon: '🔭', defaultName: '저격 명당' },
+    rapid: { rgb: '251, 146, 60', stroke: '#fb923c', pillBg: 'rgba(124, 45, 18, 0.88)', pillText: '#ffedd5', icon: '⚡', defaultName: '화력 명당' },
+    power: { rgb: '248, 113, 113', stroke: '#f87171', pillBg: 'rgba(127, 29, 29, 0.88)', pillText: '#fee2e2', icon: '🔥', defaultName: '강타 명당' },
+    crit: { rgb: '192, 132, 252', stroke: '#c084fc', pillBg: 'rgba(88, 28, 135, 0.88)', pillText: '#f3e8ff', icon: '🎯', defaultName: '급소 명당' },
+    economy: { rgb: '52, 211, 153', stroke: '#34d399', pillBg: 'rgba(6, 78, 59, 0.88)', pillText: '#d1fae5', icon: '💰', defaultName: '풍년 명당' },
+    royal: { rgb: '250, 204, 21', stroke: '#facc15', pillBg: 'rgba(113, 63, 18, 0.92)', pillText: '#fef9c3', icon: '👑', defaultName: '최상급 명당' },
+  };
+
+  // 전 맵 공통 골드 개척형 장애물 테마 레지스트리
+  const OBSTACLE_THEMES = {
+    rotary: { icon: '🌺', label: '로터리 화단 조형물', burstColor: '#ffe066', ringColor: '#f59e0b' },
+    boulder: { icon: '🪨', label: '고원 거대 암석', burstColor: '#cbd5e1', ringColor: '#94a3b8' },
+    fallen_tree: { icon: '🪵', label: '쓰러진 고목', burstColor: '#d97706', ringColor: '#b45309' },
+    brush: { icon: '🌿', label: '우거진 수풀', burstColor: '#4ade80', ringColor: '#22c55e' },
+    ruins: { icon: '🧱', label: '오래된 돌담 잔해', burstColor: '#e2d4b7', ringColor: '#a8a29e' },
+  };
+
+  window.JinanTD.SPECIAL_SPOT_STYLES = SPECIAL_SPOT_STYLES;
+  window.JinanTD.OBSTACLE_THEMES = OBSTACLE_THEMES;
   window.JinanTD.BLITZ = BLITZ;
   window.JinanTD.SEASONS = SEASONS;
   window.JinanTD.MAP_RECON = MAP_RECON;

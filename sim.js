@@ -878,7 +878,160 @@
     };
 
     try {
-      if (stage === 'rotary_gimmicks') {
+      if (stage === 'gimmick_core') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        game.simMode = false;
+        game.selectedMapId = 'crossroads';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+
+        // GC1: 명당 + 연구소 + 지휘관 버프 엄격 합연산(+) 고정 검증 (곱연산 차단)
+        game.coins = 2000;
+        const t = game.tryPlaceTower(2, 5, 'chili', { silent: true }).tower;
+        t.spotBuff = { type: 'royal', name: '테스트 명당', icon: '👑', rangeBonus: 0.18, damageBonus: 0.15, fireRateBonus: 0.12, desc: '테스트' };
+        t.onCliff = false;
+        t.rangeBuff = 0;
+        t.fireRateBuff = 0;
+        t.ultDmgBuff = 0;
+        t.ultFireRateBuff = 0;
+        t.spaBuff = 0;
+        t.waveFireRateMult = 1;
+        t.rapidFormationMult = 1;
+        t.commanderRangeBuff = 0.10;
+        t.commanderDmgBuff = 0.15;
+        t.commanderBuff = 0.10;
+        t.researchRangeMult = 1.15;   // +15%
+        t.researchDamageMult = 1.20;  // +20%
+        t.researchFireRateMult = 1.10; // +10%
+
+        const lv0 = TOWERS.chili.levels[0];
+        const expRange = Math.round(lv0.range * (1 + 0.10 + 0.15 + 0.18)); // 1.43x (곱연산이면 1.472x)
+        const expDmg = Math.round(lv0.damage * (1 + 0.15 + 0.20 + 0.15));  // 1.50x (곱연산이면 1.56x)
+        const expRate = lv0.fireRate * (1 + 0.10 + 0.10 + 0.12);           // 1.32x (곱연산이면 1.342x)
+        const gotRange = t.getRange();
+        const gotDmg = t.getEffectiveDamage();
+        const gotRate = t.getEffectiveFireRate();
+        assert(
+          'GC1_additive_stat_stacking_no_multiplication',
+          gotRange === expRange && gotDmg === expDmg && Math.abs(gotRate - expRate) < 1e-6,
+          `range=${gotRange}/${expRange}, dmg=${gotDmg}/${expDmg}, rate=${gotRate.toFixed(4)}/${expRate.toFixed(4)}`
+        );
+
+        // GC2: 빈 명당 클릭/터치 시 툴팁 상태 활성화 & 전 테마 장애물/툴팁 렌더 무오류 확인
+        game.selectedTower = null;
+        game.placingType = null;
+        game.handleTileClick(12, 5);
+        const touchSpotOk = Boolean(game.inspectedSpot && game.inspectedSpot.col === 12 && game.inspectedSpot.row === 5 && game.inspectedSpotTimer > 0);
+        let renderOk = true;
+        try {
+          const ctx = game.canvas.getContext('2d');
+          for (const theme of ['rotary', 'boulder', 'fallen_tree', 'brush', 'ruins']) {
+            game.renderer.drawClearableObstacle(ctx, { id: `t_${theme}`, col: 3, row: 3, theme, name: theme, clearCost: 200 }, 210, 210, 1.5, game);
+          }
+          game.renderer.drawSpotHoverTooltip(ctx, game);
+        } catch (err) {
+          renderOk = false;
+        }
+        assert(
+          'GC2_spot_touch_tooltip_and_all_obstacle_themes_render',
+          touchSpotOk && renderOk,
+          `touchSpotOk=${touchSpotOk}, renderOk=${renderOk}`
+        );
+
+        // GC3: 테마별 골드 개척 장애물 공통 로직 — 일반 타일 개방(rewardSpot 없음) + 히든 명당 개방(rewardSpot 있음)
+        const origMaisanObs = MAPS.maisan.clearableObstacles;
+        try {
+          MAPS.maisan.clearableObstacles = [
+            { id: 'test_boulder', col: 1, row: 4, theme: 'boulder', name: '고원 암석', clearCost: 200 },
+            {
+              id: 'test_tree',
+              col: 5,
+              row: 2,
+              theme: 'fallen_tree',
+              name: '쓰러진 고목',
+              clearCost: 300,
+              rewardSpot: { col: 5, row: 2, type: 'power', name: '강타 명당', icon: '🔥', damageBonus: 0.15, desc: '공격력 +15%', shortLabel: '공격+15%' },
+            },
+          ];
+          game.selectedMapId = 'maisan';
+          game.resetState('maisan');
+          game.started = true;
+          game.inLobby = false;
+          game.coins = 600;
+          const initBlocked = !game.canPlaceAt(1, 4) && !game.canPlaceAt(5, 2);
+
+          game.handleTileClick(1, 4);
+          const plainPopOk = !game.el.obstacleClearPopover.classList.contains('hidden') && (game.el.obsPopDesc.textContent || '').includes('타워를 자유롭게 배치');
+          const r1 = game.clearObstacle();
+          const plainUnlocked = r1.ok && game.canPlaceAt(1, 4) && game.getActiveSpecialSpot(1, 4) === null && game.coins === 400;
+
+          game.handleTileClick(5, 2);
+          const hiddenPopOk = !game.el.obstacleClearPopover.classList.contains('hidden') && (game.el.obsPopDesc.textContent || '').includes('강타 명당');
+          const r2 = game.clearObstacle();
+          const hiddenSpot = game.getActiveSpecialSpot(5, 2);
+          const hiddenUnlocked = r2.ok && game.canPlaceAt(5, 2) && hiddenSpot && hiddenSpot.type === 'power' && game.coins === 100;
+
+          assert(
+            'GC3_common_clearable_obstacles_plain_and_hidden_spot',
+            initBlocked && plainPopOk && plainUnlocked && hiddenPopOk && hiddenUnlocked,
+            `initBlocked=${initBlocked}, plain=${plainPopOk && plainUnlocked}, hidden=${hiddenPopOk && hiddenUnlocked}`
+          );
+        } finally {
+          if (origMaisanObs === undefined) delete MAPS.maisan.clearableObstacles;
+          else MAPS.maisan.clearableObstacles = origMaisanObs;
+        }
+
+        // GC4: 노말(Normal)·헬(Hell) 6웨이브 이후 엘리트·보스 기본 체력 +10% 미세 보정 (이지·5W 이하·잡몹 미적용)
+        const measureMult = (diffId, waveNum, enemyType) => {
+          const diff = window.JinanTD.DIFFICULTIES[diffId];
+          const wDef = window.JinanTD.getWaveDef(waveNum, diffId);
+          const grp = wDef.groups.find((g) => g.type === enemyType);
+          if (!grp) return 0;
+          const isFinalBoss = grp.type === diff.finalBossId;
+          const baseHpScale = (1 + (waveNum - 1) * 0.11) * diff.hpMult;
+          const expectedRaw = isFinalBoss
+            ? (grp.hpScale || 1.0)
+            : grp.hpScale
+              ? grp.hpScale * diff.hpMult
+              : baseHpScale;
+          game.selectedMapId = 'maisan';
+          game.selectedDifficultyId = diffId;
+          game.resetState('maisan');
+          game.started = true;
+          game.inLobby = false;
+          game.wave = waveNum - 1;
+          game.activeWaveMods = new Set();
+          game.waveModScheduleOverride = {};
+          game.startNextWave(false);
+          const q = game.activeSpawners[0] ? game.activeSpawners[0].queue : [];
+          const found = q.find((x) => x.type === enemyType);
+          const harvestMult = game.activeWaveMods && game.activeWaveMods.has('harvest') ? 1.10 : 1.0;
+          return found && expectedRaw > 0 ? found.hpScale / (expectedRaw * harvestMult) : 0;
+        };
+        const mEasyW6Boar = measureMult('easy', 6, 'boar');
+        const mEasyW20Boss = measureMult('easy', 20, 'bossEasy');
+        const mNormW5Boar = measureMult('normal', 5, 'boar');
+        const mNormW6Cat = measureMult('normal', 6, 'caterpillar');
+        const mNormW6Boar = measureMult('normal', 6, 'boar');
+        const mNormW30Boss = measureMult('normal', 30, 'bossMolten');
+        const mHellW7Boar = measureMult('hell', 7, 'boar');
+        const mHellW40Boss = measureMult('hell', 40, 'bossFallen');
+        assert(
+          'GC4_normal_hell_wave6_elite_boss_hp_plus_10pct',
+          Math.abs(mEasyW6Boar - 1.0) < 0.005 &&
+            Math.abs(mEasyW20Boss - 1.0) < 0.005 &&
+            Math.abs(mNormW5Boar - 1.0) < 0.005 &&
+            Math.abs(mNormW6Cat - 1.0) < 0.005 &&
+            Math.abs(mNormW6Boar - 1.10) < 0.005 &&
+            Math.abs(mNormW30Boss - 1.10) < 0.005 &&
+            Math.abs(mHellW7Boar - 1.10) < 0.005 &&
+            Math.abs(mHellW40Boss - 1.10) < 0.005,
+          `easyW6Boar=${mEasyW6Boar.toFixed(3)}, easyBoss=${mEasyW20Boss.toFixed(3)}, normW5Boar=${mNormW5Boar.toFixed(3)}, normW6Cat=${mNormW6Cat.toFixed(3)}, normW6Boar=${mNormW6Boar.toFixed(3)}, normBoss=${mNormW30Boss.toFixed(3)}, hellW7Boar=${mHellW7Boar.toFixed(3)}, hellBoss=${mHellW40Boss.toFixed(3)}`
+        );
+      } else if (stage === 'rotary_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         game.simMode = false;
         game.selectedMapId = 'crossroads';

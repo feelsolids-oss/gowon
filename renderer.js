@@ -1726,6 +1726,174 @@
       ctx.restore();
     }
 
+    // 전 맵 공통 골드 개척형 장애물 테마별 렌더링 (rotary / boulder / fallen_tree / brush / ruins)
+    drawClearableObstacle(ctx, obs, cx, cy, time, state) {
+      const theme = obs.theme || (obs.id === 'rotary_center_garden' ? 'rotary' : 'boulder');
+      if (theme === 'rotary') {
+        this.drawRotaryMonument(ctx, cx, cy, time, obs, state);
+        return;
+      }
+
+      ctx.save();
+      const isSelected = Boolean(state && state.selectedObstacle && state.selectedObstacle.id === obs.id);
+      const canAfford = Boolean(state && state.coins >= obs.clearCost);
+      const pulseGlow = 0.5 + 0.5 * Math.sin((time || 0) * 3.8 + obs.col);
+
+      // 선택되었거나 골드가 충분할 때 개척 유도 후광
+      if (isSelected || canAfford) {
+        ctx.save();
+        ctx.strokeStyle = isSelected
+          ? `rgba(253, 224, 71, ${0.78 + pulseGlow * 0.22})`
+          : `rgba(251, 191, 36, ${0.32 + pulseGlow * 0.28})`;
+        ctx.lineWidth = isSelected ? 3.0 : 2.0;
+        ctx.setLineDash(isSelected ? [] : [5, 4]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 28 + pulseGlow * 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 공통 2.5D 그림자
+      ctx.fillStyle = 'rgba(20, 32, 22, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 4, cy + 12, 24, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (theme === 'boulder') {
+        // 고원 거대 암석 더미
+        const g1 = ctx.createLinearGradient(cx - 18, cy - 18, cx + 18, cy + 14);
+        g1.addColorStop(0, '#b8c0c8');
+        g1.addColorStop(0.55, '#7c8691');
+        g1.addColorStop(1, '#4b5563');
+        ctx.fillStyle = g1;
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - 21, cy + 8);
+        ctx.lineTo(cx - 15, cy - 12);
+        ctx.lineTo(cx - 2, cy - 19);
+        ctx.lineTo(cx + 14, cy - 11);
+        ctx.lineTo(cx + 21, cy + 7);
+        ctx.lineTo(cx + 6, cy + 14);
+        ctx.lineTo(cx - 12, cy + 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.beginPath();
+        ctx.moveTo(cx - 12, cy - 9);
+        ctx.lineTo(cx - 2, cy - 16);
+        ctx.lineTo(cx + 8, cy - 8);
+        ctx.lineTo(cx - 3, cy - 3);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#5c9449';
+        ctx.beginPath();
+        ctx.ellipse(cx - 8, cy + 6, 7, 4, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (theme === 'fallen_tree') {
+        // 쓰러진 고목 통나무
+        ctx.save();
+        ctx.translate(cx, cy + 2);
+        ctx.rotate(-0.28);
+        const lg = ctx.createLinearGradient(0, -10, 0, 10);
+        lg.addColorStop(0, '#a16207');
+        lg.addColorStop(0.5, '#78350f');
+        lg.addColorStop(1, '#451a03');
+        ctx.fillStyle = lg;
+        ctx.strokeStyle = '#3b1706';
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, -23, -8, 46, 16, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.ellipse(-20, 0, 4.5, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(-20, 0, 2.2, 3.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#65a30d';
+        ctx.beginPath();
+        ctx.arc(4, -7, 5, 0, Math.PI * 2);
+        ctx.arc(11, -5, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (theme === 'brush') {
+        // 우거진 수풀 장애물
+        const clusters = [
+          [-12, 2, 13, '#2f7a3e'],
+          [11, 3, 12, '#2d703a'],
+          [0, -5, 15, '#3b964c'],
+          [-5, 6, 11, '#4ca95c'],
+          [7, 6, 10, '#4ca95c'],
+        ];
+        for (const [ox, oy, r, col] of clusters) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(cx - 7, cy - 4, 2.4, 0, Math.PI * 2);
+        ctx.arc(cx + 8, cy - 2, 2.2, 0, Math.PI * 2);
+        ctx.arc(cx + 1, cy + 4, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // ruins: 오래된 돌담/석탑 잔해
+        ctx.fillStyle = '#d6cfc2';
+        ctx.strokeStyle = '#6b655a';
+        ctx.lineWidth = 1.4;
+        roundRectPath(ctx, cx - 20, cy - 2, 18, 14, 3);
+        ctx.fill();
+        ctx.stroke();
+        roundRectPath(ctx, cx + 1, cy - 1, 19, 13, 3);
+        ctx.fill();
+        ctx.stroke();
+        roundRectPath(ctx, cx - 12, cy - 15, 22, 14, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#5f9448';
+        ctx.beginPath();
+        ctx.ellipse(cx + 8, cy - 13, 6, 3.2, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 히든 명당이 숨겨진 장애물이면 상단에 반짝이 힌트 아이콘
+      if (obs.rewardSpot) {
+        const bob = Math.sin((time || 0) * 4.2 + obs.col) * 2;
+        ctx.fillStyle = 'rgba(113, 63, 18, 0.88)';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.1;
+        roundRectPath(ctx, cx - 11, cy - 27 + bob, 22, 14, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '9.5px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(obs.rewardSpot.icon || '✨', cx, cy - 16.8 + bob);
+      }
+
+      // 클릭 가능 개척 비용 배지
+      ctx.fillStyle = canAfford ? 'rgba(180, 83, 9, 0.94)' : 'rgba(24, 34, 48, 0.88)';
+      ctx.strokeStyle = canAfford ? '#fde047' : 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1.2;
+      roundRectPath(ctx, cx - 30, cy + 14, 60, 15.5, 7.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = canAfford ? '#fef9c3' : '#e2e8f0';
+      ctx.font = '800 9px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`⛏️ ${obs.clearCost}🪙`, cx, cy + 25);
+      ctx.restore();
+    }
+
     drawStaticCliffBases(ctx, state, vis, rng) {
       const cliffs = state.mapDef.cliffTiles;
       if (!cliffs || cliffs.length === 0) return;
@@ -1861,7 +2029,7 @@
           const rcy = obs.row * 60 + 30;
           drawables.push({
             y: rcy + 6,
-            draw: () => this.drawRotaryMonument(ctx, rcx, rcy, state.time, obs, state),
+            draw: () => this.drawClearableObstacle(ctx, obs, rcx, rcy, state.time, state),
           });
         }
       }
@@ -1891,6 +2059,7 @@
       this.drawCherryPetals(ctx, state);
       this.drawSkillOverlays(ctx, state);
       this.drawFloatingTexts(ctx, state);
+      this.drawSpotHoverTooltip(ctx, state);
       this.drawProximityCard(ctx, state);
     }
 
@@ -3477,30 +3646,26 @@
       const isPlacing = Boolean(state.placingType || (state.dragState && state.dragState.active));
       const t = state.time || 0;
 
+      const stylesMap = window.JinanTD.SPECIAL_SPOT_STYLES || {};
+
       ctx.save();
       for (const spot of spots) {
         const cx = spot.col * TILE + TILE / 2;
         const cy = spot.row * TILE + TILE / 2;
         const occupied = Array.isArray(state.towers) && state.towers.some((tw) => tw.col === spot.col && tw.row === spot.row);
         const pulse = 0.5 + 0.5 * Math.sin(t * (isPlacing ? 4.4 : 2.5) + spot.col * 0.9 + spot.row * 0.7);
-
-        let rgb = '56, 189, 248';
-        let strokeHex = '#38bdf8';
-        let pillBg = 'rgba(12, 74, 110, 0.86)';
-        let pillText = '#e0f2fe';
-        let shortBadge = spot.shortLabel || spot.desc;
-
-        if (spot.type === 'rapid') {
-          rgb = '251, 146, 60';
-          strokeHex = '#fb923c';
-          pillBg = 'rgba(124, 45, 18, 0.86)';
-          pillText = '#ffedd5';
-        } else if (spot.type === 'royal') {
-          rgb = '250, 204, 21';
-          strokeHex = '#facc15';
-          pillBg = 'rgba(113, 63, 18, 0.92)';
-          pillText = '#fef9c3';
-        }
+        const st = stylesMap[spot.type] || stylesMap.sniper || {
+          rgb: '56, 189, 248',
+          stroke: '#38bdf8',
+          pillBg: 'rgba(12, 74, 110, 0.88)',
+          pillText: '#e0f2fe',
+          icon: '✨',
+        };
+        const rgb = spot.rgb || st.rgb;
+        const strokeHex = spot.stroke || st.stroke;
+        const pillBg = spot.pillBg || st.pillBg;
+        const pillText = spot.pillText || st.pillText;
+        const shortBadge = spot.shortLabel || spot.desc;
 
         // 1. 은은한 원형 바닥 후광
         const glowR = (isPlacing && !occupied ? 29 : 25) + pulse * 3;
@@ -3596,20 +3761,13 @@
         const rangeMult = 1 + (onCliff ? 0.10 : 0) + (spot ? (spot.rangeBonus || 0) : 0);
         const previewRange = Math.round((lv0.range || 0) * rangeMult);
 
+        const stylesMap = window.JinanTD.SPECIAL_SPOT_STYLES || {};
+        const spotStyle = spot ? (stylesMap[spot.type] || stylesMap.sniper) : null;
+
         ctx.save();
-        if (canPlace && spot) {
-          const spotFill = spot.type === 'royal'
-            ? 'rgba(250, 204, 21, 0.20)'
-            : spot.type === 'rapid'
-              ? 'rgba(251, 146, 60, 0.19)'
-              : 'rgba(56, 189, 248, 0.19)';
-          const spotStroke = spot.type === 'royal'
-            ? 'rgba(234, 179, 8, 0.90)'
-            : spot.type === 'rapid'
-              ? 'rgba(249, 115, 22, 0.88)'
-              : 'rgba(14, 165, 233, 0.90)';
-          ctx.fillStyle = spotFill;
-          ctx.strokeStyle = spotStroke;
+        if (canPlace && spot && spotStyle) {
+          ctx.fillStyle = `rgba(${spotStyle.rgb}, 0.20)`;
+          ctx.strokeStyle = `rgba(${spotStyle.rgb}, 0.90)`;
         } else {
           ctx.fillStyle = canPlace ? 'rgba(95, 184, 91, 0.18)' : 'rgba(255, 92, 108, 0.18)';
           ctx.strokeStyle = canPlace ? 'rgba(68, 150, 65, 0.75)' : 'rgba(220, 62, 78, 0.8)';
@@ -3621,34 +3779,109 @@
         ctx.stroke();
 
         ctx.fillStyle = canPlace
-          ? (spot ? (spot.type === 'royal' ? 'rgba(253, 224, 71, 0.44)' : spot.type === 'rapid' ? 'rgba(253, 186, 116, 0.44)' : 'rgba(125, 211, 252, 0.44)') : 'rgba(130, 224, 114, 0.36)')
+          ? (spot && spotStyle ? `rgba(${spotStyle.rgb}, 0.42)` : 'rgba(130, 224, 114, 0.36)')
           : 'rgba(255, 107, 122, 0.38)';
         roundRectPath(ctx, col * TILE + 4, row * TILE + 4, TILE - 8, TILE - 8, 12);
         ctx.fill();
 
         ctx.globalAlpha = 0.78;
         this.drawTowerArt(ctx, activeType, cx, cy, 0, 0, 0, state.time);
-        ctx.globalAlpha = 1;
-
-        // 명당 위 호버 시 타일 바로 위에 선명한 버프 프리뷰 배지 표시
-        if (canPlace && spot) {
-          const label = `✨ ${spot.icon} ${spot.name} (${spot.desc})`;
-          ctx.font = '800 10.5px "Noto Sans KR", sans-serif';
-          const bw = Math.max(108, ctx.measureText(label).width + 18);
-          const bx = Math.max(8, Math.min(window.JinanTD.CONST.WIDTH - bw - 8, cx - bw / 2));
-          const by = Math.max(8, row * TILE - 28);
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
-          ctx.strokeStyle = spot.type === 'royal' ? '#facc15' : spot.type === 'rapid' ? '#fb923c' : '#38bdf8';
-          ctx.lineWidth = 1.5;
-          roundRectPath(ctx, bx, by, bw, 22, 8);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = spot.type === 'royal' ? '#fef08a' : spot.type === 'rapid' ? '#fed7aa' : '#bae6fd';
-          ctx.textAlign = 'center';
-          ctx.fillText(label, bx + bw / 2, by + 14.5);
-        }
         ctx.restore();
       }
+    }
+
+    // 최상단 오버레이 툴팁: 명당 타일(호버/터치/배치 프리뷰) 및 미개척 장애물 호버 시 적/타워 위에 선명하게 표시
+    drawSpotHoverTooltip(ctx, state) {
+      if (state.inLobby || state.gameOver) return;
+      const { TILE, WIDTH } = window.JinanTD.CONST;
+      const stylesMap = window.JinanTD.SPECIAL_SPOT_STYLES || {};
+      const obsThemes = window.JinanTD.OBSTACLE_THEMES || {};
+
+      const activeType = (state.dragState && state.dragState.active) ? state.dragState.towerId : state.placingType;
+      const hoverTile = (state.dragState && state.dragState.active && state.dragState.tile)
+        ? state.dragState.tile
+        : state.hoverTile;
+
+      let targetSpot = null;
+      let targetObs = null;
+
+      if (hoverTile) {
+        if (typeof state.getActiveSpecialSpot === 'function') {
+          targetSpot = state.getActiveSpecialSpot(hoverTile.col, hoverTile.row);
+        }
+        if (!targetSpot && !activeType && !state.selectedObstacle && typeof state.getUnclearedObstacleAt === 'function') {
+          targetObs = state.getUnclearedObstacleAt(hoverTile.col, hoverTile.row);
+        }
+      }
+      // 모바일 터치 탭으로 명당을 선택해 확인 중인 경우
+      if (!targetSpot && !targetObs && state.inspectedSpot && state.inspectedSpotTimer > 0) {
+        targetSpot = state.inspectedSpot;
+      }
+
+      if (!targetSpot && !targetObs) return;
+
+      ctx.save();
+      if (targetSpot) {
+        const st = stylesMap[targetSpot.type] || stylesMap.sniper || { stroke: '#38bdf8', pillText: '#bae6fd' };
+        const cx = targetSpot.col * TILE + TILE / 2;
+        const line1 = `${targetSpot.icon || st.icon || '✨'} ${targetSpot.name}`;
+        const line2 = `✨ ${targetSpot.desc} (합연산)`;
+        ctx.font = '800 10.5px "Noto Sans KR", sans-serif';
+        const w1 = ctx.measureText(line1).width;
+        ctx.font = '700 10px "Noto Sans KR", sans-serif';
+        const w2 = ctx.measureText(line2).width;
+        const bw = Math.max(124, Math.max(w1, w2) + 22);
+        const bh = 36;
+        const bx = Math.max(8, Math.min(WIDTH - bw - 8, cx - bw / 2));
+        const by = targetSpot.row * TILE - bh - 8 >= 8 ? targetSpot.row * TILE - bh - 8 : (targetSpot.row + 1) * TILE + 8;
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.strokeStyle = targetSpot.stroke || st.stroke;
+        ctx.lineWidth = 1.6;
+        roundRectPath(ctx, bx, by, bw, bh, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = '800 10.5px "Noto Sans KR", sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(line1, bx + bw / 2, by + 14.5);
+        ctx.font = '700 10px "Noto Sans KR", sans-serif';
+        ctx.fillStyle = targetSpot.pillText || st.pillText;
+        ctx.fillText(line2, bx + bw / 2, by + 28.5);
+      } else if (targetObs) {
+        const themeMeta = obsThemes[targetObs.theme] || obsThemes.boulder || { icon: '⛏️' };
+        const obsIcon = targetObs.icon || themeMeta.icon || '⛏️';
+        const cx = targetObs.col * TILE + TILE / 2;
+        const line1 = `${obsIcon} ${targetObs.name}`;
+        const line2 = targetObs.rewardSpot
+          ? `⛏️ 클릭해 ${targetObs.clearCost}🪙 개척 → ${targetObs.rewardSpot.icon || '👑'} ${targetObs.rewardSpot.desc}`
+          : `⛏️ 클릭해 ${targetObs.clearCost}🪙 개척 → 타워 배치 개방`;
+        ctx.font = '800 10.5px "Noto Sans KR", sans-serif';
+        const w1 = ctx.measureText(line1).width;
+        ctx.font = '700 9.8px "Noto Sans KR", sans-serif';
+        const w2 = ctx.measureText(line2).width;
+        const bw = Math.max(146, Math.max(w1, w2) + 22);
+        const bh = 36;
+        const bx = Math.max(8, Math.min(WIDTH - bw - 8, cx - bw / 2));
+        const by = targetObs.row * TILE - bh - 8 >= 8 ? targetObs.row * TILE - bh - 8 : (targetObs.row + 1) * TILE + 8;
+
+        ctx.fillStyle = 'rgba(20, 26, 38, 0.92)';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, bx, by, bw, bh, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = '800 10.5px "Noto Sans KR", sans-serif';
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillText(line1, bx + bw / 2, by + 14.5);
+        ctx.font = '700 9.8px "Noto Sans KR", sans-serif';
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(line2, bx + bw / 2, by + 28.5);
+      }
+      ctx.restore();
     }
 
     drawTowerAuras(ctx, state) {
