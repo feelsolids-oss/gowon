@@ -638,6 +638,38 @@
         [1, 4], [6, 4],
         [9, 5], [13, 5],
       ],
+      // 데미샘 원시림·발원지 특화 명당 타일(총 4곳): 샘물 발원지 근처 청정 샘물 명당 2곳 + 숲길 합류 지점 숲지기 명당 2곳
+      specialSpots: [
+        { col: 4, row: 3, type: 'spring', name: '청정 샘물 명당', icon: '💧', rangeBonus: 0, fireRateBonus: 0.15, damageBonus: 0, specialEfficiencyBonus: 0.15, desc: '공격속도 +15% · 특수능력 효율 +15%', shortLabel: '공+15·특+15' },
+        { col: 12, row: 2, type: 'spring', name: '청정 샘물 명당', icon: '💧', rangeBonus: 0, fireRateBonus: 0.15, damageBonus: 0, specialEfficiencyBonus: 0.15, desc: '공격속도 +15% · 특수능력 효율 +15%', shortLabel: '공+15·특+15' },
+        { col: 2, row: 6, type: 'forest', name: '숲지기 명당', icon: '🌲', rangeBonus: 0, fireRateBonus: 0, damageBonus: 0.15, desc: '공격력 +15%', shortLabel: '공격+15%' },
+        { col: 9, row: 8, type: 'forest', name: '숲지기 명당', icon: '🌲', rangeBonus: 0, fireRateBonus: 0, damageBonus: 0.15, desc: '공격력 +15%', shortLabel: '공격+15%' },
+      ],
+      // 골드 개척 장애물 2곳: 갈래길 중앙 삼각지대 이끼 낀 고목 그루터기 (각 600G, 개척 시 기지 체력 +5% 청정수 회복)
+      clearableObstacles: [
+        {
+          id: 'demisaem_stump_west',
+          col: 6,
+          row: 6,
+          theme: 'mossy_stump',
+          icon: '🪵',
+          name: '이끼 낀 고목 그루터기 (서쪽 삼각지대)',
+          clearCost: 600,
+          healBasePct: 0.05,
+          desc: '그루터기를 제거하면 세 갈래 길을 동시에 견제하는 자리가 열리고, 청정수가 솟아 기지 체력을 +5% 회복합니다!',
+        },
+        {
+          id: 'demisaem_stump_east',
+          col: 10,
+          row: 4,
+          theme: 'mossy_stump',
+          icon: '🪵',
+          name: '이끼 낀 고목 그루터기 (동쪽 삼각지대)',
+          clearCost: 600,
+          healBasePct: 0.05,
+          desc: '그루터기를 제거하면 세 갈래 길을 동시에 견제하는 자리가 열리고, 청정수가 솟아 기지 체력을 +5% 회복합니다!',
+        },
+      ],
       pondTiles: [],
       streamCol: 5,
       bridgeRows: [2],
@@ -3311,6 +3343,8 @@
     stopline: { rgb: '6, 182, 212', stroke: '#22d3ee', pillBg: 'rgba(22, 78, 99, 0.90)', pillText: '#cffafe', icon: '❄️', defaultName: '저지선 명당' },
     shade: { rgb: '234, 88, 12', stroke: '#fb923c', pillBg: 'rgba(124, 45, 18, 0.92)', pillText: '#ffedd5', icon: '🍂', defaultName: '가로수 그늘 명당' },
     outpost: { rgb: '250, 204, 21', stroke: '#fde047', pillBg: 'rgba(113, 63, 18, 0.94)', pillText: '#fef9c3', icon: '🗼', defaultName: '교량 초소 명당' },
+    spring: { rgb: '56, 189, 248', stroke: '#7dd3fc', pillBg: 'rgba(12, 74, 110, 0.92)', pillText: '#e0f2fe', icon: '💧', defaultName: '청정 샘물 명당' },
+    forest: { rgb: '34, 197, 94', stroke: '#4ade80', pillBg: 'rgba(20, 83, 45, 0.92)', pillText: '#dcfce7', icon: '🌲', defaultName: '숲지기 명당' },
     power: { rgb: '248, 113, 113', stroke: '#f87171', pillBg: 'rgba(127, 29, 29, 0.88)', pillText: '#fee2e2', icon: '🔥', defaultName: '강타 명당' },
     crit: { rgb: '192, 132, 252', stroke: '#c084fc', pillBg: 'rgba(88, 28, 135, 0.88)', pillText: '#f3e8ff', icon: '🎯', defaultName: '급소 명당' },
     economy: { rgb: '52, 211, 153', stroke: '#34d399', pillBg: 'rgba(6, 78, 59, 0.88)', pillText: '#d1fae5', icon: '💰', defaultName: '풍년 명당' },
@@ -3326,6 +3360,7 @@
     reeds: { icon: '🌾', label: '수변 갈대밭 & 부표', burstColor: '#fde047', ringColor: '#38bdf8' },
     shade_pile: { icon: '🪵', label: '오래된 해가림막 자재 더미', burstColor: '#fbbf24', ringColor: '#d97706' },
     misty_rock: { icon: '🌫️', label: '안개 낀 암석 지대', burstColor: '#bae6fd', ringColor: '#facc15' },
+    mossy_stump: { icon: '🪵', label: '이끼 낀 고목 그루터기', burstColor: '#67e8f9', ringColor: '#38bdf8' },
     ruins: { icon: '🧱', label: '오래된 돌담 잔해', burstColor: '#e2d4b7', ringColor: '#a8a29e' },
   };
 

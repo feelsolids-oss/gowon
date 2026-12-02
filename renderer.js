@@ -2038,6 +2038,65 @@
         ctx.beginPath();
         ctx.ellipse(cx + drift, cy + 4, 26, 13, 0, 0, Math.PI * 2);
         ctx.fill();
+      } else if (theme === 'mossy_stump') {
+        // 이끼 낀 고목 그루터기 (넓은 뿌리 + 나이테 + 에메랄드 숲 이끼 + 청정수 이슬 반짝임)
+        // 뿌리 & 그루터기 몸통
+        const sg = ctx.createLinearGradient(cx - 18, cy - 10, cx + 18, cy + 12);
+        sg.addColorStop(0, '#854d0e');
+        sg.addColorStop(0.55, '#713f12');
+        sg.addColorStop(1, '#422006');
+        ctx.fillStyle = sg;
+        ctx.strokeStyle = '#2e1605';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - 22, cy + 10);
+        ctx.quadraticCurveTo(cx - 15, cy + 3, cx - 14, cy - 10);
+        ctx.lineTo(cx + 14, cy - 10);
+        ctx.quadraticCurveTo(cx + 15, cy + 3, cx + 22, cy + 10);
+        ctx.quadraticCurveTo(cx + 6, cy + 14, cx - 22, cy + 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 상단 잘린 나이테 단면
+        ctx.fillStyle = '#e7c994';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - 10, 14.5, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(120, 53, 15, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - 10, 9, 4.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - 10, 4, 2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 짙은 숲 이끼 패치 & 버섯
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.ellipse(cx - 10, cy + 4, 7.5, 4.5, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(cx + 9, cy + 6, 6.5, 4, 0.25, 0, Math.PI * 2);
+        ctx.ellipse(cx + 6, cy - 7, 5, 3, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 청정수 회복 힌트 반짝임 (상단 물방울 아이콘)
+        if (obs.healBasePct > 0) {
+          const bob = Math.sin((time || 0) * 4 + obs.col) * 2;
+          ctx.fillStyle = 'rgba(12, 74, 110, 0.90)';
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.1;
+          roundRectPath(ctx, cx - 18, cy - 29 + bob, 36, 14, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#bae6fd';
+          ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('💧+5%❤', cx, cy - 19 + bob);
+        }
       } else {
         // ruins: 오래된 돌담/석탑 잔해
         ctx.fillStyle = '#d6cfc2';

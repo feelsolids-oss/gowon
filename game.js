@@ -417,6 +417,10 @@
       return (this.spotBuff && this.spotBuff.ccEfficiencyBonus) || 0;
     }
 
+    getSpecialEfficiencyBonus() {
+      return (this.spotBuff && this.spotBuff.specialEfficiencyBonus) || 0;
+    }
+
     getBaseUpgradeCost() {
       return this.getStats().upgradeCost || 0;
     }
@@ -6333,6 +6337,49 @@
       if (target.rewardSpot) {
         const rIcon = target.rewardSpot.icon || '👑';
         this.showToast(`${rIcon} 지형 개척 완료! [${target.rewardSpot.name}: ${target.rewardSpot.desc}] 자리가 열렸어요!`, { durationMs: 3500 });
+      } else if (target.healBasePct > 0) {
+        // 데미샘 청정수 보너스: 개척 즉시 수호탑(기지) 체력 +5% 회복 + 청정수 파문 연출
+        const rawHeal = Math.max(1, Math.round((this.maxLives || 20) * target.healBasePct));
+        const actualHeal = Math.min(rawHeal, Math.max(0, (this.maxLives || 20) - this.lives));
+        this.lives += actualHeal;
+        this.spawnBurst(cx, cy, '#67e8f9', 22);
+        this.particles.push({
+          kind: 'ring',
+          x: cx,
+          y: cy,
+          startR: 10,
+          endR: 72,
+          life: 0.58,
+          maxLife: 0.58,
+          color: '#38bdf8',
+        });
+        const endPt = this.pathPoints && this.pathPoints[this.pathPoints.length - 1];
+        if (endPt) {
+          this.spawnBurst(endPt.x, endPt.y, '#7dd3fc', 16);
+          this.particles.push({
+            kind: 'ring',
+            x: endPt.x,
+            y: endPt.y,
+            startR: 12,
+            endR: 68,
+            life: 0.62,
+            maxLife: 0.62,
+            color: '#22d3ee',
+          });
+          this.addFloatingText(
+            endPt.x - 8,
+            endPt.y - 28,
+            actualHeal > 0 ? `💧 청정수 회복 +${actualHeal} ❤️` : '💧 청정수 축복! (MAX ❤️)',
+            '#7dd3fc',
+            true
+          );
+        }
+        this.showToast(
+          actualHeal > 0
+            ? `💧 청정수 분출! ${target.name} 개척 완료 + 수호탑 체력 +${actualHeal} 회복!`
+            : `💧 청정수 분출! ${target.name} 개척 완료 (수호탑 체력 이미 최대)`,
+          { durationMs: 3400 }
+        );
       } else {
         this.showToast(`⛏️ ${target.name || '장애물'} 철거 완료! 이제 타워를 배치할 수 있어요!`, { durationMs: 3000 });
       }
@@ -6946,13 +6993,13 @@
       }
     }
 
-    // 원기충전 명당 등 타워 배치 명당의 스킬 쿨타임 감소(합연산, 최대 25% 캡)
+    // 원기충전·청정 샘물 명당 등 타워 배치 명당의 스킬 쿨타임 감소(합연산, 최대 25% 캡)
     getSpotSkillCooldownBonus() {
       let sum = 0;
       for (const t of this.towers) {
-        if (t.spotBuff && t.spotBuff.skillCooldownBonus > 0) {
-          sum += t.spotBuff.skillCooldownBonus;
-        }
+        if (!t.spotBuff) continue;
+        if (t.spotBuff.skillCooldownBonus > 0) sum += t.spotBuff.skillCooldownBonus;
+        if (t.spotBuff.specialEfficiencyBonus > 0) sum += t.spotBuff.specialEfficiencyBonus;
       }
       return Math.min(0.25, sum);
     }
@@ -9228,7 +9275,9 @@
         dmg = Math.round(dmg * 1.25);
         isCrit = true;
       }
-      const effCritChance = (stats.critChance || 0) + ((tower.spotBuff && tower.spotBuff.critBonus) || 0);
+      const specialEff = typeof tower.getSpecialEfficiencyBonus === 'function' ? tower.getSpecialEfficiencyBonus() : 0;
+      const baseCrit = stats.critChance ? stats.critChance * (1 + specialEff) : 0;
+      const effCritChance = Math.min(0.95, baseCrit + ((tower.spotBuff && tower.spotBuff.critBonus) || 0));
       if (effCritChance > 0 && this.rand() < effCritChance) {
         dmg = Math.round(dmg * (stats.critMult || 1.85));
         isCrit = true;
@@ -9245,7 +9294,7 @@
         ? Math.max(0.18, 1 - (1 - stats.slowFactor) * (1 + ccEffBonus))
         : (stats.slowFactor || 0);
       const effStunChance = stats.stunChance
-        ? Math.min(0.95, stats.stunChance * (1 + ccEffBonus))
+        ? Math.min(0.95, stats.stunChance * (1 + ccEffBonus + specialEff))
         : 0;
 
       this.projectiles.push({
@@ -9275,8 +9324,8 @@
 
       if (!isBurstFollowup && stats.burstCount && stats.burstCount > 1) {
         tower.burstRemaining = stats.burstCount - 1;
-        const spotCdReduce = (tower.spotBuff && tower.spotBuff.skillCooldownBonus) || 0;
-        tower.burstTimer = Math.max(0.04, 0.085 * (1 - spotCdReduce));
+        const spotCdReduce = ((tower.spotBuff && tower.spotBuff.skillCooldownBonus) || 0) + specialEff;
+        tower.burstTimer = Math.max(0.04, 0.085 * (1 - Math.min(0.45, spotCdReduce)));
       }
 
       this.sound.shoot(tower.type);

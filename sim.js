@@ -878,7 +878,94 @@
     };
 
     try {
-      if (stage === 'gubong_gimmicks') {
+      if (stage === 'demisaem_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        const CONST = window.JinanTD.CONST;
+        game.simMode = false;
+        game.selectedMapId = 'demisaem';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+        if (game.player) { game.player.x = 30; game.player.y = 30; }
+
+        // DM1: 데미샘 명당 4곳(청정 샘물 2 + 숲지기 2) + 이끼 낀 고목 그루터기 2곳(각 600G, +5% 기지 회복) 초기 차단
+        const initSpots = [[4, 3, 'spring'], [12, 2, 'spring'], [2, 6, 'forest'], [9, 8, 'forest']];
+        const spotCountOk = Array.isArray(MAPS.demisaem.specialSpots) && MAPS.demisaem.specialSpots.length === 4;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const obsOk = Array.isArray(MAPS.demisaem.clearableObstacles) && MAPS.demisaem.clearableObstacles.length === 2 &&
+          [[6, 6], [10, 4]].every(([c, r]) => {
+            const o = game.getUnclearedObstacleAt(c, r);
+            return o && o.theme === 'mossy_stump' && o.clearCost === 600 && o.healBasePct === 0.05 && !game.canPlaceAt(c, r);
+          });
+        assert(
+          'DM1_demisaem_4_spots_and_2_mossy_stumps_600g',
+          spotCountOk && spotsOk && obsOk,
+          `spots=${MAPS.demisaem.specialSpots?.length} (ok=${spotsOk}), stumpsOk=${obsOk}`
+        );
+
+        // DM2: 청정 샘물 명당(공속 +15%, 특수능력 발동률/쿨타임 효율 +15% 합연산) + 숲지기 명당(공격력 +15% 합연산)
+        game.coins = 4000;
+        const apNorm = game.tryPlaceTower(1, 2, 'apple', { silent: true }).tower;
+        const apSpring = game.tryPlaceTower(4, 3, 'apple', { silent: true }).tower;
+        const chNorm = game.tryPlaceTower(1, 3, 'chili', { silent: true }).tower;
+        const chForest = game.tryPlaceTower(2, 6, 'chili', { silent: true }).tower;
+        const apLv0 = TOWERS.apple.levels[0];
+        const chLv0 = TOWERS.chili.levels[0];
+        const springRateDelta = (apSpring.getEffectiveFireRate() - apNorm.getEffectiveFireRate()) / apLv0.fireRate;
+        const forestDmgDelta = (chForest.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const specEff = apSpring.getSpecialEfficiencyBonus();
+        const rb = game.getResearchBonuses();
+        game.pagodaCooldown = 0;
+        game.triggerPagodaSkill();
+        const expPagodaCd = Math.round(CONST.PAGODA_COOLDOWN * (1 - Math.min(0.60, (rb.skillCooldownReduce || 0) + 0.15)) * 10) / 10;
+        const cdOk = Math.abs(specEff - 0.15) < 1e-6 && Math.abs(game.pagodaCooldown - expPagodaCd) < 0.05;
+        assert(
+          'DM2_spring_15rate_15special_and_forest_15dmg',
+          Math.abs(springRateDelta - 0.15) <= 0.015 && Math.abs(forestDmgDelta - 0.15) <= 0.04 && cdOk,
+          `springRate=+${Math.round(springRateDelta * 100)}%, forestDmg=+${Math.round(forestDmgDelta * 100)}%, cd=${game.pagodaCooldown}/${expPagodaCd}`
+        );
+
+        // DM3: 이끼 낀 고목 그루터기 2곳(각 600G) 개척 → 타일 개방 + 수호탑(기지) 체력 +5%씩 청정수 회복!
+        game.maxLives = 20;
+        game.lives = 14;
+        game.coins = 1300;
+        game.updateHUD();
+        game.handleTileClick(6, 6);
+        const c1 = game.clearObstacle();
+        const livesAfter1 = game.lives; // 14 + 1 = 15 (+5% of 20)
+        game.handleTileClick(10, 4);
+        const c2 = game.clearObstacle();
+        const livesAfter2 = game.lives; // 15 + 1 = 16 (+5% of 20)
+        assert(
+          'DM3_2_mossy_stumps_600g_clear_and_5pct_base_heal',
+          c1.ok && c2.ok && game.coins === 100 && game.canPlaceAt(6, 6) && game.canPlaceAt(10, 4) &&
+            livesAfter1 === 15 && livesAfter2 === 16,
+          `c1=${c1.ok}, c2=${c2.ok}, coinsAfter=${game.coins}, lives=14->${livesAfter1}->${livesAfter2}`
+        );
+
+        // DM4: 배치 프리뷰 HUD 배너 확인
+        game.placingType = 'chili';
+        game.hoverTile = { col: 12, row: 2 };
+        game.renderPlacementPreview();
+        const springPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.hoverTile = { col: 9, row: 8 };
+        game.renderPlacementPreview();
+        const forestPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'DM4_demisaem_placement_preview_banners',
+          springPrev.includes('청정 샘물 명당') && springPrev.includes('특수능력 효율 +15%') &&
+            forestPrev.includes('숲지기 명당') && forestPrev.includes('공격력 +15%'),
+          `springPrev=${springPrev.includes('청정 샘물 명당')}, forestPrev=${forestPrev.includes('숲지기 명당')}`
+        );
+      } else if (stage === 'gubong_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         game.simMode = false;
