@@ -878,7 +878,91 @@
     };
 
     try {
-      if (stage === 'deck_help') {
+      if (stage === 'tier_guide') {
+        // TG1: 추천 덱 80점 역할 한계선 (5병과 각 1종씩 균형 — 극단적 2~3C 몰아주기 배제)
+        game.simMode = false;
+        game.inLobby = true;
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'pig', 'chili', 'deodeok', 'haneulma', 'perilla', 'support', 'farm', 'redginseng']);
+        const rBal = game.applySmartDeck('balanced');
+        const rBoss = game.applySmartDeck('boss');
+        const fBal = new Set(rBal.deck.map((id) => TOWERS[id].family));
+        const fBoss = new Set(rBoss.deck.map((id) => TOWERS[id].family));
+        assert(
+          'TG1_smart_deck_80pt_5family_cap',
+          fBal.size === 5 && fBoss.size === 5 && game.isUsingSmartDeck() === true,
+          `bal=${JSON.stringify(rBal.deck)}, boss=${JSON.stringify(rBoss.deck)}, usingSmart=${game.isUsingSmartDeck()}`
+        );
+
+        // TG2: 헬 난이도 선택 시 고점 연구 가이드 배지 노출 & 이지에서는 숨김
+        game.blitzMode = false;
+        game.selectedDifficultyId = 'easy';
+        game.renderLobby();
+        const hiddenOnEasy = game.el.highTierGuideBanner.classList.contains('hidden');
+        game.selectedDifficultyId = 'hell';
+        game.renderLobby();
+        const shownOnHell = !game.el.highTierGuideBanner.classList.contains('hidden');
+        assert(
+          'TG2_high_tier_guide_hell_vs_easy',
+          hiddenOnEasy && shownOnHell,
+          `hiddenOnEasy=${hiddenOnEasy}, shownOnHell=${shownOnHell}`
+        );
+
+        // TG3: 스테이지 사전 정찰 배지 (crossroads 교차로 다중 경로 배지 + 툴팁 전환)
+        game.selectedMapId = 'crossroads';
+        game._activeReconIdx = 0;
+        game.renderLobby();
+        const reconBadges = game.el.lobbyMapRecon ? game.el.lobbyMapRecon.querySelectorAll('.recon-badge') : [];
+        const firstTip = document.getElementById('map-recon-tip')?.textContent || '';
+        if (reconBadges[1]) reconBadges[1].click();
+        const secondTip = document.getElementById('map-recon-tip')?.textContent || '';
+        assert(
+          'TG3_stage_recon_badges_and_tooltip',
+          reconBadges.length >= 2 &&
+            firstTip.includes('2개 경로') &&
+            secondTip !== firstTip &&
+            secondTip.length > 10,
+          `badges=${reconBadges.length}, tip1="${firstTip.slice(0, 24)}", tip2="${secondTip.slice(0, 24)}"`
+        );
+
+        // TG4: 패배 시 수호 연구 리포트 4유형 정확 매칭 (은신/비행, 중장갑/보스, 군집/일반, 한 끗 차이)
+        const ENEMIES = window.JinanTD.ENEMIES;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        // (a) 은신·비행
+        game.resetState('maisan');
+        game.wave = 10;
+        game.recordEnemyLeak({ type: 'magpie', def: ENEMIES.magpie, damage: 2 });
+        game.showResultModal(false);
+        const repAir = game.el.resultResearchLines?.textContent || '';
+        // (b) 중장갑·보스
+        game.resetState('maisan');
+        game.wave = 20;
+        game.recordEnemyLeak({ type: 'boss', def: ENEMIES.boss, damage: 10 });
+        game.showResultModal(false);
+        const repBoss = game.el.resultResearchLines?.textContent || '';
+        // (c) 군집·일반
+        game.resetState('crossroads');
+        game.wave = 6;
+        game.recordEnemyLeak({ type: 'caterpillar', def: ENEMIES.caterpillar, damage: 2 });
+        game.showResultModal(false);
+        const repSwarm = game.el.resultResearchLines?.textContent || '';
+        assert(
+          'TG4_research_report_4_causes',
+          repAir.includes('탁 트인 시야') &&
+            repBoss.includes('거인 사냥꾼') &&
+            repBoss.includes('불굴의 탑사') &&
+            repSwarm.includes('든든한 보급 / 속사 진형'),
+          `air=${repAir.includes('탁 트인 시야')}, boss=${repBoss.includes('거인 사냥꾼')}, closeCall=${repBoss.includes('불굴의 탑사')}, swarm=${repSwarm.includes('든든한 보급 / 속사 진형')}`
+        );
+
+        // TG5: 원클릭 [수호 연구소·덱 손보러 가기] -> 대기실 수호 연구소 탭 자동 포커스
+        game.goToLobbyResearch({ fromExit: false, tab: 'research' });
+        assert(
+          'TG5_one_click_goto_research',
+          game.inLobby === true && game.activeLobbyTab === 'research',
+          `inLobby=${game.inLobby}, tab=${game.activeLobbyTab}`
+        );
+      } else if (stage === 'deck_help') {
         const prevDailyOverride = game._dailyDateOverride;
         try {
           // DH1: 보유 타워 4종(D 미보유)에서 추천 덱 -> 보유 타워만 장착 + D 미보유 팁 표시

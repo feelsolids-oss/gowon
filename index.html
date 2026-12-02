@@ -167,6 +167,7 @@
               <span class="lobby-pill-tag">10개 스테이지 · 교차로 포함</span>
             </div>
             <div id="lobby-map-list" class="lobby-map-grid"></div>
+            <div id="lobby-map-recon" class="lobby-map-recon hidden" aria-label="선택 스테이지 사전 정찰 정보"></div>
           </div>
 
           <div class="lobby-setup-col">
@@ -208,6 +209,7 @@
             </div>
           </div>
           <div id="smart-deck-picker" class="smart-deck-picker hidden" role="group" aria-label="보유 타워 추천 덱 프리셋 선택">
+            <div class="smart-deck-role-note">💡 추천 덱은 입문·노말 초중반용 <strong>80점 안정 정석 조합</strong>입니다. 헬·무한 고점은 직접 병과와 연구소 특성을 조합해 보세요!</div>
             <button type="button" class="smart-deck-opt" data-preset="balanced">
               <strong>⚖️ 밸런스 표준 덱</strong>
               <span>A·B·C·D·E 균형 올라운더</span>
@@ -260,9 +262,14 @@
           <div id="summary-deck" class="summary-deck"></div>
           <div id="summary-master-perks" class="summary-master-perks hidden" title="클릭해 수호 연구소에서 마스터 특성 변경"></div>
         </div>
-        <button id="btn-deploy" class="action-btn primary-btn xl deploy-btn">
-          🚀 출격하기!
-        </button>
+        <div class="deploy-cta-col">
+          <div id="high-tier-guide-banner" class="high-tier-guide-banner hidden" role="status">
+            🔥 고난도 구역: 기본 추천 덱만으로는 돌파가 어려울 수 있습니다! 지휘관 스킬·특산물 시너지·수호 연구소 특성을 직접 조합해 보세요.
+          </div>
+          <button id="btn-deploy" class="action-btn primary-btn xl deploy-btn">
+            🚀 출격하기!
+          </button>
+        </div>
       </footer>
     </section>
 
@@ -486,6 +493,19 @@
                 🧩 추천 덱으로 다시 도전
               </button>
             </div>
+            <div id="result-research-report" class="research-report-box hidden" role="status" aria-live="polite">
+              <div class="research-report-head">
+                <strong>🔬 수호 연구 리포트</strong>
+                <span class="research-report-cause"></span>
+              </div>
+              <div id="result-research-lines" class="research-report-lines"></div>
+              <button type="button" id="btn-goto-research-result" class="action-btn research-jump-btn">
+                🔬 수호 연구소·덱 손보러 가기
+              </button>
+            </div>
+            <div id="result-endless-guide" class="high-tier-guide-banner endless-guide hidden" role="status">
+              🔥 고난도 구역: 기본 추천 덱만으로는 돌파가 어려울 수 있습니다! 지휘관 스킬·특산물 시너지·수호 연구소 특성을 직접 조합해 보세요.
+            </div>
             <div class="modal-actions">
               <button id="btn-endless" class="action-btn skill-btn large hidden">♾️ 무한 모드 도전!</button>
               <a href="ranking.html" id="btn-result-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>
@@ -519,6 +539,16 @@
             </div>
             <div id="exit-breakdown" class="exit-breakdown"></div>
             <div id="exit-reward-notice" class="result-reward-notice hidden" role="status" aria-live="polite"></div>
+            <div id="exit-research-report" class="research-report-box compact hidden" role="status" aria-live="polite">
+              <div class="research-report-head">
+                <strong>🔬 수호 연구 리포트</strong>
+                <span class="research-report-cause"></span>
+              </div>
+              <div id="exit-research-lines" class="research-report-lines"></div>
+              <button type="button" id="btn-goto-research-exit" class="action-btn research-jump-btn">
+                🔬 수호 연구소·덱 손보러 가기
+              </button>
+            </div>
             <div class="modal-actions">
               <button id="btn-exit-confirm" class="action-btn primary-btn large">✅ 확인 (정산 후 나가기)</button>
               <a href="ranking.html" id="btn-exit-ranking" class="action-btn ranking-modal-btn large">🏆 실시간 랭킹 게시판</a>

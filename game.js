@@ -28,6 +28,7 @@
     ANTICHEAT_LIMITS,
     BLITZ,
     SEASONS,
+    MAP_RECON,
     getActiveSeason,
     CloudClient,
     getWaveDef,
@@ -486,6 +487,8 @@
       this._pauseOverlayWasOpenBeforeHelp = false;
       this.smartDeckPickerOpen = false;
       this._smartDeckTipText = '';
+      this._usedSmartDeckSnapshot = null;
+      this._activeReconIdx = 0;
       this.gameOver = false;
       this.endlessMode = false;
       this.speedMult = 1;
@@ -1507,7 +1510,10 @@
         dailyChips: document.getElementById('daily-chips'),
         btnDailyStart: document.getElementById('btn-daily-start'),
         lobbyMapList: document.getElementById('lobby-map-list'),
+        lobbyMapRecon: document.getElementById('lobby-map-recon'),
         lobbyDiffList: document.getElementById('lobby-diff-list'),
+        lobbyRosterPanel: document.querySelector('.lobby-roster-panel'),
+        highTierGuideBanner: document.getElementById('high-tier-guide-banner'),
         lobbyLoadoutCount: document.getElementById('lobby-loadout-count'),
         lobbySlotsBar: document.getElementById('lobby-slots-bar'),
         lobbyDeckTags: document.getElementById('lobby-deck-tags'),
@@ -1599,6 +1605,10 @@
         resultDiagnosis: document.getElementById('result-diagnosis'),
         resultDiagLines: document.getElementById('result-diag-lines'),
         resultDiagRecs: document.getElementById('result-diag-recs'),
+        resultResearchReport: document.getElementById('result-research-report'),
+        resultResearchLines: document.getElementById('result-research-lines'),
+        btnGotoResearchResult: document.getElementById('btn-goto-research-result'),
+        resultEndlessGuide: document.getElementById('result-endless-guide'),
         resultRewardNotice: document.getElementById('result-reward-notice'),
         btnRetryRecommended: document.getElementById('btn-retry-recommended'),
         btnShareResult: document.getElementById('btn-share-result'),
@@ -1625,6 +1635,9 @@
         exitStatCombat: document.getElementById('exit-stat-combat'),
         exitStatReward: document.getElementById('exit-stat-reward'),
         exitBreakdown: document.getElementById('exit-breakdown'),
+        exitResearchReport: document.getElementById('exit-research-report'),
+        exitResearchLines: document.getElementById('exit-research-lines'),
+        btnGotoResearchExit: document.getElementById('btn-goto-research-exit'),
         exitRewardNotice: document.getElementById('exit-reward-notice'),
         btnExitConfirm: document.getElementById('btn-exit-confirm'),
         btnExitCancel: document.getElementById('btn-exit-cancel'),
@@ -1792,7 +1805,7 @@
       this.waveLeaks = {};
       this.runStats = {
         leakedByEnemy: {},
-        leaksByTag: { flying: 0, armor: 0, swarm: 0, hidden: 0, boss: 0 },
+        leaksByTag: { flying: 0, armor: 0, swarm: 0, hidden: 0, boss: 0, normal: 0 },
         firstLeakWave: 0,
         leakTimes: [],
       };
@@ -1990,10 +2003,14 @@
         `;
         btn.addEventListener('click', () => {
           this.selectedMapId = id;
+          this._activeReconIdx = 0;
           this.renderLobby();
         });
         this.el.lobbyMapList.appendChild(btn);
       }
+
+      // 1-2. 선택된 스테이지 사전 정찰 위협 배지 & 전술 팁
+      this.renderMapRecon();
 
       // 번개 수호 (10웨이브) 토글 UI 동기화
       if (this.el.blitzToggleCard) {
@@ -2333,6 +2350,104 @@
         this.el.summaryDeck.appendChild(chip);
       }
       this.el.btnDeploy.disabled = this.loadout.length === 0;
+      this.renderHighTierGuide();
+    }
+
+    getEquippedMasterPerkCount() {
+      const maxLv = RESEARCH_MAX_LEVEL || 5;
+      if (!Array.isArray(this.equippedMasterPerks)) return 0;
+      return this.equippedMasterPerks.filter((id) => this.getResearchLevel(id) >= maxLv).length;
+    }
+
+    isUsingSmartDeck() {
+      if (this._usedSmartDeckSnapshot && JSON.stringify(this.loadout) === this._usedSmartDeckSnapshot) {
+        return true;
+      }
+      const bal = this.buildSmartDeck('balanced');
+      if (bal && Array.isArray(bal.deck) && bal.deck.length === this.loadout.length && bal.deck.length > 0) {
+        const a = [...bal.deck].sort().join(',');
+        const b = [...this.loadout].sort().join(',');
+        if (a === b) return true;
+      }
+      return false;
+    }
+
+    shouldShowHighTierGuide(isEndlessContext = false) {
+      const isHighDifficulty = isEndlessContext || (this.selectedDifficultyId === 'hell' && !this.blitzMode);
+      if (!isHighDifficulty) return false;
+      const maxSlots = RESEARCH_MASTER_MAX_SLOTS || 2;
+      return this.isUsingSmartDeck() || this.getEquippedMasterPerkCount() < maxSlots;
+    }
+
+    renderHighTierGuide() {
+      if (!this.el || !this.el.highTierGuideBanner) return;
+      const show = this.shouldShowHighTierGuide(false);
+      this.el.highTierGuideBanner.classList.toggle('hidden', !show);
+    }
+
+    renderMapRecon() {
+      const box = this.el && this.el.lobbyMapRecon;
+      if (!box) return;
+      const mapDef = MAPS[this.selectedMapId];
+      const threats = (MAP_RECON && MAP_RECON[this.selectedMapId]) || [];
+      if (!mapDef || threats.length === 0) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+
+      const activeIdx = Math.max(0, Math.min(threats.length - 1, this._activeReconIdx || 0));
+      this._activeReconIdx = activeIdx;
+      const activeItem = threats[activeIdx];
+
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="map-recon-head">
+          <span class="map-recon-title">🔭 사전 정찰 · <strong>${this.escapeHtml(mapDef.name)}</strong></span>
+          <span class="map-recon-hint">배지를 누르거나 올려 전술 팁 확인</span>
+        </div>
+        <div class="map-recon-badges"></div>
+        <div id="map-recon-tip" class="map-recon-tip" role="status">💡 ${this.escapeHtml(activeItem.tip)}</div>
+      `;
+      const badgesWrap = box.querySelector('.map-recon-badges');
+      const tipEl = box.querySelector('#map-recon-tip');
+
+      threats.forEach((item, idx) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `recon-badge tone-${item.tone || 'default'}${idx === activeIdx ? ' active' : ''}`;
+        chip.title = item.tip;
+        chip.textContent = item.label;
+        const activate = () => {
+          this._activeReconIdx = idx;
+          badgesWrap.querySelectorAll('.recon-badge').forEach((b, bi) => b.classList.toggle('active', bi === idx));
+          if (tipEl) tipEl.textContent = `💡 ${item.tip}`;
+        };
+        chip.addEventListener('click', activate);
+        chip.addEventListener('mouseenter', activate);
+        badgesWrap.appendChild(chip);
+      });
+    }
+
+    goToLobbyResearch({ fromExit = false, tab = 'research' } = {}) {
+      if (fromExit) {
+        this.confirmExitToLobby();
+      } else {
+        this.enterLobby();
+      }
+      this.activeLobbyTab = tab === 'inventory' ? 'inventory' : 'research';
+      this.renderLobby();
+      const panel = this.el && this.el.lobbyRosterPanel;
+      if (panel) {
+        try {
+          panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (_) {}
+        panel.classList.remove('focus-pulse');
+        void panel.offsetWidth;
+        panel.classList.add('focus-pulse');
+        clearTimeout(this._rosterPulseTimer);
+        this._rosterPulseTimer = setTimeout(() => panel.classList.remove('focus-pulse'), 1400);
+      }
     }
 
     getRegionLabel(regionId) {
@@ -3840,6 +3955,7 @@
       }
       this.sound.place();
       this._smartDeckTipText = '';
+      this._usedSmartDeckSnapshot = null;
       this.saveProfile();
       this.renderLobby();
     }
@@ -4010,14 +4126,15 @@
           pickBest(owned.filter((id) => this.towerHasTrait(id, 'hiddenDetect') || this.towerHasTrait(id, 'flyingDetect')), (id) => powerScore(id));
         }
 
-        // 3) 고화력 단일 딜러 또는 2번째 관통/방어파쇄 딜러
-        const bossPool = owned.filter((id) => TOWERS[id].family === 'A' || TOWERS[id].family === 'C');
-        pickBest(bossPool, (id) => {
-          const shred = this.towerHasTrait(id, 'shredOnHit') ? 95 : 0;
-          const bossDps = this.getTowerMaxDps(id) * 1.35;
+        // 3) 안정형 단일 딜러 (A 병과 1종 우선 — 극단적 2~3C 몰아주기 고점 조합은 유저 직접 연구 영역으로 보존)
+        const famA = owned.filter((id) => TOWERS[id].family === 'A');
+        if (!pickBest(famA, (id) => {
+          const bossDps = this.getTowerMaxDps(id) * 1.2;
           const lowStartBonus = !isHard && (TOWERS[id].cost || 100) <= 65 ? 50 : 0;
-          return bossDps + shred + lowStartBonus + (TOWERS[id].unlockCost || 0) * 0.1;
-        });
+          return bossDps + lowStartBonus + (TOWERS[id].unlockCost || 0) * 0.08;
+        })) {
+          missingFamilies.push('A');
+        }
 
         // 4) 광역 둔화·기절 제어 (B)
         const famB = owned.filter((id) => TOWERS[id].family === 'B');
@@ -4130,6 +4247,7 @@
       const res = this.buildSmartDeck(preset);
       if (!res || !Array.isArray(res.deck) || res.deck.length === 0) return res;
       this.loadout = [...res.deck];
+      this._usedSmartDeckSnapshot = JSON.stringify(this.loadout);
       this._smartDeckTipText = res.tipText || '';
       this.toggleSmartDeckPicker(false);
       this.saveProfile();
@@ -4789,6 +4907,14 @@
           this.el.exitRewardNotice.textContent = '';
           this.el.exitRewardNotice.classList.add('hidden');
         }
+      }
+
+      if (this.el.exitResearchReport) {
+        const showExitReport = !r.isEndless && this.wave >= 1 && this.wave < this.getMaxWaves();
+        this.renderResearchReport(this.el.exitResearchReport, this.el.exitResearchLines, {
+          show: showExitReport,
+          isExit: true,
+        });
       }
 
       if (this.el.exitConfirmOverlay) {
@@ -5475,6 +5601,12 @@
       }
       if (this.el.btnRetryRecommended) {
         this.el.btnRetryRecommended.addEventListener('click', () => this.retryWithRecommendedDeck());
+      }
+      if (this.el.btnGotoResearchResult) {
+        this.el.btnGotoResearchResult.addEventListener('click', () => this.goToLobbyResearch({ fromExit: false, tab: 'research' }));
+      }
+      if (this.el.btnGotoResearchExit) {
+        this.el.btnGotoResearchExit.addEventListener('click', () => this.goToLobbyResearch({ fromExit: true, tab: 'research' }));
       }
       if (this.el.btnShareResult) {
         this.el.btnShareResult.addEventListener('click', () => this.shareRecord('result'));
@@ -8168,7 +8300,12 @@
           : '⚠️ 비정상적인 전투 수치가 감지되어 브루코인 및 대항전 점수 정산이 무효 처리되었습니다.';
         // 번개 모드와 무한 모드는 동시 활성 불가
         this.el.btnEndless.classList.toggle('hidden', isBlitz);
+        if (this.el.resultEndlessGuide) {
+          const showEndlessGuide = !isBlitz && this.shouldShowHighTierGuide(true);
+          this.el.resultEndlessGuide.classList.toggle('hidden', !showEndlessGuide);
+        }
         this.renderDefeatDiagnosis(true);
+        this.renderResearchReport(this.el.resultResearchReport, this.el.resultResearchLines, { show: false });
       } else {
         this.sound.defeat();
         setResultArt('defeat', '🌧️⛰️');
@@ -8177,7 +8314,9 @@
           ? `도달 웨이브 보상으로 💰+${rewardCoins} 브루코인을 획득했어요!`
           : '⚠️ 비정상적인 전투 수치가 감지되어 브루코인 및 대항전 점수 정산이 무효 처리되었습니다.';
         this.el.btnEndless.classList.add('hidden');
+        if (this.el.resultEndlessGuide) this.el.resultEndlessGuide.classList.add('hidden');
         this.renderDefeatDiagnosis(false);
+        this.renderResearchReport(this.el.resultResearchReport, this.el.resultResearchLines, { show: true, isExit: false });
       }
     }
 
@@ -8185,10 +8324,13 @@
       if (!this.runStats) {
         this.runStats = {
           leakedByEnemy: {},
-          leaksByTag: { flying: 0, armor: 0, swarm: 0, hidden: 0, boss: 0 },
+          leaksByTag: { flying: 0, armor: 0, swarm: 0, hidden: 0, boss: 0, normal: 0 },
           firstLeakWave: 0,
           leakTimes: [],
         };
+      }
+      if (this.runStats.leaksByTag && typeof this.runStats.leaksByTag.normal !== 'number') {
+        this.runStats.leaksByTag.normal = 0;
       }
       const typeId = (enemy && (enemy.type || (enemy.def && enemy.def.id))) || 'unknown';
       const def = (enemy && enemy.def) || ENEMIES[typeId] || {};
@@ -8200,14 +8342,20 @@
       }
       this.runStats.leakTimes.push(Math.round((this.runTimeSec || 0) * 10) / 10);
 
-      if (def.flying) this.runStats.leaksByTag.flying += weight;
-      if (def.isBoss) this.runStats.leaksByTag.boss += weight;
-      if (def.hidden) this.runStats.leaksByTag.hidden += weight;
+      let matchedSpecial = false;
+      if (def.flying) { this.runStats.leaksByTag.flying += weight; matchedSpecial = true; }
+      if (def.isBoss) { this.runStats.leaksByTag.boss += weight; matchedSpecial = true; }
+      if (def.hidden) { this.runStats.leaksByTag.hidden += weight; matchedSpecial = true; }
       if (!def.isBoss && (def.lead || def.armored || (def.defense || 0) > 0)) {
         this.runStats.leaksByTag.armor += weight;
+        matchedSpecial = true;
       }
       if (def.swarm || def.isBreaker || (def.splitCount || 0) >= 2) {
         this.runStats.leaksByTag.swarm += weight;
+        matchedSpecial = true;
+      }
+      if (!matchedSpecial) {
+        this.runStats.leaksByTag.normal = (this.runStats.leaksByTag.normal || 0) + weight;
       }
     }
 
@@ -8311,6 +8459,92 @@
       }
       if (this.el.btnRetryRecommended) {
         this.el.btnRetryRecommended.classList.toggle('hidden', Boolean(this.isDailyRun));
+      }
+    }
+
+    buildResearchReport({ isExit = false } = {}) {
+      const lt = (this.runStats && this.runStats.leaksByTag) || {};
+      const stealthAirScore = (lt.hidden || 0) + (lt.flying || 0);
+      const armorBossScore = (lt.boss || 0) + (lt.armor || 0);
+      const swarmNormalScore = (lt.swarm || 0) + (lt.normal || 0);
+
+      const maxW = Math.max(1, this.getMaxWaves());
+      const curW = Math.max(0, this.wave || 0);
+      const isCrossroads = this.selectedMapId === 'crossroads';
+      const totalLeakCount = Object.values((this.runStats && this.runStats.leakedByEnemy) || {}).reduce((s, n) => s + n, 0) || this.totalLeaks || 0;
+      const isCloseCall =
+        (!isExit && curW >= Math.ceil(maxW * 0.75)) ||
+        (isExit && this.lives <= Math.max(3, Math.floor((this.maxLives || 20) * 0.2))) ||
+        (!isExit && totalLeakCount > 0 && totalLeakCount <= 2 && curW >= Math.ceil(maxW * 0.5));
+
+      const buckets = [
+        {
+          key: 'stealth_air',
+          label: '👻 은신·비행 돌파',
+          score: stealthAirScore,
+          line: '👻 은신·비행 침입자가 방어선을 통과했습니다! 덱에 [D 대공·은신] 타워를 보강하거나 수호 연구소의 [탁 트인 시야] 특성을 연구해 보세요.',
+        },
+        {
+          key: 'armor_boss',
+          label: '🛡️ 중장갑·보스 돌파',
+          score: armorBossScore,
+          line: '🛡️ 두꺼운 장갑 보스의 체력을 다 깎지 못했습니다! [C 관통·대장갑] 타워를 2기 이상 편성하거나 연구소 [보스·장갑 추가 피해 / 거인 사냥꾼] 및 공격형 지휘관(꿈동산꿀주먹·꿈동산번개발) 조합을 시험해 보세요.',
+        },
+        {
+          key: 'swarm_normal',
+          label: isCrossroads ? '🔀 교차로·물량 분산' : '🌊 초반·군집 물량',
+          score: swarmNormalScore,
+          line: '🌊 몰려오는 군집 침입자에 화력이 분산되었습니다! [B 광역·둔화] 타워와 군중제어 지휘관(힙망이), 또는 연구소 [든든한 보급 / 속사 진형] 특성으로 초반 라인을 굳혀보세요.',
+        },
+      ];
+
+      const sorted = buckets.filter((b) => b.score > 0).sort((a, b) => b.score - a.score);
+      const lines = [];
+      let causeTag = '';
+
+      if (sorted.length > 0) {
+        causeTag = `${sorted[0].label} · W${curW}/${maxW}`;
+        lines.push(sorted[0].line);
+        if (isCloseCall && !this.hasMasterPerk('def_max_lives')) {
+          lines.push('❤️ 한 끗 차이로 방어선이 무너졌습니다! 회복형 지휘관(빠망이)을 기용하거나 수호 연구소의 [수호 계열 · 불굴의 탑사] 특성을 장착해 보세요.');
+        } else if (sorted[1] && sorted[1].score >= Math.ceil(sorted[0].score * 0.5)) {
+          lines.push(sorted[1].line);
+        }
+      } else if (isCloseCall) {
+        causeTag = `❤️ 아슬아슬한 접전 · W${curW}/${maxW}`;
+        lines.push('❤️ 한 끗 차이로 방어선이 무너졌습니다! 회복형 지휘관(빠망이)을 기용하거나 수호 연구소의 [수호 계열 · 불굴의 탑사] 특성을 장착해 보세요.');
+      } else {
+        causeTag = isCrossroads ? `🔀 교차로 초반 점검 · W${curW}/${maxW}` : `🔬 전략 재정비 · W${curW}/${maxW}`;
+        lines.push(
+          isCrossroads
+            ? '🌊 몰려오는 군집 침입자에 화력이 분산되었습니다! [B 광역·둔화] 타워와 군중제어 지휘관(힙망이), 또는 연구소 [든든한 보급 / 속사 진형] 특성으로 초반 라인을 굳혀보세요.'
+            : '🔬 다음 도전에 앞서 덱 상성과 수호 연구소(Lv.5 마스터 특성 2슬롯)를 보강하면 훨씬 안정적으로 돌파할 수 있습니다!'
+        );
+      }
+
+      return {
+        primaryKey: sorted[0] ? sorted[0].key : (isCloseCall ? 'close_call' : 'general'),
+        causeTag,
+        lines: lines.slice(0, 2),
+      };
+    }
+
+    renderResearchReport(boxEl, linesEl, { show = false, isExit = false } = {}) {
+      if (!boxEl) return;
+      if (!show) {
+        boxEl.classList.add('hidden');
+        if (linesEl) linesEl.innerHTML = '';
+        return;
+      }
+      const rep = this.buildResearchReport({ isExit });
+      this._lastResearchReport = rep;
+      boxEl.classList.remove('hidden');
+      const badgeEl = boxEl.querySelector('.research-report-cause');
+      if (badgeEl) badgeEl.textContent = rep.causeTag;
+      if (linesEl) {
+        linesEl.innerHTML = rep.lines
+          .map((l) => `<div class="research-report-line">${this.escapeHtml(l)}</div>`)
+          .join('');
       }
     }
 

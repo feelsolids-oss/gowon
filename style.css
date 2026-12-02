@@ -7840,3 +7840,220 @@ body.is-dragging-tower #game-screen .canvas-fit-wrap.pan-enabled #game-canvas {
     font-size: 11px !important;
   }
 }
+
+/* ============================================================================
+   계단식 공략 가이드 · 스테이지 사전 정찰 · 패배 수호 연구 리포트
+   ============================================================================ */
+.smart-deck-role-note {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #466039;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid #d2e4c2;
+  border-radius: 9px;
+  padding: 6px 9px;
+  line-height: 1.38;
+}
+
+.lobby-map-recon {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f7fcf2 0%, #eef7e6 100%);
+  border: 1.5px solid #cbe0b8;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.map-recon-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.map-recon-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #2c4e24;
+}
+
+.map-recon-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: #677d5b;
+}
+
+.map-recon-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recon-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #c9dbb8;
+  background: #ffffff;
+  color: #35502c;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.recon-badge:hover {
+  transform: translateY(-1px);
+  border-color: #6ba85f;
+}
+
+.recon-badge.tone-armor { border-color: #d6b68a; background: #fff9f0; color: #7c4408; }
+.recon-badge.tone-hidden { border-color: #c5b3ee; background: #f8f5ff; color: #5b21b6; }
+.recon-badge.tone-flying { border-color: #9ed0f5; background: #f0f8ff; color: #1d4ed8; }
+.recon-badge.tone-swarm { border-color: #f3b58e; background: #fff5ee; color: #9a3412; }
+.recon-badge.tone-fast { border-color: #f0c954; background: #fffbeb; color: #854d0e; }
+.recon-badge.tone-multi { border-color: #f29ca8; background: #fff1f3; color: #9f1239; }
+.recon-badge.tone-terrain { border-color: #9cd498; background: #f1fbf0; color: #226323; }
+
+.recon-badge.active {
+  background: #2f6c2a !important;
+  border-color: #204f1c !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 8px rgba(47, 108, 42, 0.25);
+}
+
+.map-recon-tip {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #d8e7cb;
+  font-size: 11.8px;
+  font-weight: 700;
+  color: #35522c;
+  line-height: 1.42;
+  word-break: keep-all;
+}
+
+/* 출격 버튼 위 고난도 고점 연구 가이드 */
+.deploy-cta-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.high-tier-guide-banner {
+  max-width: 340px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #fff5eb 0%, #ffe6d5 100%);
+  border: 1.5px solid #f09d65;
+  color: #8c2d08;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.38;
+  word-break: keep-all;
+}
+
+.high-tier-guide-banner.endless-guide {
+  max-width: none;
+  width: 100%;
+  margin: 0 auto 8px;
+  text-align: left;
+}
+
+/* 패배 / 중도 정산 수호 연구 리포트 카드 */
+.research-report-box {
+  margin: 0 auto 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #f5f3ff 0%, #eef6ff 100%);
+  border: 1.5px solid #c4b5fd;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.research-report-box.compact {
+  padding: 9px 11px;
+}
+
+.research-report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.research-report-head strong {
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 14px;
+  color: #4c1d95;
+}
+
+.research-report-cause {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid #d8b4fe;
+}
+
+.research-report-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.research-report-line {
+  font-size: 12px;
+  font-weight: 700;
+  color: #36285a;
+  line-height: 1.42;
+  word-break: keep-all;
+}
+
+.research-jump-btn {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 10px;
+  box-shadow: 0 3px 10px rgba(91, 33, 182, 0.25);
+}
+
+.research-jump-btn:hover {
+  filter: brightness(1.07);
+}
+
+.lobby-roster-panel.focus-pulse {
+  animation: rosterFocusPulse 1.3s ease;
+}
+
+@keyframes rosterFocusPulse {
+  0% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.45); }
+  45% { box-shadow: 0 0 0 6px rgba(124, 58, 237, 0.28); border-color: #7c3aed; }
+  100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0); }
+}
+
+@media (max-width: 720px) {
+  .deploy-cta-col {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .high-tier-guide-banner {
+    max-width: none;
+  }
+}

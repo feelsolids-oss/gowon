@@ -2811,6 +2811,60 @@
 
   const SEASONS = [SEASON_REDGINSENG_DEFAULT];
 
+  // 스테이지 사전 정찰 위협 배지 & 전술 팁 (맵 선택 화면 정찰 리포트용)
+  const MAP_RECON = {
+    maisan: [
+      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: 'C 관통·대장갑 타워 비중을 높이거나 꿈동산꿀주먹(공격력 버프)·연구소 [거인 사냥꾼] 조합이 유리합니다.' },
+      { id: 'mid_hidden', label: '👻 중반 은신 웨이브', tone: 'hidden', tip: '중반부터 투명한 은신 적이 진입합니다. D 대공·은신 타워나 연구소 [탁 트인 시야]를 미리 준비하세요.' },
+      { id: 'cliff_sniper', label: '⛰️ 고지대 저격 유리', tone: 'terrain', tip: '고지대 타일에 원거리·대공 타워를 배치하면 사거리 +10% 보너스로 길목 전체를 커버할 수 있습니다.' },
+    ],
+    yongdam: [
+      { id: 'flying_swarm', label: '🦇 비행 군집 주의', tone: 'flying', tip: '호반 구간을 가로지르는 비행 침입자가 많습니다. D 대공 타워(하늘마·구봉산)를 중앙에 배치하세요.' },
+      { id: 'armor_boss', label: '🛡️ 강철·중장갑 행렬', tone: 'armor', tip: '일반 연사 타워는 강철·중장갑에 피해가 크게 줄어듭니다. C 관통 타워(더덕·홍삼·한우)를 섞어주세요.' },
+      { id: 'fast_rush', label: '⚡ 고속 침입자', tone: 'fast', tip: '직선 구간이 길어 빠른 적이 순식간에 통과합니다. B 광역·둔화 타워로 이동속도를 묶어두세요.' },
+    ],
+    unilam: [
+      { id: 'cliff_sniper', label: '⛰️ 협곡 고지대 요새', tone: 'terrain', tip: '중앙 협곡 고지대에 장거리 타워와 서포트 오라를 모으면 3중 교차 사격이 가능합니다.' },
+      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: '보스 포효 기절에 대비해 힙망이(기절 감경/해제)나 C 관통 극딜 조합을 구성해 보세요.' },
+      { id: 'mid_hidden', label: '👻 중반 은신 웨이브', tone: 'hidden', tip: '성수산·들깨 같은 은신 감지/영구 해제(Decamo) 타워를 굽잇길 앞에 두면 안전합니다.' },
+    ],
+    gubong: [
+      { id: 'flying_swarm', label: '🦇 비행 군집 주의', tone: 'flying', tip: '아홉 봉우리 사이로 비행 적이 대거 진입합니다. 고지대에 D 대공 다연발 타워를 배치하세요.' },
+      { id: 'mid_hidden', label: '👻 안개 은신 침투', tone: 'hidden', tip: '안개 모디파이어와 은신 적이 겹치기 쉬운 맵입니다. 은신 감지 타워와 서포트 공유 오라가 핵심입니다.' },
+      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: '구불구불한 능선 코너에 C 관통 타워와 꿈동산번개발(공속 오라)을 배치해 보스를 집중 타격하세요.' },
+    ],
+    cheonhwangsa: [
+      { id: 'mid_hidden', label: '👻 숲길 은신 웨이브', tone: 'hidden', tip: '울창한 숲길에서 은신 적이 자주 출현합니다. D 은신 감지 타워를 1~2기 확보해 두세요.' },
+      { id: 'swarm_wave', label: '🌊 군집·분열 물량', tone: 'swarm', tip: '3분열 바위와 물량 적이 몰려옵니다. B 광역·둔화 타워와 힙망이(고원 함성) 조합이 효과적입니다.' },
+      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: '후반 보스 체력이 높아 C 관통 타워 2기 이상 또는 연구소 [보스·장갑 추가 피해] 투자를 권장합니다.' },
+    ],
+    jucheon: [
+      { id: 'fast_rush', label: '⚡ 고속 침입자', tone: 'fast', tip: '개활지 생태공원 구간을 빠르게 치고 들어옵니다. B 둔화 타워와 연구소 [속사 진형]으로 초반을 굳히세요.' },
+      { id: 'swarm_wave', label: '🌊 군집·분열 물량', tone: 'swarm', tip: '넓은 광역 폭발(수박·운일암·흑돼지)로 다수 적을 한 번에 정리하면 안정적입니다.' },
+      { id: 'flying_swarm', label: '🦇 비행 군집 주의', tone: 'flying', tip: '중후반 비행 웨이브에 대비해 대공 가능 타워를 2기 이상 배치해 두세요.' },
+    ],
+    scissors: [
+      { id: 'armor_boss', label: '🛡️ 강철·중장갑 집중', tone: 'armor', tip: '단단한 강철·장갑 적이 뚫고 들어오기 쉽습니다. C 관통 타워와 방어 파쇄(Shred) 조합이 강력합니다.' },
+      { id: 'fast_rush', label: '⚡ 고속 침입자', tone: 'fast', tip: '짧은 직선 구간에서 고속 적을 놓치기 쉽습니다. B 둔화 타워와 마이산 돌탑(B)을 적시에 활용하세요.' },
+      { id: 'mid_hidden', label: '👻 중반 은신 웨이브', tone: 'hidden', tip: '초반 화력에만 집중하다 은신 웨이브에 뚫릴 수 있습니다. 8웨이브 전까지 은신 감지를 준비하세요.' },
+    ],
+    demisaem: [
+      { id: 'swarm_wave', label: '🌊 장거리 군집 물량', tone: 'swarm', tip: '계곡을 따라 긴 행렬이 쏟아집니다. B 광역·둔화 타워를 코너에 배치해 화력 효율을 극대화하세요.' },
+      { id: 'flying_swarm', label: '🦇 비행 군집 주의', tone: 'flying', tip: '고원 상공 비행 침입자를 막기 위해 고지대 D 대공 타워 배치가 매우 유리합니다.' },
+      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: '최종 보스전에서는 C 관통 타워 + E 풍물단(공속 버프) + 연구소 [거인 사냥꾼] 조합을 시험해 보세요.' },
+    ],
+    moraejae: [
+      { id: 'fast_rush', label: '⚡ 굽잇길 고속 돌파', tone: 'fast', tip: '고갯길 커브를 빠르게 통과하는 적에게 취약합니다. B 둔화·기절 타워와 힙망이(스턴)가 큰 힘을 발휘합니다.' },
+      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: '고개 정상 커브에 C 관통·대장갑 타워를 집중 배치하고 공격형 지휘관(꿀주먹·번개발)으로 폭딜하세요.' },
+      { id: 'mid_hidden', label: '👻 중반 은신 웨이브', tone: 'hidden', tip: '은신 적이 커브를 몰래 빠져나가지 못하도록 입구 쪽에 은신 감지 타워를 두세요.' },
+    ],
+    crossroads: [
+      { id: 'multi_lane', label: '🔀 교차로 다중 경로', tone: 'multi', tip: '서쪽·남쪽 2개 경로에서 적이 동시에 진입합니다! 중앙 로터리 교통섬(고지대)에 사거리 긴 타워를 집중하세요.' },
+      { id: 'swarm_wave', label: '🌊 동시 다발 군집', tone: 'swarm', tip: '양쪽 라인 화력이 분산되기 쉽습니다. B 광역·둔화 타워와 연구소 [든든한 보급 / 속사 진형]으로 초반을 버티세요.' },
+      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: '중앙 로터리 회전 구간에서 C 관통 타워 + 서포트 오라 + 마스터 특성 2슬롯을 조합해 극딜을 뽑아내세요.' },
+    ],
+  };
+
   function getActiveSeason(dateKey, opts = {}) {
     if (opts && opts.ignoreSeason) return null;
     const dk = typeof dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())
@@ -2832,6 +2886,7 @@
 
   window.JinanTD.BLITZ = BLITZ;
   window.JinanTD.SEASONS = SEASONS;
+  window.JinanTD.MAP_RECON = MAP_RECON;
   window.JinanTD.getActiveSeason = getActiveSeason;
   window.JinanTD.SUPABASE_CONFIG = SUPABASE_CONFIG;
   window.JinanTD.JINAN_REGIONS = JINAN_REGIONS;
