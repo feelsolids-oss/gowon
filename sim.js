@@ -423,7 +423,10 @@
     if (!strat) throw new Error(`알 수 없는 전략: ${strategyOrName}`);
 
     const mapId = opts.map || 'maisan';
-    const diffId = opts.diff || 'easy';
+    const normDiff = typeof window.JinanTD.normalizeDifficultyId === 'function'
+      ? window.JinanTD.normalizeDifficultyId(opts.diff || 'easy')
+      : (opts.diff || 'easy');
+    const diffId = DIFFICULTIES[normDiff] ? normDiff : 'easy';
     const seed = opts.seed !== undefined ? opts.seed : 12345;
     const maxSimSec = opts.maxSimSec || 2600;
     const maxWallMs = opts.maxWallMs || 50000;
@@ -568,7 +571,10 @@
       const lv6 = def.levels[def.levels.length - 1];
       const lv6Dps = lvDpsList[lvDpsList.length - 1];
       const isAoe = Boolean((lv6.splash || 0) >= 40);
-      const aoe3Dps = isAoe ? (lv6Dps - (lv6.burnDps || 0)) * 3 + (lv6.burnDps || 0) : lv6Dps;
+      const edgeMult = typeof CONST.SPLASH_EDGE_MULT === 'number' ? CONST.SPLASH_EDGE_MULT : 0.55;
+      // 중심 1기(1.0) + 외곽 2기(경계 감쇠 edgeMult) 기준 광역 3기 합산 DPS
+      const aoe3Factor = 1 + 2 * edgeMult;
+      const aoe3Dps = isAoe ? (lv6Dps - (lv6.burnDps || 0)) * aoe3Factor + (lv6.burnDps || 0) : lv6Dps;
 
       rows.push({
         id,
@@ -776,7 +782,10 @@
         const allRows = a.rows
           .slice()
           .sort((x, y) => y.dpsAt1200 - x.dpsAt1200)
-          .map((r) => `<tr><td>${r.id}</td><td>${r.family}</td><td>${r.isAoe ? '광역' : '단일'}</td><td>${r.dpsAt1200}</td><td>${r.lv6Dps}</td><td>${r.aoe3Dps}</td><td>${r.detail}</td></tr>`)
+          .map((r) => {
+            const aoeRatio = r.isAoe ? `${(r.aoe3Dps / Math.max(1, a.avgSingleLv6)).toFixed(2)}×` : '-';
+            return `<tr><td>${r.id}</td><td>${r.family}</td><td>${r.isAoe ? '광역' : '단일'}</td><td>${r.dpsAt1200}</td><td>${r.lv6Dps}</td><td>${r.aoe3Dps} (${aoeRatio})</td><td>${r.detail}</td></tr>`;
+          })
           .join('');
         extrasHtml += `
           <div class="sim-extra-block">
@@ -869,6 +878,73 @@
     };
 
     try {
+      if (stage === 'audio') {
+        // S1: 기존 v3 프로필에 soundOn/soundVolume 없을 때 기본값(true, 70) 마이그레이션 및 기존 데이터 보존
+        const mockV3 = {
+          version: 3,
+          lobbyCoins: 912,
+          unlockedTowers: ['apple', 'watermelon', 'pig', 'chili'],
+          loadout: ['apple', 'chili'],
+          clearedMaps: ['maisan'],
+          clearedModes: ['maisan:easy'],
+          records: { maisan: { easy: { stars: 3, bestWave: 20, bestTime: 180, bestKills: 150, noLeak: true } } },
+        };
+        localStorage.setItem('jinan_td_profile_v3', JSON.stringify(mockV3));
+        game.simMode = false;
+        game.loadProfile();
+        const mig = JSON.parse(localStorage.getItem('jinan_td_profile_v3') || '{}');
+        assert(
+          'S1 기본값 마이그레이션(true/70) 및 기존 데이터 보존',
+          mig.soundOn === true &&
+            mig.soundVolume === 70 &&
+            mig.lobbyCoins === 912 &&
+            mig.records?.maisan?.easy?.stars === 3 &&
+            game.sound.getVolumePercent() === 70 &&
+            !game.sound.isMuted(),
+          `soundOn=${mig.soundOn}, vol=${mig.soundVolume}, coins=${mig.lobbyCoins}, stars=${mig.records?.maisan?.easy?.stars}`
+        );
+
+        // S2: 볼륨 0일 때 재생 경로 차단 확인
+        game.setSfxEnabled(true);
+        game.setSfxVolume(0);
+        const beforeZero = game.sound.playCount;
+        game.sound.place();
+        game.sound.coin();
+        game.sound.shoot('apple');
+        const playedAtZero = game.sound.playCount - beforeZero;
+        assert(
+          'S2 볼륨 0 효과음 차단',
+          playedAtZero === 0 && !game.sound.canPlay(),
+          `playedAtZero=${playedAtZero}, canPlay=${game.sound.canPlay()}`
+        );
+
+        // S3: 음소거(mute)일 때 볼륨이 >0이어도 재생 경로 차단 확인
+        game.setSfxVolume(80);
+        game.setSfxEnabled(false);
+        const beforeMute = game.sound.playCount;
+        game.sound.place();
+        game.sound.coin();
+        game.sound.upgrade();
+        const playedAtMute = game.sound.playCount - beforeMute;
+        assert(
+          'S3 음소거 상태 효과음 차단',
+          playedAtMute === 0 && game.sound.isMuted() && !game.sound.canPlay(),
+          `playedAtMute=${playedAtMute}, muted=${game.sound.isMuted()}, vol=${game.sound.getVolumePercent()}`
+        );
+
+        // S4: 저장 후 재로드(새로고침 시뮬) 시 soundOn/soundVolume 유지 확인
+        game.setSfxVolume(35);
+        game.setSfxEnabled(false);
+        game.loadProfile();
+        assert(
+          'S4 재로드 후 설정 유지(soundOn=false, soundVolume=35)',
+          game.soundOn === false &&
+            game.soundVolume === 35 &&
+            game.sound.isMuted() &&
+            game.sound.getVolumePercent() === 35,
+          `soundOn=${game.soundOn}, soundVolume=${game.soundVolume}, muted=${game.sound.isMuted()}`
+        );
+      }
       if (stage === 'A' || stage === 'all') {
         // A-1: v2 -> v3 ★1 승격 (v2 미삭제)
         localStorage.removeItem('jinan_td_profile_v3');
@@ -2846,8 +2922,8 @@
     runStageVerify,
   };
 
-  // URL ?sim=1 또는 ?verify=... 자동 실행 (window.jinanGame 초기화 완료 대기)
-  window.addEventListener('DOMContentLoaded', () => {
+  // URL ?sim=1 또는 ?verify=... 자동 실행 (동적 async 로드 및 DOMContentLoaded 모두 지원)
+  function bootSim() {
     const params = new URLSearchParams(window.location.search);
     const verifyStage = params.get('verify');
     if (verifyStage) {
@@ -2908,9 +2984,9 @@
               run('five_family', { map: 'maisan', diff: 'easy', seed }),
               run('five_family', { map: 'yongdam', diff: 'easy', seed }),
               run('five_family', { map: 'unilam', diff: 'easy', seed }),
-              run('five_family', { map: 'maisan', diff: 'molten', seed }),
-              run('five_family', { map: 'yongdam', diff: 'molten', seed }),
-              run('five_family', { map: 'unilam', diff: 'molten', seed }),
+              run('five_family', { map: 'maisan', diff: 'normal', seed }),
+              run('five_family', { map: 'yongdam', diff: 'normal', seed }),
+              run('five_family', { map: 'unilam', diff: 'normal', seed }),
             ];
 
             const dpsAudit = calcDpsAudit(1200);
@@ -2960,5 +3036,11 @@
       }, 30);
     };
     waitAndRun();
-  });
+  }
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', bootSim);
+  } else {
+    bootSim();
+  }
 })();

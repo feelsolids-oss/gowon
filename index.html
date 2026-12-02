@@ -251,10 +251,30 @@
             <button type="button" id="btn-bgm-hud" class="icon-toggle-btn hud-bgm-btn bgm-toggle-btn active" title="배경음악 켜기/끄기 (M)">
               🎵
             </button>
+            <button type="button" id="btn-audio-settings" class="icon-toggle-btn hud-settings-btn" title="효과음 설정" aria-label="효과음 설정" aria-expanded="false" aria-controls="audio-settings-popover">
+              ⚙️
+            </button>
             <button id="btn-pause" class="icon-toggle-btn hud-pause-btn" title="일시정지 · 도감 · 사운드 · 대기실 (P)">
               ⏸️
             </button>
           </div>
+        </div>
+        <div id="audio-settings-popover" class="audio-settings-popover hidden" role="dialog" aria-label="효과음 설정">
+          <div class="audio-pop-head">
+            <strong>⚙️ 효과음 설정</strong>
+            <button type="button" id="btn-audio-pop-close" class="close-mini" aria-label="효과음 설정 닫기">✕</button>
+          </div>
+          <div class="audio-pop-row">
+            <span>효과음</span>
+            <button type="button" id="btn-sfx-toggle" class="icon-toggle-btn active">🔊 켜짐</button>
+          </div>
+          <label class="audio-pop-slider-wrap" for="sfx-volume-slider">
+            <div class="audio-pop-slider-head">
+              <span>볼륨</span>
+              <strong id="sfx-volume-value">70%</strong>
+            </div>
+            <input type="range" id="sfx-volume-slider" min="0" max="100" step="1" value="70" />
+          </label>
         </div>
         <div id="hud-wave-mods" class="hud-wave-mods hidden"></div>
       </header>
@@ -726,6 +746,24 @@
   <script defer src="cloud.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="game.js"></script>
-  <script defer src="sim.js"></script>
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(window.location.search);
+        if (q.get('sim') !== '1' && !q.has('verify')) return;
+        var loadSim = function () {
+          var s = document.createElement('script');
+          s.src = 'sim.js';
+          s.async = true;
+          document.body.appendChild(s);
+        };
+        if (document.readyState === 'loading') {
+          window.addEventListener('DOMContentLoaded', loadSim);
+        } else {
+          loadSim();
+        }
+      } catch (_) {}
+    })();
+  </script>
 </body>
 </html>

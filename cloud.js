@@ -1037,6 +1037,16 @@
           ),
         },
         daily: primary.daily || localObj.daily || null,
+        soundOn: typeof localObj.soundOn === 'boolean'
+          ? localObj.soundOn
+          : typeof cloudObj.soundOn === 'boolean'
+            ? cloudObj.soundOn
+            : true,
+        soundVolume: typeof localObj.soundVolume === 'number'
+          ? localObj.soundVolume
+          : typeof cloudObj.soundVolume === 'number'
+            ? cloudObj.soundVolume
+            : 70,
         updatedAt: Math.max(localTs, cloudTs, Date.now()),
       };
     }

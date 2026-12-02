@@ -4,12 +4,41 @@
   class SoundManager {
     constructor() {
       this.enabled = true;
+      this.muted = false;
+      this.volume = 0.7; // 0.0 ~ 1.0 (기본 70%)
       this.ctx = null;
       this.lastShootTime = 0;
+      this.playCount = 0;
+    }
+
+    setVolume(vol) {
+      const n = Number(vol);
+      if (!Number.isFinite(n)) return this.volume;
+      const normalized = n > 1 ? Math.min(100, Math.max(0, n)) / 100 : Math.min(1, Math.max(0, n));
+      this.volume = Math.round(normalized * 100) / 100;
+      return this.volume;
+    }
+
+    getVolumePercent() {
+      return Math.round(this.volume * 100);
+    }
+
+    mute(isMuted = true) {
+      this.muted = Boolean(isMuted);
+      this.enabled = !this.muted;
+      return this.muted;
+    }
+
+    isMuted() {
+      return Boolean(this.muted || !this.enabled);
+    }
+
+    canPlay() {
+      return Boolean(this.enabled && !this.muted && this.volume > 0);
     }
 
     ensureContext() {
-      if (!this.enabled) return null;
+      if (!this.canPlay()) return null;
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) this.ctx = new AudioCtx();
@@ -21,8 +50,12 @@
     }
 
     tone({ freq = 440, endFreq = null, duration = 0.1, type = 'sine', volume = 0.12, delay = 0 }) {
+      if (!this.canPlay()) return false;
+      const scaledVolume = volume * this.volume;
+      if (scaledVolume <= 0.0001) return false;
+
       const ctx = this.ensureContext();
-      if (!ctx) return;
+      if (!ctx) return false;
 
       const now = ctx.currentTime + delay;
       const osc = ctx.createOscillator();
@@ -34,15 +67,17 @@
         osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
       }
 
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.015, duration * 0.25));
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(scaledVolume, now + Math.min(0.015, duration * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
 
       osc.start(now);
       osc.stop(now + duration + 0.02);
+      this.playCount += 1;
+      return true;
     }
 
     place() {

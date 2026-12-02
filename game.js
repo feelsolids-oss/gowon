@@ -658,6 +658,21 @@
         }
       }
 
+      // 효과음 설정 복원 (기존 v3/v2 프로필에 없으면 기본값 true / 70 적용)
+      this.soundOn = profile && typeof profile.soundOn === 'boolean' ? profile.soundOn : true;
+      const rawVol = profile && typeof profile.soundVolume === 'number' && Number.isFinite(profile.soundVolume)
+        ? profile.soundVolume
+        : 70;
+      this.soundVolume = Math.min(100, Math.max(0, Math.round(rawVol)));
+      if (this.sound) {
+        if (typeof this.sound.setVolume === 'function') this.sound.setVolume(this.soundVolume);
+        if (typeof this.sound.mute === 'function') this.sound.mute(!this.soundOn);
+        else this.sound.enabled = this.soundOn;
+      }
+      if (this.el && typeof this.syncSfxUI === 'function') {
+        this.syncSfxUI();
+      }
+
       this.saveProfile();
     }
 
@@ -716,6 +731,8 @@
         research: this.research ? [...this.research] : [],
         stats: this.stats || { towerUses: {}, killsByType: {}, noLeakWins: 0, lv6Count: 0, evolutionsCount: 0 },
         daily: this.daily || null,
+        soundOn: typeof this.soundOn === 'boolean' ? this.soundOn : true,
+        soundVolume: typeof this.soundVolume === 'number' ? this.soundVolume : 70,
         updatedAt: Date.now(),
       };
     }
@@ -1139,6 +1156,12 @@
         btnAuto: document.getElementById('btn-auto'),
         btnSpeed: document.getElementById('btn-speed'),
         btnPause: document.getElementById('btn-pause'),
+        btnAudioSettings: document.getElementById('btn-audio-settings'),
+        audioSettingsPopover: document.getElementById('audio-settings-popover'),
+        btnAudioPopClose: document.getElementById('btn-audio-pop-close'),
+        btnSfxToggle: document.getElementById('btn-sfx-toggle'),
+        sfxVolumeSlider: document.getElementById('sfx-volume-slider'),
+        sfxVolumeValue: document.getElementById('sfx-volume-value'),
         btnSound: document.getElementById('btn-sound'),
         btnBgmLobby: document.getElementById('btn-bgm-lobby'),
         btnBgmHud: document.getElementById('btn-bgm-hud'),
@@ -3205,6 +3228,66 @@
       }
     }
 
+    syncSfxUI() {
+      const on = Boolean(this.soundOn);
+      const vol = Math.min(100, Math.max(0, Math.round(Number(this.soundVolume ?? 70))));
+      const audible = on && vol > 0;
+      if (this.el.btnSound) {
+        this.el.btnSound.textContent = on ? '🔊 효과음 ON' : '🔇 효과음 OFF';
+        this.el.btnSound.classList.toggle('active', on);
+      }
+      if (this.el.btnSfxToggle) {
+        this.el.btnSfxToggle.textContent = on ? '🔊 켜짐' : '🔇 꺼짐';
+        this.el.btnSfxToggle.classList.toggle('active', on);
+        this.el.btnSfxToggle.setAttribute('aria-pressed', String(on));
+      }
+      if (this.el.sfxVolumeSlider) {
+        this.el.sfxVolumeSlider.value = String(vol);
+      }
+      if (this.el.sfxVolumeValue) {
+        this.el.sfxVolumeValue.textContent = `${vol}%`;
+      }
+      if (this.el.btnAudioSettings) {
+        this.el.btnAudioSettings.classList.toggle('active', audible);
+        this.el.btnAudioSettings.title = `효과음 설정 (${on ? `${vol}%` : '음소거'})`;
+      }
+    }
+
+    toggleAudioSettingsPopover(force) {
+      if (!this.el.audioSettingsPopover) return;
+      const shouldOpen = typeof force === 'boolean'
+        ? force
+        : this.el.audioSettingsPopover.classList.contains('hidden');
+      this.el.audioSettingsPopover.classList.toggle('hidden', !shouldOpen);
+      if (this.el.btnAudioSettings) {
+        this.el.btnAudioSettings.setAttribute('aria-expanded', String(shouldOpen));
+      }
+      if (shouldOpen) this.syncSfxUI();
+    }
+
+    setSfxEnabled(on) {
+      this.soundOn = Boolean(on);
+      if (this.sound) {
+        if (typeof this.sound.mute === 'function') this.sound.mute(!this.soundOn);
+        else this.sound.enabled = this.soundOn;
+      }
+      this.syncSfxUI();
+      this.saveProfile();
+      if (this.soundOn && this.soundVolume > 0 && this.sound) {
+        this.sound.coin();
+      }
+    }
+
+    setSfxVolume(vol) {
+      const clamped = Math.min(100, Math.max(0, Math.round(Number(vol) || 0)));
+      this.soundVolume = clamped;
+      if (this.sound && typeof this.sound.setVolume === 'function') {
+        this.sound.setVolume(clamped);
+      }
+      this.syncSfxUI();
+      this.saveProfile();
+    }
+
     toggleBgm() {
       if (!this.bgm || this.simMode) return;
       const on = this.bgm.toggle();
@@ -4100,11 +4183,44 @@
 
       if (this.el.btnSound) {
         this.el.btnSound.addEventListener('click', () => {
-          this.sound.enabled = !this.sound.enabled;
-          this.el.btnSound.textContent = this.sound.enabled ? '🔊 효과음 ON' : '🔇 효과음 OFF';
-          this.el.btnSound.classList.toggle('active', this.sound.enabled);
+          this.setSfxEnabled(!this.soundOn);
         });
       }
+
+      if (this.el.btnAudioSettings) {
+        this.el.btnAudioSettings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.toggleAudioSettingsPopover();
+        });
+      }
+      if (this.el.btnAudioPopClose) {
+        this.el.btnAudioPopClose.addEventListener('click', () => {
+          this.toggleAudioSettingsPopover(false);
+        });
+      }
+      if (this.el.btnSfxToggle) {
+        this.el.btnSfxToggle.addEventListener('click', () => {
+          this.setSfxEnabled(!this.soundOn);
+        });
+      }
+      if (this.el.sfxVolumeSlider) {
+        this.el.sfxVolumeSlider.addEventListener('input', () => {
+          this.setSfxVolume(Number(this.el.sfxVolumeSlider.value));
+        });
+        this.el.sfxVolumeSlider.addEventListener('change', () => {
+          if (this.soundOn && this.soundVolume > 0 && this.sound) {
+            this.sound.coin();
+          }
+        });
+      }
+      document.addEventListener('pointerdown', (e) => {
+        if (!this.el.audioSettingsPopover || this.el.audioSettingsPopover.classList.contains('hidden')) return;
+        const t = e.target;
+        if (this.el.audioSettingsPopover.contains(t)) return;
+        if (this.el.btnAudioSettings && this.el.btnAudioSettings.contains(t)) return;
+        this.toggleAudioSettingsPopover(false);
+      });
+      this.syncSfxUI();
 
       [this.el.btnBgmLobby, this.el.btnBgmHud, this.el.btnBgmPause].forEach((btn) => {
         if (btn) btn.addEventListener('click', () => this.toggleBgm());
@@ -7075,9 +7191,11 @@
           this.sound.splash();
         }
 
+        const splashEdgeMult = typeof CONST.SPLASH_EDGE_MULT === 'number' ? CONST.SPLASH_EDGE_MULT : 0.55;
         for (const e of [...this.enemies]) {
           if (e.dead) continue;
-          if (Math.hypot(e.x - p.targetX, e.y - p.targetY) <= p.splash + e.radius) {
+          const dist = Math.hypot(e.x - p.targetX, e.y - p.targetY);
+          if (dist <= p.splash + e.radius) {
             if (p.slowFactor) {
               e.slowFactor = Math.min(e.slowFactor, p.slowFactor);
               e.slowTimer = Math.max(e.slowTimer, p.slowDuration);
@@ -7087,7 +7205,10 @@
             }
             if (p.shredOnHit > 0) this.applyArmorShred(e, p.shredOnHit);
             this.applyBurnIfAny(e, p);
-            this.damageEnemy(e, p.damage, p.tower, { ...hitOpts, isSpecial: p.isCrit && e === p.target });
+            const isCenterTarget = e === p.target || dist <= 1e-6;
+            const distRatio = p.splash > 0 ? Math.min(1, Math.max(0, dist / p.splash)) : 0;
+            const falloffMult = isCenterTarget ? 1.0 : (1.0 - (1.0 - splashEdgeMult) * distRatio);
+            this.damageEnemy(e, p.damage * falloffMult, p.tower, { ...hitOpts, isSpecial: p.isCrit && e === p.target });
           }
         }
       } else if (p.target && !p.target.dead) {
