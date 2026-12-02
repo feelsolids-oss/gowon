@@ -878,7 +878,104 @@
     };
 
     try {
-      if (stage === 'unilam_gimmicks') {
+      if (stage === 'moraejae_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        game.simMode = false;
+        game.selectedMapId = 'moraejae';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+
+        // MR1: 모래재 메타세쿼이아길 명당 4곳(관통·장거리 2 + 저지선 2) + 쓰러진 고목 2곳(각 650G) 초기 차단
+        const initSpots = [[1, 3, 'pierce_long'], [13, 5, 'pierce_long'], [6, 3, 'stopline'], [11, 3, 'stopline']];
+        const spotCountOk = Array.isArray(MAPS.moraejae.specialSpots) && MAPS.moraejae.specialSpots.length === 4;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const obsSpecs = [[4, 4, 650], [9, 5, 650]];
+        const obsOk = Array.isArray(MAPS.moraejae.clearableObstacles) && MAPS.moraejae.clearableObstacles.length === 2 &&
+          obsSpecs.every(([c, r, cost]) => {
+            const o = game.getUnclearedObstacleAt(c, r);
+            return o && o.theme === 'fallen_tree' && o.clearCost === cost && o.rewardSpot && o.rewardSpot.type === 'shade' && !game.canPlaceAt(c, r);
+          });
+        assert(
+          'MR1_moraejae_4_spots_and_2_fallen_trees_650g',
+          spotCountOk && spotsOk && obsOk,
+          `spots=${MAPS.moraejae.specialSpots?.length} (ok=${spotsOk}), treesOk=${obsOk}`
+        );
+
+        // MR2: 관통·장거리 명당(사거리 +20%, 공격력 +15%) + 저지선 명당(공속 +15%, 감속/스턴 효율 +15%)
+        game.coins = 5000;
+        const chNorm = game.tryPlaceTower(1, 6, 'chili', { silent: true }).tower;
+        const chLong = game.tryPlaceTower(1, 3, 'chili', { silent: true }).tower;
+        const wmNorm = game.tryPlaceTower(3, 6, 'watermelon', { silent: true }).tower;
+        const wmStop = game.tryPlaceTower(6, 3, 'watermelon', { silent: true }).tower;
+        const chLv0 = TOWERS.chili.levels[0];
+        const wmLv0 = TOWERS.watermelon.levels[0];
+        const aoeRateMult = window.JinanTD.CONST.AOE_FIRE_RATE_MULT || 0.85;
+        const longRangeDelta = (chLong.getRange() - chNorm.getRange()) / chLv0.range;
+        const longDmgDelta = (chLong.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const stopRateDelta = (wmStop.getEffectiveFireRate() - wmNorm.getEffectiveFireRate()) / (wmLv0.fireRate * aoeRateMult);
+        game.projectiles = [];
+        game.fireTower(wmStop, { x: 450, y: 210, dead: false });
+        const pStop = game.projectiles[0];
+        const expSlowFactor = 1 - (1 - wmLv0.slowFactor) * 1.15;
+        const expSlowDur = wmLv0.slowDuration * 1.15;
+        assert(
+          'MR2_long_20r_15dmg_and_stopline_15rate_15cc',
+          Math.abs(longRangeDelta - 0.20) <= 0.02 &&
+            Math.abs(longDmgDelta - 0.15) <= 0.04 &&
+            Math.abs(stopRateDelta - 0.15) <= 0.015 &&
+            pStop && Math.abs(pStop.slowFactor - expSlowFactor) < 0.005 && Math.abs(pStop.slowDuration - expSlowDur) < 0.01,
+          `longR=+${Math.round(longRangeDelta * 100)}%, longD=+${Math.round(longDmgDelta * 100)}%, stopRate=+${Math.round(stopRateDelta * 100)}%, slowF=${pStop?.slowFactor.toFixed(3)}/${expSlowFactor.toFixed(3)}, slowDur=${pStop?.slowDuration.toFixed(2)}/${expSlowDur.toFixed(2)}`
+        );
+
+        // MR3: 쓰러진 고목 2곳(각 650G) 개척 → 가로수 그늘 명당(공속 +10%) 개방
+        game.coins = 1400;
+        game.updateHUD();
+        game.handleTileClick(4, 4);
+        const c1 = game.clearObstacle();
+        game.handleTileClick(9, 5);
+        const c2 = game.clearObstacle();
+        const shade1 = game.getActiveSpecialSpot(4, 4);
+        const shade2 = game.getActiveSpecialSpot(9, 5);
+        game.coins = 1000;
+        const apNorm = game.tryPlaceTower(1, 7, 'apple', { silent: true }).tower;
+        const apShade = game.tryPlaceTower(4, 4, 'apple', { silent: true }).tower;
+        const shadeRateDelta = (apShade.getEffectiveFireRate() - apNorm.getEffectiveFireRate()) / TOWERS.apple.levels[0].fireRate;
+        assert(
+          'MR3_2_fallen_trees_650g_clear_and_shade_10pct_rate',
+          c1.ok && c2.ok && shade1 && shade1.type === 'shade' && shade2 && shade2.type === 'shade' &&
+            Math.abs(shadeRateDelta - 0.10) <= 0.015,
+          `c1=${c1.ok}, c2=${c2.ok}, shadeRate=+${Math.round(shadeRateDelta * 100)}%`
+        );
+
+        // MR4: 지휘관 근접 시 타워 정보 자동 팝업/인스펙터 전환 비활성화 + 115px 오라 버프 정상 유지 확인
+        game.selectedTower = null;
+        game.updateInspector();
+        game.player.x = apShade.x + 12;
+        game.player.y = apShade.y;
+        game.updatePlayer(0.05);
+        game.update(0.05);
+        const noAutoProx = game.proximityTower === null && game.selectedTower === null && game.selectedByProximity === false;
+        const inspHidden = game.el.inspBox ? game.el.inspBox.classList.contains('hidden') : true;
+        // 115px 지휘관 오라 버프 자체는 정상 적용되는지 확인
+        const cmd = game.getCommander();
+        const cmdP = (cmd && cmd.passive) || {};
+        const auraApplied = Boolean(
+          (cmdP.dmgBuff && apShade.commanderDmgBuff === cmdP.dmgBuff) ||
+          (cmdP.fireRateBuff && apShade.commanderBuff === cmdP.fireRateBuff) ||
+          (cmdP.rangeBuff && apShade.commanderRangeBuff === cmdP.rangeBuff)
+        );
+        assert(
+          'MR4_proximity_info_disabled_and_commander_115px_aura_active',
+          noAutoProx && inspHidden && auraApplied,
+          `noAutoProx=${noAutoProx}, inspHidden=${inspHidden}, auraApplied=${auraApplied}`
+        );
+      } else if (stage === 'unilam_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         game.simMode = false;

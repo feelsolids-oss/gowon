@@ -1878,6 +1878,21 @@
         ctx.arc(11, -5, 4, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+
+        // 낙엽 더미 옵션 (부귀 모래재 메타세쿼이아길 고목 & 낙엽 더미)
+        if (obs.autumnLeaves) {
+          const leaves = [
+            [-14, 11, '#ea580c'], [-6, 13, '#f59e0b'], [4, 11, '#dc2626'],
+            [14, 9, '#f97316'], [-18, 4, '#d97706'], [16, -2, '#ef4444'],
+            [0, -10, '#f59e0b'], [-9, -8, '#ea580c'],
+          ];
+          for (const [lx, ly, col] of leaves) {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.ellipse(cx + lx, cy + ly, 4.2, 2.3, lx * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       } else if (theme === 'brush') {
         // 우거진 수풀 장애물
         const clusters = [
@@ -2139,6 +2154,7 @@
       this.drawSpecialSpots(ctx, state);
       this.drawHoverPreview(ctx, state);
       this.drawTowerAuras(ctx, state);
+      this.drawCommanderAura(ctx, state);
       this.drawStartAndGoal(ctx, state);
 
       // 3. Y-정렬 2.5D 랜드마크(폴백 시)·타워·적·수호대장
@@ -2207,7 +2223,6 @@
       this.drawSkillOverlays(ctx, state);
       this.drawFloatingTexts(ctx, state);
       this.drawSpotHoverTooltip(ctx, state);
-      this.drawProximityCard(ctx, state);
     }
 
     // 동적 바람에 흔들리는 잔디 포인트만 렌더링 (정적 지형은 오프스크린 캐시 사용)
@@ -4149,6 +4164,76 @@
           ctx.restore();
         }
       }
+    }
+
+    // 지휘관 실제 패시브 오라(반경 115px) 뚜렷한 시각화 + 범위 내 버프 아군 타워 발밑 하이라이트
+    drawCommanderAura(ctx, state) {
+      if (state.inLobby || !state.player) return;
+      const p = state.player;
+      const t = state.time || 0;
+      const auraRgb = p.auraRgba || '255, 214, 72';
+      const auraR = 115;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 3.6);
+
+      ctx.save();
+      // 1. 115px 반경 그라데이션 필드 (가장자리 림이 은은하게 빛나 범위를 한눈에 파악)
+      const g = ctx.createRadialGradient(p.x, p.y, 12, p.x, p.y, auraR);
+      g.addColorStop(0, `rgba(${auraRgb}, ${0.14 + pulse * 0.05})`);
+      g.addColorStop(0.72, `rgba(${auraRgb}, ${0.07 + pulse * 0.03})`);
+      g.addColorStop(0.94, `rgba(${auraRgb}, ${0.18 + pulse * 0.07})`);
+      g.addColorStop(1, `rgba(${auraRgb}, 0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. 선명한 외곽 오라 링
+      ctx.strokeStyle = `rgba(${auraRgb}, ${0.68 + pulse * 0.24})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, auraR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 3. 천천히 회전하는 내부 전술 점선 링
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(t * 0.42);
+      ctx.strokeStyle = `rgba(${auraRgb}, ${0.48 + pulse * 0.18})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR - 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 4. 외곽 궤도 빛 입자 4개
+      for (let i = 0; i < 4; i++) {
+        const a = t * 0.9 + (i * Math.PI) / 2;
+        const ox = p.x + Math.cos(a) * auraR;
+        const oy = p.y + Math.sin(a) * auraR;
+        ctx.fillStyle = `rgba(${auraRgb}, 0.92)`;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 5. 오라 반경(115px) 안에 들어와 지휘 버프를 받는 아군 타워 발밑 강조 링
+      if (Array.isArray(state.towers)) {
+        for (const tw of state.towers) {
+          if (Math.hypot(tw.x - p.x, tw.y - p.y) > auraR) continue;
+          ctx.strokeStyle = `rgba(${auraRgb}, ${0.72 + pulse * 0.22})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(tw.x, tw.y + 14, 24 + pulse * 1.5, 10.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
 
     getSmoothAngle(tower) {
@@ -6839,29 +6924,8 @@
     // 자유 활보 중앙 지휘관 '힙망이' 렌더링 (스프라이트 시트 애니메이션 + 스킬/지휘 오라 + 폴백)
     drawPlayer(ctx, p, state) {
       const time = state.time;
-      const prox = state.proximityTower;
       const inSkill = Boolean(p.skillPose && p.skillPoseTimer > 0);
-      const isCommanding = !inSkill && !p.moving && Boolean(prox);
-
-      // 근접한 타워와 부드러운 연결 점선 & 하이라이트 링
-      if (prox) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(245, 179, 26, 0.78)';
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y + 6);
-        ctx.lineTo(prox.x, prox.y + 8);
-        ctx.stroke();
-
-        ctx.setLineDash([]);
-        ctx.strokeStyle = 'rgba(255, 200, 56, 0.88)';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.ellipse(prox.x, prox.y + 14, 26 + Math.sin(time * 5) * 1.5, 12, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
+      const isCommanding = false;
 
       // 클릭 이동 목적지 마커
       if (p.targetX !== null && p.targetY !== null) {
@@ -6878,16 +6942,16 @@
       ctx.save();
       ctx.translate(p.x, p.y);
 
-      // 1. 발밑 지휘관 고유 테마 오라 (타워 근처 지휘 오라 / 액티브 궁극기 발동 이펙트)
+      // 1. 발밑 지휘관 고유 테마 오라 (전 지휘관 상시 뚜렷하게 표시 + 궁극기 발동 시 확장 이펙트)
       const auraRgb = p.auraRgba || '255, 214, 72';
       if (inSkill) {
         const prog = Math.max(0, Math.min(1, p.skillPoseTimer / 1.5));
         const pulse = 0.5 + 0.5 * Math.sin(time * 12);
         const isSpa = p.skillPose === 'spa';
-        const auraR = 36 + pulse * 8;
+        const auraR = 40 + pulse * 8;
         const grad = ctx.createRadialGradient(0, 6, 4, 0, 6, auraR);
-        grad.addColorStop(0, isSpa ? `rgba(${auraRgb}, 0.62)` : 'rgba(102, 224, 255, 0.52)');
-        grad.addColorStop(0.65, isSpa ? `rgba(${auraRgb}, 0.26)` : 'rgba(255, 214, 78, 0.24)');
+        grad.addColorStop(0, isSpa ? `rgba(${auraRgb}, 0.72)` : 'rgba(102, 224, 255, 0.58)');
+        grad.addColorStop(0.65, isSpa ? `rgba(${auraRgb}, 0.32)` : 'rgba(255, 214, 78, 0.28)');
         grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -6895,53 +6959,43 @@
         ctx.fill();
 
         ctx.strokeStyle = isSpa
-          ? `rgba(${auraRgb}, ${0.55 + prog * 0.45})`
-          : `rgba(128, 232, 255, ${0.45 + prog * 0.5})`;
-        ctx.lineWidth = 2.6;
+          ? `rgba(${auraRgb}, ${0.65 + prog * 0.35})`
+          : `rgba(128, 232, 255, ${0.55 + prog * 0.45})`;
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.ellipse(0, 12, 28 + (1 - prog) * 16, 12 + (1 - prog) * 7, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 12, 30 + (1 - prog) * 18, 13 + (1 - prog) * 8, 0, 0, Math.PI * 2);
         ctx.stroke();
-      } else if (isCommanding || p.id !== 'hipmangi') {
-        // 지휘관 고유 색상 패시브 원형 오라
+      } else {
+        // 전 지휘관 공통 발밑 선명한 시그니처 오라 + 회전 링
         const pulse = 0.5 + 0.5 * Math.sin(time * 4.5);
-        const cg = ctx.createRadialGradient(0, 13, 3, 0, 13, isCommanding ? 32 : 25);
-        cg.addColorStop(0, `rgba(${auraRgb}, ${(isCommanding ? 0.40 : 0.24) + pulse * 0.12})`);
-        cg.addColorStop(0.7, `rgba(${auraRgb}, ${(isCommanding ? 0.18 : 0.10) + pulse * 0.06})`);
+        const cg = ctx.createRadialGradient(0, 13, 3, 0, 13, 34);
+        cg.addColorStop(0, `rgba(${auraRgb}, ${0.46 + pulse * 0.14})`);
+        cg.addColorStop(0.7, `rgba(${auraRgb}, ${0.20 + pulse * 0.08})`);
         cg.addColorStop(1, `rgba(${auraRgb}, 0)`);
         ctx.fillStyle = cg;
         ctx.beginPath();
-        ctx.ellipse(0, 14, isCommanding ? 32 : 25, isCommanding ? 14 : 11, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 14, 34, 15, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        if (isCommanding) {
-          ctx.save();
-          ctx.translate(0, 14);
-          ctx.scale(1, 0.45);
-          ctx.rotate(time * 1.5);
-          ctx.strokeStyle = `rgba(${auraRgb}, ${0.78 + pulse * 0.2})`;
-          ctx.lineWidth = 2.4;
-          ctx.setLineDash([7, 5]);
-          ctx.beginPath();
-          ctx.arc(0, 0, 24, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
+        ctx.save();
+        ctx.translate(0, 14);
+        ctx.scale(1, 0.45);
+        ctx.rotate(time * 1.4);
+        ctx.strokeStyle = `rgba(${auraRgb}, ${0.80 + pulse * 0.18})`;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
-      // 2. 발밑 그림자 & 탐색 링
+      // 2. 발밑 그림자
       ctx.fillStyle = 'rgba(26, 40, 20, 0.28)';
       ctx.beginPath();
       ctx.ellipse(2, 15, inSkill ? 20 : 15, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
-
-      if (!isCommanding && !inSkill) {
-        ctx.strokeStyle = prox ? 'rgba(245, 179, 26, 0.58)' : 'rgba(95, 184, 91, 0.34)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(0, 14.5, 18.5, 8, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
 
       // 3. 힙망이 스프라이트 프레임 선택
       let frameName = 'front_idle';

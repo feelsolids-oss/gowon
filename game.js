@@ -406,10 +406,15 @@
     }
 
     getDebuffDurationMult() {
-      // 밸런스 안전장치: 디버프/감속 지속시간 버프 합연산(+) 고정
+      // 밸런스 안전장치: 디버프/감속 지속시간 & 감속/스턴 효율 버프 합연산(+) 고정
       const spotDebuff = (this.spotBuff && this.spotBuff.debuffDurationBonus) || 0;
+      const spotCc = (this.spotBuff && this.spotBuff.ccEfficiencyBonus) || 0;
       const resDebuffAdd = (this.researchDebuffDurMult || 1) - 1;
-      return 1 + resDebuffAdd + spotDebuff;
+      return 1 + resDebuffAdd + spotDebuff + spotCc;
+    }
+
+    getCcEfficiencyBonus() {
+      return (this.spotBuff && this.spotBuff.ccEfficiencyBonus) || 0;
     }
 
     getBaseUpgradeCost() {
@@ -9202,6 +9207,13 @@
       const projSpeed = stats.projSpeed || 460;
 
       const debuffDurMult = typeof tower.getDebuffDurationMult === 'function' ? tower.getDebuffDurationMult() : 1;
+      const ccEffBonus = typeof tower.getCcEfficiencyBonus === 'function' ? tower.getCcEfficiencyBonus() : 0;
+      const effSlowFactor = stats.slowFactor && stats.slowFactor < 1
+        ? Math.max(0.18, 1 - (1 - stats.slowFactor) * (1 + ccEffBonus))
+        : (stats.slowFactor || 0);
+      const effStunChance = stats.stunChance
+        ? Math.min(0.95, stats.stunChance * (1 + ccEffBonus))
+        : 0;
 
       this.projectiles.push({
         x: tower.x + (dx / dist) * 14,
@@ -9217,9 +9229,9 @@
         tower,
         towerType: tower.type,
         splash: tower.getEffectiveSplash(),
-        slowFactor: stats.slowFactor || 0,
+        slowFactor: effSlowFactor,
         slowDuration: (stats.slowDuration || 0) * debuffDurMult,
-        stunChance: stats.stunChance || 0,
+        stunChance: effStunChance,
         stunDuration: (stats.stunDuration || 0) * debuffDurMult,
         leadPierce: Boolean(stats.leadPierce),
         armorPierce: Boolean(stats.armorPierce),
@@ -9290,41 +9302,9 @@
       p.x = Math.max(22, Math.min(CONST.WIDTH - 22, p.x));
       p.y = Math.max(26, Math.min(CONST.HEIGHT - 22, p.y));
 
-      // 주변 타워 근접 감지 (진입 76px / 이탈 92px 히스테리시스)
-      let nearest = null;
-      let nearestDist = Infinity;
-      for (const t of this.towers) {
-        const d = Math.hypot(t.x - p.x, t.y - p.y);
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearest = t;
-        }
-      }
-
-      const prevProx = this.proximityTower;
-      const enterR = 76;
-      const exitR = 92;
-
-      if (nearest && nearestDist <= enterR) {
-        this.proximityTower = nearest;
-      } else if (prevProx && this.towers.includes(prevProx) && Math.hypot(prevProx.x - p.x, prevProx.y - p.y) <= exitR) {
-        this.proximityTower = prevProx;
-      } else {
-        this.proximityTower = null;
-      }
-
-      // 배치 모드가 아닐 때 근처 유닛 상세내용을 우측 인스펙터에도 자동 연동
-      if (!this.placingType) {
-        if (this.proximityTower && this.proximityTower !== prevProx) {
-          this.selectedTower = this.proximityTower;
-          this.selectedByProximity = true;
-          this.updateInspector();
-        } else if (!this.proximityTower && prevProx && this.selectedByProximity) {
-          this.selectedTower = null;
-          this.selectedByProximity = false;
-          this.updateInspector();
-        }
-      }
+      // 근접 시 자동 타워 정보 팝업/인스펙터 전환 비활성화 (클릭 시에만 타워 정보 확인)
+      this.proximityTower = null;
+      this.selectedByProximity = false;
     }
 
     update(dt) {
