@@ -6894,6 +6894,15 @@
       this.startNextWave(true);
     }
 
+    getUpcomingSpawnPathIndices(waveNum) {
+      const numPaths = this.paths && this.paths.length > 0 ? this.paths.length : 1;
+      if (numPaths <= 1) return [0];
+      if (this.mapDef && this.mapDef.id === 'crossroads' && waveNum <= 3) {
+        return [0]; // 1~3웨이브: 초반 골드 부족 억까 방지를 위해 좌측 상단 단일 입구만 활성화
+      }
+      return Array.from({ length: numPaths }, (_, i) => i);
+    }
+
     startNextWave(isFromSkip = false) {
       if (this.inLobby || !this.started || this.gameOver) return;
       if (!isFromSkip && this.waveActive) return;
@@ -6936,8 +6945,9 @@
       const queue = [];
       let cursor = 0.2;
       const baseHpScale = (1 + (this.wave - 1) * 0.11) * diff.hpMult;
-      const numPaths = this.paths && this.paths.length > 0 ? this.paths.length : 1;
-      let laneCursor = (this.wave - 1) % numPaths;
+      const activeLanes = this.getUpcomingSpawnPathIndices(this.wave);
+      const numActiveLanes = activeLanes.length;
+      let laneCursor = (this.wave - 1) % numActiveLanes;
 
       for (const g of spawnGroups) {
         cursor += g.delay || 0;
@@ -6956,7 +6966,7 @@
           ? Math.max(g.interval || 0.5, (enemyDef && enemyDef.minSpreadInterval) || 0.95)
           : g.interval;
         for (let i = 0; i < g.count; i++) {
-          const pathIndex = numPaths > 1 ? laneCursor % numPaths : 0;
+          const pathIndex = numActiveLanes > 1 ? activeLanes[laneCursor % numActiveLanes] : activeLanes[0];
           laneCursor += 1;
           queue.push({
             time: cursor,
@@ -6965,8 +6975,8 @@
             speedScale,
             pathIndex,
           });
-          // 분산 질주 러너는 넓은 간격을 유지하고, 그 외 이중 경로(교차로)는 교차 출현 조율
-          cursor += !isSpreadRunner && numPaths > 1 && i % 2 === 0 && i + 1 < g.count ? effInterval * 0.35 : effInterval;
+          // 분산 질주 러너는 넓은 간격을 유지하고, 그 외 이중 경로(교차로 4W+)는 교차 출현 조율
+          cursor += !isSpreadRunner && numActiveLanes > 1 && i % 2 === 0 && i + 1 < g.count ? effInterval * 0.35 : effInterval;
         }
       }
 

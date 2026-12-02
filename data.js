@@ -22,23 +22,51 @@
     return pts;
   }
 
+  // 부드러운 3차 베지어 곡선 웨이포인트 샘플러 (로터리 진입·진출 곡선 동선용)
+  function buildCubicBezier(p0, p1, p2, p3, steps = 10) {
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      const x =
+        mt * mt * mt * p0[0] +
+        3 * mt * mt * t * p1[0] +
+        3 * mt * t * t * p2[0] +
+        t * t * t * p3[0];
+      const y =
+        mt * mt * mt * p0[1] +
+        3 * mt * mt * t * p1[1] +
+        3 * mt * t * t * p2[1] +
+        t * t * t * p3[1];
+      pts.push([Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
+    }
+    return pts;
+  }
+
+  // 진안읍 중앙 로터리: Y자형 회전 합류 곡선 동선 (좌측 상단 & 우측 상단 → 중앙 로터리 반시계 합류 회전 → 하단 중앙 출구)
+  const ROTARY_CX = 7;
+  const ROTARY_CY = 4.5;
+  const ROTARY_R = 1.9;
+  const ROTARY_EXIT_CURVE = buildCubicBezier(
+    [7.0, 6.4],
+    [7.55, 7.2],
+    [6.45, 8.05],
+    [7.0, 8.9],
+    8
+  );
+
+  // Path A (좌측 상단 입구 → 곡선 진입 → 로터리 200°→-270° 반시계 회전 → 하단 중앙 출구, 약 1,560px)
   const ROTARY_PATH_A = [
-    [-0.5, 2],
-    [2, 2],
-    [2, 4.5],
-    ...buildRotaryArc(7, 4.5, 2.25, 180, -90, 15),
-    [7, 1],
-    [11, 1],
-    [11, 2],
-    [14, 2],
+    ...buildCubicBezier([-0.3, 1.1], [2.5, 0.55], [5.65, 2.05], [5.215, 3.85], 10).slice(0, -1),
+    ...buildRotaryArc(ROTARY_CX, ROTARY_CY, ROTARY_R, 200, -270, 12).slice(0, -1),
+    ...ROTARY_EXIT_CURVE,
   ];
 
+  // Path B (우측 상단 입구 → 곡선 진입 → 로터리 -75°→-630° 반시계 회전 → 하단 중앙 출구, 약 1,685px)
   const ROTARY_PATH_B = [
-    [7, 9.5],
-    ...buildRotaryArc(7, 4.5, 2.25, 90, -360, 15),
-    [11, 4.5],
-    [11, 7],
-    [14, 7],
+    ...buildCubicBezier([14.3, 1.3], [11.8, 1.1], [9.45, 2.75], [7.492, 2.665], 10).slice(0, -1),
+    ...buildRotaryArc(ROTARY_CX, ROTARY_CY, ROTARY_R, -75, -630, 12).slice(0, -1),
+    ...ROTARY_EXIT_CURVE,
   ];
 
   // 전북특별자치도 진안군 대표 관광지 3종 맵 (+ 고지대 Cliff 타일)
@@ -530,7 +558,7 @@
     crossroads: {
       id: 'crossroads',
       name: '진안읍 중앙 로터리',
-      subtitle: '회전교차로 이중경로 · 중앙 교통섬을 중심으로 반시계 회전!',
+      subtitle: 'Y자형 회전교차로 합류 동선 · 중앙 교통섬을 중심으로 반시계 회전!',
       badge: '특수 · 로터리',
       badgeClass: 'special',
       icon: '🔄',
@@ -539,7 +567,7 @@
       isCrossroads: true,
       isRotary: true,
       crossroadsCenter: [7, 4.5],
-      rotaryRadius: 2.25,
+      rotaryRadius: 1.9,
       theme: {
         grassA: '#bddc9a',
         grassB: '#b2d38e',
@@ -550,7 +578,7 @@
       },
       startCoins: 210,
       startLives: 20,
-      // Path A(서쪽 입구→로터리 반시계 270°→북쪽 출구→동북 기지A) & Path B(남쪽 입구→로터리 반시계 450°→동쪽 출구→동남 기지B)
+      // Path A(좌측 상단→중앙 로터리 반시계 회전→하단 출구) & Path B(우측 상단→중앙 로터리 반시계 회전→하단 출구)
       paths: [ROTARY_PATH_A, ROTARY_PATH_B],
       waypoints: ROTARY_PATH_A,
       // 중앙 원형 교통섬 내부 360° 화력 집중 명당 고지대 4칸
@@ -565,16 +593,16 @@
       decor: [
         { type: 'rotary', col: 7, row: 4 },
         { type: 'rotary', col: 7, row: 5 },
-        { type: 'cherry', col: 0, row: 0 },
-        { type: 'cherry', col: 13, row: 0 },
+        { type: 'cherry', col: 0, row: 4 },
+        { type: 'cherry', col: 14, row: 4 },
         { type: 'pine', col: 0, row: 9 },
         { type: 'pine', col: 14, row: 9 },
-        { type: 'rock', col: 0, row: 5 },
-        { type: 'rock', col: 14, row: 4 },
-        { type: 'bush', col: 3, row: 0 },
-        { type: 'bush', col: 11, row: 0 },
+        { type: 'rock', col: 1, row: 6 },
+        { type: 'rock', col: 13, row: 6 },
+        { type: 'bush', col: 4, row: 8 },
+        { type: 'bush', col: 10, row: 8 },
         { type: 'flower', col: 3, row: 7, color: '#ffd166' },
-        { type: 'flower', col: 10, row: 8, color: '#ff9eb8' },
+        { type: 'flower', col: 11, row: 7, color: '#ff9eb8' },
       ],
     },
   };
@@ -2898,9 +2926,9 @@
       { id: 'mid_hidden', label: '👻 중반 은신 웨이브', tone: 'hidden', tip: '은신 적이 커브를 몰래 빠져나가지 못하도록 입구 쪽에 은신 감지 타워를 두세요.' },
     ],
     crossroads: [
-      { id: 'multi_lane', label: '🔀 교차로 다중 경로', tone: 'multi', tip: '서쪽·남쪽 2개 경로에서 적이 동시에 진입합니다! 중앙 로터리 교통섬(고지대)에 사거리 긴 타워를 집중하세요.' },
-      { id: 'swarm_wave', label: '🌊 동시 다발 군집', tone: 'swarm', tip: '양쪽 라인 화력이 분산되기 쉽습니다. B 광역·둔화 타워와 연구소 [든든한 보급 / 속사 진형]으로 초반을 버티세요.' },
-      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: '중앙 로터리 회전 구간에서 C 관통 타워 + 서포트 오라 + 마스터 특성 2슬롯을 조합해 극딜을 뽑아내세요.' },
+      { id: 'multi_lane', label: '🔀 Y자형 로터리 합류', tone: 'multi', tip: '1~3W는 좌측 상단 단일 입구, 4W부터 좌·우 상단 2곳에서 동시에 진입해 중앙 로터리에서 합류합니다!' },
+      { id: 'swarm_wave', label: '🌊 동시 다발 군집', tone: 'swarm', tip: '중앙 교통섬(고지대 4칸)과 하단 합류 목에 B 광역·둔화 타워를 두면 양쪽 진입로를 한꺼번에 제어할 수 있습니다.' },
+      { id: 'armor_boss', label: '🛡️ 중장갑 보스 출현', tone: 'armor', tip: '로터리를 1바퀴 이상 도는 구간에 C 관통·단일 딜러와 서포트 오라를 집중해 보스를 집중 타격하세요.' },
     ],
   };
 

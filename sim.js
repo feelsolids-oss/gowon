@@ -878,7 +878,74 @@
     };
 
     try {
-      if (stage === 'wave_traits') {
+      if (stage === 'rotary_remodel') {
+        const MAPS = window.JinanTD.MAPS;
+        const getAllPathPixelPoints = window.JinanTD.getAllPathPixelPoints;
+        const ptsList = getAllPathPixelPoints(MAPS.crossroads);
+        const calcLen = (pts) => {
+          let sum = 0;
+          for (let i = 0; i < pts.length - 1; i++) {
+            sum += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+          }
+          return Math.round(sum);
+        };
+        const lenA = calcLen(ptsList[0]);
+        const lenB = calcLen(ptsList[1]);
+        const oldRef = 1655;
+        const pctA = Math.round((lenA / oldRef) * 1000) / 10;
+        const pctB = Math.round((lenB / oldRef) * 1000) / 10;
+        const sA = ptsList[0][0];
+        const sB = ptsList[1][0];
+        const eA = ptsList[0][ptsList[0].length - 1];
+        const eB = ptsList[1][ptsList[1].length - 1];
+        const converged = Math.hypot(eA.x - eB.x, eA.y - eB.y) < 2 && eA.y > 520;
+        assert(
+          'RR1_y_rotary_geometry_and_90_105_length',
+          sA.x < 100 && sA.y < 150 && sB.x > 800 && sB.y < 150 && converged && pctA >= 90 && pctA <= 105 && pctB >= 90 && pctB <= 105,
+          `lenA=${lenA}px (${pctA}%), lenB=${lenB}px (${pctB}%), startA=(${sA.x},${sA.y}), startB=(${sB.x},${sB.y}), end=(${eA.x},${eA.y})`
+        );
+
+        // RR2: 촘촘한 곡선 웨이포인트 & 중앙 교통섬 고지대 4칸 모두 배치 가능
+        game.simMode = true;
+        game.selectedMapId = 'crossroads';
+        game.selectedDifficultyId = 'easy';
+        game.resetState('crossroads');
+        const islandTiles = [[6, 4], [8, 4], [6, 5], [8, 5]];
+        const allPlaceable = islandTiles.every(([c, r]) => game.canPlaceAt(c, r, 'apple'));
+        assert(
+          'RR2_smooth_curves_and_4_island_cliffs_placeable',
+          ptsList[0].length >= 45 && ptsList[1].length >= 45 && allPlaceable,
+          `ptsA=${ptsList[0].length}, ptsB=${ptsList[1].length}, allIslandPlaceable=${allPlaceable}`
+        );
+
+        // RR3: 1~3W 단일 입구(Path 0) 스폰 제어, 4W+ 양쪽 입구 혼합
+        const laneCheck = {};
+        for (const w of [1, 2, 3, 4]) {
+          game.resetState('crossroads');
+          game.started = true;
+          game.inLobby = false;
+          game.wave = w - 1;
+          game.startNextWave(false);
+          const q = game.activeSpawners[0] ? game.activeSpawners[0].queue : [];
+          laneCheck[`W${w}`] = [...new Set(q.map((x) => x.pathIndex))].sort();
+        }
+        assert(
+          'RR3_1_3w_single_lane_and_4w_dual_lane',
+          JSON.stringify(laneCheck.W1) === '[0]' &&
+            JSON.stringify(laneCheck.W2) === '[0]' &&
+            JSON.stringify(laneCheck.W3) === '[0]' &&
+            JSON.stringify(laneCheck.W4) === '[0,1]',
+          JSON.stringify(laneCheck)
+        );
+
+        // RR4: 리모델링된 crossroads에서 5병과 정석 덱 이지 완주 밸런스 검증
+        const simRes = run('five_family', { map: 'crossroads', diff: 'easy', seed: 12345 });
+        assert(
+          'RR4_crossroads_easy_balance_clears',
+          simRes.cleared === true && !simRes.nanDetected && !simRes.timedOut,
+          `cleared=${simRes.cleared}, W${simRes.wave}/${simRes.maxWaves}, lives=${simRes.lives}/${simRes.maxLives}`
+        );
+      } else if (stage === 'wave_traits') {
         const ENEMIES = window.JinanTD.ENEMIES;
         const getWaveDef = window.JinanTD.getWaveDef;
         game.simMode = true;

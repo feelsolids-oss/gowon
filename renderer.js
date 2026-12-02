@@ -1526,12 +1526,11 @@
         ctx.restore();
       }
 
-      // 4. 동·서·남·북 4방향 진입·진출로 횡단보도 & 양보선(▽▽▽)
+      // 4. Y자형 3방향 진입·진출로 횡단보도 & 양보선(▽▽▽)
       const spokes = [
-        { deg: 180, isEntry: true },  // 서쪽 입구 (Path A)
-        { deg: 90, isEntry: true },   // 남쪽 입구 (Path B)
-        { deg: 0, isEntry: false },   // 동쪽 출구 (Path B)
-        { deg: -90, isEntry: false }, // 북쪽 출구 (Path A)
+        { deg: 200, isEntry: true },  // 좌측 상단 입구 (Path A)
+        { deg: -75, isEntry: true },  // 우측 상단 입구 (Path B)
+        { deg: 90, isEntry: false },  // 하단 중앙 합류 출구 (공용)
       ];
       for (const sp of spokes) {
         const rad = (sp.deg * Math.PI) / 180;
@@ -3007,15 +3006,22 @@
       const mapId = state.mapDef.id;
 
       // 1. 각 경로 입구 표지판
-      const { HEIGHT } = window.JinanTD.CONST;
+      const { WIDTH, HEIGHT } = window.JinanTD.CONST;
       validPaths.forEach((pts, idx) => {
         const start = pts[0];
         const next = pts[1];
         const fromTop = start.y < 10 && next.y > start.y;
         const fromBottom = start.y > HEIGHT - 10 && next.y < start.y;
-        const sx = fromTop ? start.x : fromBottom ? start.x - 38 : Math.max(20, start.x + 28);
+        const fromRight = start.x > WIDTH - 45 && next.x < start.x;
+        const sx = fromTop
+          ? start.x
+          : fromBottom
+            ? start.x - 38
+            : fromRight
+              ? Math.min(WIDTH - 24, start.x - 24)
+              : Math.max(24, start.x + 24);
         const sy = fromTop ? 34 : fromBottom ? HEIGHT - 12 : start.y;
-        const arrow = fromTop ? ' ▼' : fromBottom ? ' ▲' : ' ▶';
+        const arrow = fromTop ? ' ▼' : fromBottom ? ' ▲' : fromRight ? ' ◀' : ' ▶';
         const signText = isMulti ? `${labels[idx] || idx + 1}${arrow}` : 'IN ▶';
 
         ctx.save();
@@ -3038,13 +3044,113 @@
         ctx.restore();
       });
 
-      // 2. 각 경로 출구(기지) 명소 건축물
+      // 2. 각 경로 출구(기지) 명소 건축물 (Y자형 합류로 동일 출구이면 1채만 깔끔하게 렌더링)
+      const uniqueEnds = [];
       validPaths.forEach((pts, idx) => {
         const end = pts[pts.length - 1];
-        const hx = end.x - 10 + shake;
-        const hy = end.y;
-        this.drawGoalHouse(ctx, hx, hy, goalType, state.time, isMulti ? `기지 ${labels[idx] || idx + 1}` : null, mapId);
+        if (!uniqueEnds.some((u) => Math.hypot(u.end.x - end.x, u.end.y - end.y) < 20)) {
+          uniqueEnds.push({ end, idx });
+        }
       });
+      const showMultiLabel = uniqueEnds.length > 1;
+      uniqueEnds.forEach(({ end, idx }) => {
+        const isBottomCenter = end.y > HEIGHT - 90 && Math.abs(end.x - WIDTH / 2) < 90;
+        const hx = (isBottomCenter ? end.x : end.x - 10) + shake;
+        const hy = isBottomCenter ? Math.min(HEIGHT - 36, end.y) : end.y;
+        this.drawGoalHouse(ctx, hx, hy, goalType, state.time, showMultiLabel ? `기지 ${labels[idx] || idx + 1}` : null, mapId);
+      });
+
+      // 3. 진안읍 중앙 로터리 전용: 웨이브 시작 전 대기 시간 입구 스폰 예고 경고 화살표·해골 배지
+      if (
+        state.mapDef &&
+        state.mapDef.id === 'crossroads' &&
+        !state.waveActive &&
+        !state.gameOver &&
+        typeof state.hasNextWave === 'function' &&
+        state.hasNextWave()
+      ) {
+        this.drawCrossroadsEntranceWarnings(ctx, state, validPaths);
+      }
+    }
+
+    drawCrossroadsEntranceWarnings(ctx, state, validPaths) {
+      const { WIDTH, HEIGHT } = window.JinanTD.CONST;
+      const nextWave = (state.wave || 0) + 1;
+      const activeLanes = typeof state.getUpcomingSpawnPathIndices === 'function'
+        ? state.getUpcomingSpawnPathIndices(nextWave)
+        : [0];
+      const pulse = 0.5 + 0.5 * Math.sin((state.time || 0) * 6.5);
+      const bounce = Math.sin((state.time || 0) * 7.2) * 5;
+
+      for (const laneIdx of activeLanes) {
+        const pts = validPaths[laneIdx];
+        if (!pts || pts.length < 2) continue;
+        const p0 = pts[0];
+        const p1 = pts[Math.min(2, pts.length - 1)];
+        const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        const fromRight = p0.x > WIDTH * 0.5;
+        const wx = fromRight ? WIDTH - 54 : 54;
+        const wy = Math.max(54, Math.min(HEIGHT - 54, p0.y + 8));
+
+        ctx.save();
+        // 깜빡이는 외부 경고 파동 링
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.32 + pulse * 0.52})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 19 + pulse * 8, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 붉은 해골 경고 원형 배지
+        ctx.fillStyle = `rgba(185, 28, 28, ${0.84 + pulse * 0.16})`;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '700 15px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('💀', wx, wy + 1);
+
+        // 진입 방향을 가리키는 통통 튀는 경고 화살표
+        const ax = wx + Math.cos(ang) * (30 + bounce);
+        const ay = wy + Math.sin(ang) * (30 + bounce);
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(ang);
+        ctx.fillStyle = `rgba(253, 224, 71, ${0.75 + pulse * 0.25})`;
+        ctx.strokeStyle = '#991b1b';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(11, 0);
+        ctx.lineTo(-5, -8);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-5, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 상단 예고 텍스트 필
+        const label = activeLanes.length > 1 ? `⚠️ W${nextWave} 양쪽 진입!` : `⚠️ W${nextWave} 입구 진입`;
+        ctx.font = '800 10px "Noto Sans KR", sans-serif';
+        const tw = ctx.measureText(label).width + 12;
+        const lx = Math.max(tw / 2 + 6, Math.min(WIDTH - tw / 2 - 6, wx));
+        const ly = wy + 27;
+        ctx.fillStyle = `rgba(127, 29, 29, ${0.86 + pulse * 0.12})`;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.4;
+        roundRectPath(ctx, lx - tw / 2, ly - 9, tw, 18, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef9c3';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx, ly + 0.5);
+        ctx.restore();
+      }
     }
 
     drawGoalHouse(ctx, hx, hy, goalType, time, customLabel = null, mapId = null) {
