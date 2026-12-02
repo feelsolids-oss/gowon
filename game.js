@@ -480,6 +480,12 @@
       this.paused = false;
       this.pausedByRotate = false;
       this.bookOpen = false;
+      this.helpOpen = false;
+      this.activeHelpTab = 'controls';
+      this._pausedBeforeHelp = false;
+      this._pauseOverlayWasOpenBeforeHelp = false;
+      this.smartDeckPickerOpen = false;
+      this._smartDeckTipText = '';
       this.gameOver = false;
       this.endlessMode = false;
       this.speedMult = 1;
@@ -1445,6 +1451,10 @@
         blitzToggleCard: document.getElementById('blitz-toggle-card'),
         btnBlitzToggle: document.getElementById('btn-blitz-toggle'),
         btnLobbyBook: document.getElementById('btn-lobby-book'),
+        btnLobbyHelp: document.getElementById('btn-lobby-help'),
+        btnSmartDeckToggle: document.getElementById('btn-smart-deck-toggle'),
+        smartDeckPicker: document.getElementById('smart-deck-picker'),
+        smartDeckTip: document.getElementById('smart-deck-tip'),
         btnAuthOpen: document.getElementById('btn-auth-open'),
         authOverlay: document.getElementById('auth-overlay'),
         btnCloseAuth: document.getElementById('btn-close-auth'),
@@ -1543,6 +1553,12 @@
         btnAuto: document.getElementById('btn-auto'),
         btnSpeed: document.getElementById('btn-speed'),
         btnPause: document.getElementById('btn-pause'),
+        btnHudHelp: document.getElementById('btn-hud-help'),
+        btnPauseHelp: document.getElementById('btn-pause-help'),
+        helpOverlay: document.getElementById('help-overlay'),
+        btnCloseHelp: document.getElementById('btn-close-help'),
+        helpContent: document.getElementById('help-content'),
+        helpPauseNote: document.getElementById('help-pause-note'),
         btnAudioSettings: document.getElementById('btn-audio-settings'),
         audioSettingsPopover: document.getElementById('audio-settings-popover'),
         btnAudioPopClose: document.getElementById('btn-audio-pop-close'),
@@ -2134,6 +2150,16 @@
           }
           chip.textContent = `${meta.name} ${cnt}`;
           this.el.lobbyDeckTags.appendChild(chip);
+        }
+      }
+
+      if (this.el.smartDeckTip) {
+        if (this._smartDeckTipText) {
+          this.el.smartDeckTip.textContent = this._smartDeckTipText;
+          this.el.smartDeckTip.classList.remove('hidden');
+        } else {
+          this.el.smartDeckTip.textContent = '';
+          this.el.smartDeckTip.classList.add('hidden');
         }
       }
 
@@ -3813,8 +3839,307 @@
         this.loadout.push(id);
       }
       this.sound.place();
+      this._smartDeckTipText = '';
       this.saveProfile();
       this.renderLobby();
+    }
+
+    toggleSmartDeckPicker(forceVal) {
+      const next = typeof forceVal === 'boolean' ? forceVal : !this.smartDeckPickerOpen;
+      this.smartDeckPickerOpen = next;
+      if (this.el.smartDeckPicker) {
+        this.el.smartDeckPicker.classList.toggle('hidden', !next);
+      }
+      if (this.el.btnSmartDeckToggle) {
+        this.el.btnSmartDeckToggle.classList.toggle('active', next);
+        this.el.btnSmartDeckToggle.setAttribute('aria-expanded', String(next));
+      }
+    }
+
+    getTowerMaxDps(id) {
+      const def = TOWERS[id];
+      if (!def || !Array.isArray(def.levels) || def.levels.length === 0 || def.isFarm || def.isSupport) return 0;
+      const top = def.levels[def.levels.length - 1];
+      const base = (top.damage || 0) * (top.burstCount || 1) * (top.fireRate || 0);
+      const crit = top.critChance ? 1 + top.critChance * ((top.critMult || 1.75) - 1) : 1;
+      const burn = (top.burnDps || 0) * 0.6;
+      return base * crit + burn;
+    }
+
+    towerHasTrait(id, flag) {
+      const def = TOWERS[id];
+      return Boolean(def && Array.isArray(def.levels) && def.levels.some((lv) => Boolean(lv && lv[flag])));
+    }
+
+    buildSmartDeck(preset = 'balanced') {
+      const maxSlots = CONST.MAX_LOADOUT || 5;
+      const owned = TOWER_ORDER.filter((id) => TOWERS[id] && this.unlockedTowers && this.unlockedTowers.has(id));
+      const activeSeason = this.getActiveSeason();
+      const diffId = normalizeDifficultyId(this.selectedDifficultyId);
+      const mapDef = MAPS[this.selectedMapId] || {};
+      const hasCliffs = Array.isArray(mapDef.cliffTiles) && mapDef.cliffTiles.length > 0;
+
+      const PRESET_LABELS = {
+        balanced: '⚖️ 밸런스 표준 덱',
+        boss: '🔥 난이도·보스 돌파 덱',
+        synergy: '🌿 시즌·태그 시너지 덱',
+      };
+      const FAMILY_TIPS = {
+        A: { label: 'A(연사·단일)', reason: '초반 빠른 배치와 안정적 화력 확보' },
+        B: { label: 'B(광역·둔화)', reason: '군집·분열 물량 웨이브 정리' },
+        C: { label: 'C(관통·대장갑)', reason: '중장갑·강철 및 보스 돌파' },
+        D: { label: 'D(대공·은신)', reason: '후반 은신·비행 웨이브 방어' },
+        E: { label: 'E(서포트·특수)', reason: '아군 화력 증폭 및 골드 수급' },
+      };
+
+      const deck = [];
+      const pickedSet = new Set();
+      const missingFamilies = [];
+
+      const powerScore = (id) => {
+        const def = TOWERS[id];
+        if (!def) return 0;
+        const dps = this.getTowerMaxDps(id);
+        const unlockBonus = Math.min(180, (def.unlockCost || 0) * 0.14);
+        const utilBonus =
+          (this.towerHasTrait(id, 'flyingDetect') ? 22 : 0) +
+          (this.towerHasTrait(id, 'hiddenDetect') ? 22 : 0) +
+          (this.towerHasTrait(id, 'leadPierce') ? 24 : 0) +
+          (this.towerHasTrait(id, 'armorPierce') ? 22 : 0) +
+          (def.isSupport ? 115 : 0) +
+          (def.isFarm ? 95 : 0);
+        return dps + unlockBonus + utilBonus;
+      };
+
+      const synergyBonusWithDeck = (id) => {
+        const def = TOWERS[id];
+        if (!def || !Array.isArray(def.tags) || deck.length === 0) return 0;
+        let overlap = 0;
+        for (const existing of deck) {
+          const ed = TOWERS[existing];
+          if (ed && Array.isArray(ed.tags)) {
+            for (const tk of def.tags) {
+              if (ed.tags.includes(tk)) overlap += 1;
+            }
+          }
+        }
+        const seasonHit = activeSeason && activeSeason.themeTag && def.tags.includes(activeSeason.themeTag) ? 28 : 0;
+        return overlap * 18 + seasonHit;
+      };
+
+      const pickBest = (candidates, scorer) => {
+        const avail = candidates.filter((id) => !pickedSet.has(id));
+        if (avail.length === 0) return null;
+        avail.sort((a, b) => scorer(b) - scorer(a));
+        const best = avail[0];
+        deck.push(best);
+        pickedSet.add(best);
+        return best;
+      };
+
+      let targetTag = null;
+      let seasonMatched = false;
+
+      if (owned.length <= maxSlots) {
+        for (const id of owned) {
+          deck.push(id);
+          pickedSet.add(id);
+        }
+        for (const fam of ['A', 'B', 'C', 'D', 'E']) {
+          if (!owned.some((id) => TOWERS[id].family === fam)) {
+            missingFamilies.push(fam);
+          }
+        }
+      } else if (preset === 'balanced') {
+        // 1슬롯 A (초반 저코스트 가성비 우선)
+        const famA = owned.filter((id) => TOWERS[id].family === 'A');
+        if (!pickBest(famA, (id) => {
+          const def = TOWERS[id];
+          const lowCostScore = Math.max(0, 140 - (def.cost || 80)) * 2.4;
+          return lowCostScore + this.getTowerMaxDps(id) * 0.45 + (this.towerHasTrait(id, 'hiddenDetect') ? 25 : 0) + (this.towerHasTrait(id, 'flyingDetect') ? 20 : 0);
+        })) missingFamilies.push('A');
+
+        // 2슬롯 B (광역·둔화)
+        const famB = owned.filter((id) => TOWERS[id].family === 'B');
+        if (!pickBest(famB, (id) => {
+          const def = TOWERS[id];
+          const top = def.levels[def.levels.length - 1] || {};
+          const slowScore = top.slowFactor && top.slowFactor < 1 ? (1 - top.slowFactor) * 260 : 0;
+          const splashScore = (top.splash || 0) * 1.4;
+          return slowScore + splashScore + powerScore(id) * 0.55;
+        })) missingFamilies.push('B');
+
+        // 3슬롯 C (관통·대장갑)
+        const famC = owned.filter((id) => TOWERS[id].family === 'C');
+        if (!pickBest(famC, (id) => {
+          const pBonus = (this.towerHasTrait(id, 'leadPierce') ? 80 : 0) + (this.towerHasTrait(id, 'armorPierce') ? 70 : 0);
+          return pBonus + powerScore(id);
+        })) missingFamilies.push('C');
+
+        // 4슬롯 D (대공·은신)
+        const famD = owned.filter((id) => TOWERS[id].family === 'D');
+        if (!pickBest(famD, (id) => {
+          const bothBonus = this.towerHasTrait(id, 'flyingDetect') && this.towerHasTrait(id, 'hiddenDetect') ? 95 : 0;
+          const cliffBonus = hasCliffs ? 20 : 0;
+          return bothBonus + cliffBonus + powerScore(id);
+        })) missingFamilies.push('D');
+
+        // 5슬롯 E (서포트·특수)
+        const famE = owned.filter((id) => TOWERS[id].family === 'E');
+        if (!pickBest(famE, (id) => {
+          const def = TOWERS[id];
+          const rolePref = def.id === 'support' ? 140 : def.isSupport ? 115 : def.isFarm ? 105 : 85;
+          return rolePref + (def.unlockCost || 0) * 0.08 + synergyBonusWithDeck(id);
+        })) missingFamilies.push('E');
+      } else if (preset === 'boss') {
+        const isHard = diffId === 'hell' || diffId === 'normal';
+        // 1) 최강 C 관통·보스 킬러
+        const famC = owned.filter((id) => TOWERS[id].family === 'C');
+        if (!pickBest(famC, (id) => {
+          const bothPierce = this.towerHasTrait(id, 'leadPierce') && this.towerHasTrait(id, 'armorPierce') ? 130 : 0;
+          return bothPierce + this.getTowerMaxDps(id) * 1.2 + (TOWERS[id].unlockCost || 0) * 0.15;
+        })) missingFamilies.push('C');
+
+        // 2) 대공·은신 카운터 (D 우선, 없으면 은신/대공 보유 유닛)
+        const famD = owned.filter((id) => TOWERS[id].family === 'D');
+        if (!pickBest(famD, (id) => {
+          const detect = (this.towerHasTrait(id, 'hiddenDetect') ? 85 : 0) + (this.towerHasTrait(id, 'flyingDetect') ? 75 : 0);
+          return detect + powerScore(id) + (hasCliffs ? 25 : 0);
+        })) {
+          missingFamilies.push('D');
+          pickBest(owned.filter((id) => this.towerHasTrait(id, 'hiddenDetect') || this.towerHasTrait(id, 'flyingDetect')), (id) => powerScore(id));
+        }
+
+        // 3) 고화력 단일 딜러 또는 2번째 관통/방어파쇄 딜러
+        const bossPool = owned.filter((id) => TOWERS[id].family === 'A' || TOWERS[id].family === 'C');
+        pickBest(bossPool, (id) => {
+          const shred = this.towerHasTrait(id, 'shredOnHit') ? 95 : 0;
+          const bossDps = this.getTowerMaxDps(id) * 1.35;
+          const lowStartBonus = !isHard && (TOWERS[id].cost || 100) <= 65 ? 50 : 0;
+          return bossDps + shred + lowStartBonus + (TOWERS[id].unlockCost || 0) * 0.1;
+        });
+
+        // 4) 광역 둔화·기절 제어 (B)
+        const famB = owned.filter((id) => TOWERS[id].family === 'B');
+        if (!pickBest(famB, (id) => {
+          const def = TOWERS[id];
+          const top = def.levels[def.levels.length - 1] || {};
+          const cc = (top.slowFactor && top.slowFactor < 1 ? (1 - top.slowFactor) * 300 : 0) + (top.stunChance || 0) * 200;
+          return cc + powerScore(id) * 0.6;
+        })) missingFamilies.push('B');
+
+        // 5) 버프 서포트 또는 농장 (E)
+        const famE = owned.filter((id) => TOWERS[id].family === 'E');
+        if (!pickBest(famE, (id) => {
+          const def = TOWERS[id];
+          const suppPref = isHard ? (def.id === 'support' ? 180 : def.isSupport ? 140 : def.isFarm ? 120 : 90) : (def.isFarm ? 145 : def.isSupport ? 135 : 90);
+          return suppPref + (this.towerHasTrait(id, 'shredAura') ? 70 : 0) + (this.towerHasTrait(id, 'decamoAura') ? 60 : 0);
+        })) missingFamilies.push('E');
+      } else if (preset === 'synergy') {
+        // 시즌 활성 태그 우선, 없으면 보유 최다 태그 선택
+        const tagMap = {};
+        for (const id of owned) {
+          const def = TOWERS[id];
+          if (!def || !Array.isArray(def.tags)) continue;
+          for (const tk of def.tags) {
+            if (!tagMap[tk]) tagMap[tk] = [];
+            tagMap[tk].push(id);
+          }
+        }
+        if (activeSeason && activeSeason.themeTag && tagMap[activeSeason.themeTag] && tagMap[activeSeason.themeTag].length >= 2) {
+          targetTag = activeSeason.themeTag;
+          seasonMatched = true;
+        } else {
+          const rankedTags = Object.entries(tagMap).sort((a, b) => {
+            if (b[1].length !== a[1].length) return b[1].length - a[1].length;
+            const sumB = b[1].reduce((s, id) => s + powerScore(id), 0);
+            const sumA = a[1].reduce((s, id) => s + powerScore(id), 0);
+            return sumB - sumA;
+          });
+          targetTag = rankedTags[0] ? rankedTags[0][0] : null;
+        }
+
+        const tagCandidates = targetTag && tagMap[targetTag] ? tagMap[targetTag] : [];
+        // 타겟 태그 안에서 A/B/C/D/E 병과를 최대한 다양하게 우선 채움
+        for (const fam of ['A', 'B', 'C', 'D', 'E']) {
+          if (deck.length >= maxSlots) break;
+          const famInTag = tagCandidates.filter((id) => TOWERS[id].family === fam);
+          if (famInTag.length > 0) {
+            pickBest(famInTag, (id) => powerScore(id) + (fam === 'A' ? Math.max(0, 120 - (TOWERS[id].cost || 80)) : 0));
+          }
+        }
+        // 아직 빈 칸이 있고 타겟 태그 후보가 더 있으면 추가
+        while (deck.length < maxSlots) {
+          const picked = pickBest(tagCandidates, (id) => powerScore(id));
+          if (!picked) break;
+        }
+        for (const fam of ['D', 'C', 'B', 'A', 'E']) {
+          if (!owned.some((id) => TOWERS[id].family === fam)) {
+            missingFamilies.push(fam);
+          }
+        }
+      }
+
+      // 남은 슬롯을 태그 시너지 + 성능 점수가 가장 높은 보유 타워로 자동 대체
+      while (deck.length < maxSlots && deck.length < owned.length) {
+        const picked = pickBest(owned, (id) => powerScore(id) + synergyBonusWithDeck(id));
+        if (!picked) break;
+      }
+
+      // 덱 내 활성 태그 시너지 요약 계산
+      const deckTagCounts = {};
+      for (const id of deck) {
+        const def = TOWERS[id];
+        if (def && Array.isArray(def.tags)) {
+          for (const tk of def.tags) deckTagCounts[tk] = (deckTagCounts[tk] || 0) + 1;
+        }
+      }
+      const topTagEntry = Object.entries(deckTagCounts).sort((a, b) => b[1] - a[1])[0];
+      let synergySummary = '';
+      if (seasonMatched && activeSeason && deckTagCounts[activeSeason.themeTag]) {
+        synergySummary = `🎉 시즌 [${activeSeason.themeTag}] ${deckTagCounts[activeSeason.themeTag]}기 버프 +${Math.round((activeSeason.buffPct || 0) * 100)}%`;
+      } else if (topTagEntry && topTagEntry[1] >= 2) {
+        synergySummary = `🏷️ ${topTagEntry[0]} 태그 ${topTagEntry[1]}기 시너지`;
+      } else {
+        const famSet = new Set(deck.map((id) => TOWERS[id] && TOWERS[id].family).filter(Boolean));
+        synergySummary = `🛡️ ${famSet.size}개 병과 균형 구성`;
+      }
+
+      // 미보유 병과 대체 시 한 줄 영입 팁 (D > C > B > E > A 우선 안내)
+      let tipText = '';
+      const tipPriority = ['D', 'C', 'B', 'E', 'A'];
+      const primaryMissing = tipPriority.find((f) => missingFamilies.includes(f));
+      if (primaryMissing && FAMILY_TIPS[primaryMissing]) {
+        const ft = FAMILY_TIPS[primaryMissing];
+        tipText = `💡 팁: 상점에서 ${ft.label} 병과 타워를 영입하면 ${ft.reason}가 훨씬 쉬워집니다!`;
+      }
+
+      return {
+        preset,
+        presetLabel: PRESET_LABELS[preset] || PRESET_LABELS.balanced,
+        deck,
+        missingFamilies,
+        tipText,
+        synergySummary,
+        targetTag,
+        seasonMatched,
+      };
+    }
+
+    applySmartDeck(preset = 'balanced') {
+      const res = this.buildSmartDeck(preset);
+      if (!res || !Array.isArray(res.deck) || res.deck.length === 0) return res;
+      this.loadout = [...res.deck];
+      this._smartDeckTipText = res.tipText || '';
+      this.toggleSmartDeckPicker(false);
+      this.saveProfile();
+      this.sound.upgrade();
+      this.renderLobby();
+      const toastMsg = res.tipText
+        ? `🧩 보유 타워 기준 [${res.presetLabel}] 편성 완료! (${res.synergySummary}) · ${res.tipText}`
+        : `🧩 보유 타워 기준 [${res.presetLabel}]이 편성되었습니다! (${res.synergySummary})`;
+      this.showLobbyToast(toastMsg);
+      return res;
     }
 
     startDailyChallenge() {
@@ -4737,12 +5062,303 @@
       if (this.bookOpen) this.renderEncyclopedia();
     }
 
+    // ==================== 수호 전술 교범 (언제든 여는 4탭 도움말 모달) ====================
+    toggleHelp(open, tabOverride = null) {
+      const next = typeof open === 'boolean' ? open : !this.helpOpen;
+      if (tabOverride && ['controls', 'matchups', 'commanders', 'modes'].includes(tabOverride)) {
+        this.activeHelpTab = tabOverride;
+      }
+      if (next === this.helpOpen) {
+        if (next) this.renderHelpModal();
+        return;
+      }
+
+      const inLiveBattle = !this.inLobby && this.started && !this.gameOver;
+      if (next) {
+        this.helpOpen = true;
+        if (inLiveBattle) {
+          this._pausedBeforeHelp = Boolean(this.paused);
+          this._pauseOverlayWasOpenBeforeHelp = Boolean(
+            this.el.pauseOverlay && !this.el.pauseOverlay.classList.contains('hidden')
+          );
+          this.paused = true;
+          if (this.dragState && this.dragState.active) {
+            this.cancelTowerDrag(false);
+          }
+        } else {
+          this._pausedBeforeHelp = false;
+          this._pauseOverlayWasOpenBeforeHelp = false;
+        }
+        if (this.el.helpPauseNote) {
+          this.el.helpPauseNote.classList.toggle('hidden', !inLiveBattle);
+        }
+        if (this.el.helpOverlay) {
+          this.el.helpOverlay.classList.remove('hidden');
+        }
+        this.renderHelpModal();
+      } else {
+        this.helpOpen = false;
+        if (this.el.helpOverlay) {
+          this.el.helpOverlay.classList.add('hidden');
+        }
+        if (inLiveBattle) {
+          this.paused = Boolean(this._pausedBeforeHelp);
+          if (this.el.pauseOverlay) {
+            this.el.pauseOverlay.classList.toggle('hidden', !this._pauseOverlayWasOpenBeforeHelp);
+          }
+          if (this.el.btnPause) {
+            this.el.btnPause.classList.toggle('active', this.paused);
+          }
+          if (!this.paused) {
+            this.lastFrameTime = performance.now();
+          }
+        }
+      }
+    }
+
+    setHelpTab(tabId) {
+      if (!['controls', 'matchups', 'commanders', 'modes'].includes(tabId)) return;
+      this.activeHelpTab = tabId;
+      this.renderHelpModal();
+    }
+
+    replayBasicTutorialFromHelp() {
+      try {
+        localStorage.removeItem(TUTORIAL_DONE_KEY);
+      } catch (_) {}
+
+      const inLiveBattle = !this.inLobby && this.started && !this.gameOver;
+      if (inLiveBattle) {
+        this._pausedBeforeHelp = false;
+        this._pauseOverlayWasOpenBeforeHelp = false;
+        this.toggleHelp(false);
+        this.paused = false;
+        if (this.el.pauseOverlay) this.el.pauseOverlay.classList.add('hidden');
+        if (this.el.btnPause) this.el.btnPause.classList.remove('active');
+        this.lastFrameTime = performance.now();
+        this.tutorialStep = 1;
+        this.renderTutorialGuide();
+        this.showToast('🔄 3단계 기초 튜토리얼을 다시 시작했어요!');
+      } else {
+        this.toggleHelp(false);
+        this.showLobbyToast('🔄 기초 튜토리얼이 초기화되었어요! 다음 출격 시 3단계 가이드가 바로 표시됩니다.');
+      }
+    }
+
+    renderHelpModal() {
+      if (!this.el || !this.el.helpContent) return;
+      document.querySelectorAll('.help-tab').forEach((btn) => {
+        const isAct = btn.dataset.htab === this.activeHelpTab;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-selected', String(isAct));
+      });
+
+      const tab = this.activeHelpTab || 'controls';
+      if (tab === 'controls') {
+        this.el.helpContent.innerHTML = `
+          <div class="help-section-grid">
+            <div class="help-card">
+              <h3>✋ 타워 배치 & 업그레이드</h3>
+              <ul class="help-list">
+                <li><strong>드래그 & 드롭 배치:</strong> 하단 출격 덱에서 타워 카드를 누른 채 <strong>초록 잔디·고지대</strong> 위로 끌어 놓으세요. (고지대는 사거리 +10% · 대공 유리!)</li>
+                <li><strong>클릭·탭 상세창:</strong> 배치된 타워를 누르면 사거리·취약 상성을 확인하고 <strong>최대 Lv.6 강화</strong>, <strong>Lv.6 분기 진화</strong>, <strong>판매</strong>가 가능합니다.</li>
+                <li><strong>타겟팅 변경:</strong> 상세창 상단의 <code>선두 / 후미 / 최강 / 최약 / 근접</code> 버튼으로 보스 집중 사격이나 선두 차단을 전환하세요.</li>
+              </ul>
+            </div>
+            <div class="help-card">
+              <h3>📱 모바일 조작 & ⌨️ PC 단축키</h3>
+              <div class="help-mobile-tip">📱 <strong>모바일:</strong> 상단 <code>🔍 확대 슬라이드 / 🗺️ 전체 보기</code>로 맵을 좌우로 밀어 정밀 배치할 수 있어요.</div>
+              <div class="help-hotkey-grid">
+                <div><code>1~5</code> 타워 선택</div>
+                <div><code>WASD / ↑↓←→</code> 지휘관 이동</div>
+                <div><code>Space</code> 지휘관 궁극기</div>
+                <div><code>B</code> 마이산 돌탑</div>
+                <div><code>Enter</code> 웨이브 시작</div>
+                <div><code>K</code> 웨이브 스킵(+🪙)</div>
+                <div><code>U</code> 선택 타워 강화</div>
+                <div><code>P</code> 일시정지</div>
+                <div><code>M</code> 배경음악 토글</div>
+                <div><code>H / F1</code> 전술 도움말</div>
+              </div>
+              <div class="help-mobile-tip" style="margin-top:6px;">⏩ <strong>2x 배속</strong> · 🔄 <strong>자동 스킵</strong> 버튼으로 쾌적하게 진행하세요!</div>
+            </div>
+          </div>
+          <div class="help-tutorial-bar">
+            <div>
+              <strong>🐣 첫 판 조작이 헷갈리신가요?</strong>
+              <span>타워 끌기 → 잔디 배치 → 웨이브 시작 3단계 안내를 언제든 다시 띄울 수 있어요.</span>
+            </div>
+            <button type="button" id="btn-help-replay-tutorial" class="action-btn primary-btn">
+              🔄 기초 튜토리얼 다시 보기
+            </button>
+          </div>
+        `;
+        const replayBtn = this.el.helpContent.querySelector('#btn-help-replay-tutorial');
+        if (replayBtn) {
+          replayBtn.addEventListener('click', () => this.replayBasicTutorialFromHelp());
+        }
+        return;
+      }
+
+      if (tab === 'matchups') {
+        const activeSeason = this.getActiveSeason();
+        const seasonBannerHtml = activeSeason
+          ? `<div class="help-season-live">🎉 <strong>현재 시즌 진행 중: ${this.escapeHtml(activeSeason.name)}</strong> — <code>${this.escapeHtml(activeSeason.themeTag)}</code> 태그 타워 공격력·공속 <strong>+${Math.round((activeSeason.buffPct || 0) * 100)}%</strong> 적용 중!</div>`
+          : `<div class="help-season-live idle">🗓️ 진안 지역 축제 시즌이 열리면 해당 테마 태그(예: 농산) 타워의 공격력·공속이 자동 강화됩니다!</div>`;
+
+        this.el.helpContent.innerHTML = `
+          <div class="help-matchup-grid">
+            <div class="help-matchup-card fam-A">
+              <div class="hm-head"><span class="card-family-badge fam-A">A 연사·단일</span><strong>초반 방어 · 보스 폭딜</strong></div>
+              <p>배치 비용이 저렴하고 연사력·단일 화력이 뛰어납니다.</p>
+              <div class="hm-tags"><span>✅ 강함: 일반 · 고속 · 보스</span><span>⚠️ 주의: 강철(중장갑) 저항</span></div>
+            </div>
+            <div class="help-matchup-card fam-B">
+              <div class="hm-head"><span class="card-family-badge fam-B">B 광역·둔화</span><strong>물량 정리 · 발묶기</strong></div>
+              <p>넓은 폭발 범위와 이동속도 둔화·기절로 적의 행렬을 묶습니다.</p>
+              <div class="hm-tags"><span>✅ 강함: 군집 물량 · 3분열 바위</span><span>⚠️ 주의: 단일 보스 화력 보완</span></div>
+            </div>
+            <div class="help-matchup-card fam-C">
+              <div class="hm-head"><span class="card-family-badge fam-C">C 관통·대장갑</span><strong>강철·방어력 완전 돌파</strong></div>
+              <p>일반 공격이 튕기는 강철 적과 높은 방어력·보스를 뚫어냅니다.</p>
+              <div class="hm-tags"><span>✅ 강함: ⚙️강철 · 🛡️중장갑 · 👑보스</span><span>⚠️ 주의: 초반 비용 관리</span></div>
+            </div>
+            <div class="help-matchup-card fam-D">
+              <div class="hm-head"><span class="card-family-badge fam-D">D 대공·은신</span><strong>공중 요격 · 은신 감지</strong></div>
+              <p>지상 타워가 못 치는 비행 적과 투명한 은신 적을 저격합니다.</p>
+              <div class="hm-tags"><span>✅ 강함: 🪽비행 · 👻은신 · 장거리 저격</span><span>💡 팁: 고지대 배치 시 효율 극대화</span></div>
+            </div>
+            <div class="help-matchup-card fam-E">
+              <div class="hm-head"><span class="card-family-badge fam-E">E 서포트·특수</span><strong>공속·할인 오라 · 경제</strong></div>
+              <p>주변 타워 공속/사거리 증가, 업글 할인, 은신 해제, 웨이브 골드 생산을 담당합니다.</p>
+              <div class="hm-tags"><span>✅ 강함: 중후반 화력 증폭 · 노말/헬 필수</span><span>💡 팁: 동일 오라는 최고 수치 1개 적용</span></div>
+            </div>
+          </div>
+          <div class="help-card help-synergy-card">
+            <h3>🏷️ 특산물 태그 시너지 & 시즌 축제 버프</h3>
+            <p>모든 타워는 <strong>농산 · 축산 · 임산 · 명소 · 전통 · 자연</strong> 태그를 가지며, 동일 태그 3종 이상 편성으로 전술 업적과 시즌 보너스를 노릴 수 있어요. 대기실 <strong>[🧩 추천 덱 자동 편성]</strong>을 쓰면 보유 타워만으로 최적 상성 덱이 바로 완성됩니다.</p>
+            ${seasonBannerHtml}
+          </div>
+        `;
+        return;
+      }
+
+      if (tab === 'commanders') {
+        const cmdCardsHtml = (COMMANDER_ORDER || [])
+          .map((cmdId) => {
+            const c = COMMANDERS && COMMANDERS[cmdId];
+            if (!c) return '';
+            const limitTag = c.ultimate && c.ultimate.maxUses ? ` · 판당 ${c.ultimate.maxUses}회` : '';
+            return `
+              <div class="help-cmd-card">
+                <div class="help-cmd-head">
+                  <span class="help-cmd-emoji" style="background:${c.bgColor}">${c.emoji}</span>
+                  <div>
+                    <strong>${this.escapeHtml(c.name)}</strong>
+                    <span class="cmd-role-tag" style="background:${c.themeColor}">${this.escapeHtml(c.role)}</span>
+                  </div>
+                </div>
+                <div class="help-cmd-line">✨ <strong>지휘 오라:</strong> ${this.escapeHtml(c.passive ? c.passive.desc : '')}</div>
+                <div class="help-cmd-line ult">${c.ultimate.icon} <strong>[${this.escapeHtml(c.ultimate.name)}]</strong> (쿨 ${c.ultimate.cooldown}초${limitTag}): ${this.escapeHtml(c.ultimate.desc)}</div>
+              </div>
+            `;
+          })
+          .join('');
+
+        this.el.helpContent.innerHTML = `
+          <div class="help-card" style="margin-bottom:10px;">
+            <h3>🏃 지휘관 직접 이동 & 근접 오라 팁</h3>
+            <p>전장에서 빈 땅을 클릭(또는 <code>WASD</code>/방향키)하면 지휘관이 직접 이동합니다! 지휘관 반경 안의 아군 타워는 <strong>고유 패시브 오라</strong>를 받고, 보스 포효로 인한 <strong>기절 시간도 50% 단축</strong>돼요.</p>
+          </div>
+          <div class="help-cmd-grid">${cmdCardsHtml}</div>
+          <div class="help-section-grid" style="margin-top:10px;">
+            <div class="help-card">
+              <h3>📣 지휘관 궁극기 (Space)</h3>
+              <p>출격 지휘관마다 고유 궁극기가 발동됩니다. (예: <strong>힙망이 [고원 함성]</strong>은 맵 전체 5초 기절·보스 2.5초 기절 + 아군 스턴 즉시 해제!)</p>
+              <div class="help-timing-pill">⏱️ 추천 타이밍: 보스 포효 직후 아군 타워가 기절했거나 물량이 기지 앞까지 밀고 올 때!</div>
+            </div>
+            <div class="help-card">
+              <h3>🪨 마이산 돌탑 수호 (B)</h3>
+              <p>기지 생명력 <strong>+2 회복</strong>(체력이 가득이면 <strong>+35🪙 보너스</strong>) + 모든 적의 <strong>광폭 가속 해제 & 4.5초 강력 둔화</strong>를 겁니다.</p>
+              <div class="help-timing-pill">⏱️ 추천 타이밍: 보스가 광폭 가속을 켰을 때나 빠른 적이 결승선에 근접했을 때!</div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // tab === 'modes'
+      this.el.helpContent.innerHTML = `
+        <div class="help-section-grid">
+          <div class="help-card">
+            <h3>⚔️ 게임 모드 안내</h3>
+            <ul class="help-list">
+              <li><strong>정규 방어 (이지 20W · 노말 30W · 헬 40W):</strong> 맵별 ★3(무누수) 기록과 진안 대항전 랭킹 점수가 반영되는 메인 모드입니다.</li>
+              <li><strong>⚡ 번개 수호 (10W):</strong> 체력 10으로 빠르게 한 판 즐기는 단축 모드! 브루코인 보상 50%, 전용 별점 저장(시즌 랭킹 미반영).</li>
+              <li><strong>♾️ 무한 모드:</strong> 정규 난이도 클리어 후 이어서 도전! 추가 돌파 웨이브·처치만큼 브루코인과 최고 기록이 쌓입니다.</li>
+              <li><strong>📅 일일 도전 (1일 1회):</strong> 매일 바뀌는 고정 맵·덱·변수로 겨루며 첫 클리어 💰+150, ★3 달성 시 💰+300 보너스!</li>
+            </ul>
+          </div>
+          <div class="help-card">
+            <h3>💰 브루코인 정산 & 성장 루프</h3>
+            <ul class="help-list">
+              <li><strong>중도 퇴장도 안전 정산:</strong> 승리·패배뿐 아니라 전투 중 <strong>[🏠 대기실(정산)]</strong>으로 나가도 돌파 웨이브·처치 수·전투 시간만큼 브루코인을 돌려받아요.</li>
+              <li><strong>🏅 업적 3중 보상:</strong> 매 판 처치·웨이브·강화·스킬 사용이 <strong>무한 수확 게이지</strong>에 누적되어 초과분 이월로 끊임없이 코인을 수확합니다.</li>
+              <li><strong>🔬 수호 연구소 (총 45Lv):</strong> 3계열 9종 연구를 최대 Lv.5까지 강화하고, Lv.5 해금 <strong>마스터 특성 2슬롯</strong>을 자유롭게 교체 장착하세요.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="help-card help-ranking-guide">
+          <h3>🏆 진안군 11개 읍·면 · 31개 학교 대항전 점수 기준</h3>
+          <p><strong>정예 대표선수 합산제</strong>로 운영됩니다! <strong>학교 대표전은 상위 3명(Top 3)</strong>, <strong>읍·면 대항전은 상위 5명(Top 5)</strong>의 최고 단일 점수를 합산하므로 <strong>초보자가 많이 참여해도 평균이 깎이는 패널티가 전혀 없으며</strong>, 1~2명 소규모 학교도 즉시 순위에 등재됩니다. (역대 최고 기록 & 매주 월요일 00시 KST 주간 시즌 운영)</p>
+        </div>
+      `;
+    }
+
     bindEvents() {
       if (this.el.btnBlitzToggle) {
         this.el.btnBlitzToggle.addEventListener('click', () => this.toggleBlitzMode());
       }
       this.el.btnDeploy.addEventListener('click', () => this.deployToBattle());
       this.el.btnLobbyBook.addEventListener('click', () => this.toggleBook(true));
+      if (this.el.btnLobbyHelp) {
+        this.el.btnLobbyHelp.addEventListener('click', () => this.toggleHelp(true));
+      }
+      if (this.el.btnHudHelp) {
+        this.el.btnHudHelp.addEventListener('click', () => this.toggleHelp(true));
+      }
+      if (this.el.btnPauseHelp) {
+        this.el.btnPauseHelp.addEventListener('click', () => this.toggleHelp(true));
+      }
+      if (this.el.btnCloseHelp) {
+        this.el.btnCloseHelp.addEventListener('click', () => this.toggleHelp(false));
+      }
+      if (this.el.helpOverlay) {
+        this.el.helpOverlay.addEventListener('click', (e) => {
+          if (e.target === this.el.helpOverlay) this.toggleHelp(false);
+        });
+      }
+      document.querySelectorAll('.help-tab').forEach((btn) => {
+        btn.addEventListener('click', () => this.setHelpTab(btn.dataset.htab));
+      });
+      if (this.el.btnSmartDeckToggle) {
+        this.el.btnSmartDeckToggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.toggleSmartDeckPicker();
+        });
+      }
+      if (this.el.smartDeckPicker) {
+        this.el.smartDeckPicker.querySelectorAll('.smart-deck-opt').forEach((btn) => {
+          btn.addEventListener('click', () => this.applySmartDeck(btn.dataset.preset || 'balanced'));
+        });
+      }
+      document.addEventListener('pointerdown', (e) => {
+        if (!this.smartDeckPickerOpen || !this.el.smartDeckPicker) return;
+        const t = e.target;
+        if (this.el.smartDeckPicker.contains(t)) return;
+        if (this.el.btnSmartDeckToggle && this.el.btnSmartDeckToggle.contains(t)) return;
+        this.toggleSmartDeckPicker(false);
+      });
       if (this.el.btnAuthOpen) {
         this.el.btnAuthOpen.addEventListener('click', () => this.toggleAuthModal(true));
       }
@@ -5146,6 +5762,31 @@
       });
 
       window.addEventListener('keydown', (e) => {
+        const tagName = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        const typingInField = tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT';
+
+        if (e.key === 'F1') {
+          e.preventDefault();
+          if (!this.inTitleScreen && !this.authOpen && !this.exitModalOpen) {
+            this.toggleHelp();
+          }
+          return;
+        }
+        if (!typingInField && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'h') {
+          if (!this.inTitleScreen && !this.authOpen && !this.exitModalOpen) {
+            e.preventDefault();
+            this.toggleHelp();
+            return;
+          }
+        }
+        if (e.key === 'Escape' && this.helpOpen) {
+          this.toggleHelp(false);
+          return;
+        }
+        if (e.key === 'Escape' && this.smartDeckPickerOpen) {
+          this.toggleSmartDeckPicker(false);
+          return;
+        }
         if (e.key === 'Escape' && this.authOpen) {
           this.toggleAuthModal(false);
           return;
@@ -5158,7 +5799,7 @@
           this.toggleBook(false);
           return;
         }
-        if (this.inLobby || !this.started || this.bookOpen || this.gameOver || this.exitModalOpen || this.authOpen) return;
+        if (this.inLobby || !this.started || this.bookOpen || this.helpOpen || this.gameOver || this.exitModalOpen || this.authOpen) return;
 
         const moveKey = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         if (['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(moveKey)) {
@@ -5358,7 +5999,7 @@
     }
 
     startTowerDrag(type, e) {
-      if (this.inLobby || !this.started || this.paused || this.gameOver || this.bookOpen) return;
+      if (this.inLobby || !this.started || this.paused || this.gameOver || this.bookOpen || this.helpOpen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.isPrimary === false) return;
 
@@ -5647,7 +6288,7 @@
     }
 
     togglePlaceMode(type) {
-      if (this.inLobby || !this.started || this.gameOver || this.bookOpen) return;
+      if (this.inLobby || !this.started || this.gameOver || this.bookOpen || this.helpOpen) return;
       if (this.placingType === type) {
         this.placingType = null;
       } else {
@@ -6290,7 +6931,7 @@
     }
 
     triggerSpaSkill() {
-      if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
+      if (this.inLobby || !this.started || this.paused || this.bookOpen || this.helpOpen || this.gameOver) return;
       const cmd = this.getCommander();
       const ult = cmd.ultimate;
 
@@ -6395,7 +7036,7 @@
     }
 
     triggerPagodaSkill() {
-      if (this.inLobby || !this.started || this.paused || this.bookOpen || this.gameOver) return;
+      if (this.inLobby || !this.started || this.paused || this.bookOpen || this.helpOpen || this.gameOver) return;
       if (this.pagodaCooldown > 0) {
         this.sound.error();
         return;
@@ -7833,7 +8474,7 @@
     }
 
     updatePlayer(dt) {
-      if (this.simMode || !this.player || this.inLobby || !this.started || this.bookOpen || this.gameOver) return;
+      if (this.simMode || !this.player || this.inLobby || !this.started || this.bookOpen || this.helpOpen || this.gameOver) return;
       const p = this.player;
       let vx = 0;
       let vy = 0;
@@ -7928,7 +8569,7 @@
       if (this.pagodaFlash > 0) this.pagodaFlash = Math.max(0, this.pagodaFlash - dt * 1.6);
       if (this.houseShake > 0) this.houseShake = Math.max(0, this.houseShake - dt * 2.5);
 
-      if (this.inLobby || !this.started || this.bookOpen || this.gameOver) return;
+      if (this.inLobby || !this.started || this.bookOpen || this.helpOpen || this.gameOver) return;
       this.updatePlayer(dt);
       if (this.paused) return;
 

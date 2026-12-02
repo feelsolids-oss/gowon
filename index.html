@@ -116,6 +116,9 @@
           <button id="btn-lobby-book" class="icon-toggle-btn book-btn">
             📖 진안 도감
           </button>
+          <button type="button" id="btn-lobby-help" class="icon-toggle-btn help-nav-btn" title="수호 전술 교범 · 조작법 · 상성표 (H / F1)">
+            ❓ 도움말
+          </button>
           <button type="button" id="btn-bgm-lobby" class="icon-toggle-btn bgm-toggle-btn active" title="배경음악 켜기/끄기">
             🎵 BGM ON
           </button>
@@ -195,11 +198,31 @@
 
         <!-- 하단: 5슬롯 출격 덱 + 30종 타워 상점/편성 -->
         <div class="lobby-panel lobby-roster-panel">
-          <div class="lobby-section-head">
+          <div class="lobby-section-head deck-section-head">
             <h2>🎒 내 출격 덱 (5슬롯)</h2>
-            <span id="lobby-loadout-count" class="limit-tag">장착 5 / 5</span>
+            <div class="deck-head-actions">
+              <button type="button" id="btn-smart-deck-toggle" class="smart-deck-btn" aria-expanded="false" aria-controls="smart-deck-picker">
+                🧩 추천 덱 자동 편성
+              </button>
+              <span id="lobby-loadout-count" class="limit-tag">장착 5 / 5</span>
+            </div>
+          </div>
+          <div id="smart-deck-picker" class="smart-deck-picker hidden" role="group" aria-label="보유 타워 추천 덱 프리셋 선택">
+            <button type="button" class="smart-deck-opt" data-preset="balanced">
+              <strong>⚖️ 밸런스 표준 덱</strong>
+              <span>A·B·C·D·E 균형 올라운더</span>
+            </button>
+            <button type="button" class="smart-deck-opt" data-preset="boss">
+              <strong>🔥 난이도·보스 돌파 덱</strong>
+              <span>보스·강철·은신 카운터 집중</span>
+            </button>
+            <button type="button" class="smart-deck-opt" data-preset="synergy">
+              <strong>🌿 시즌·태그 시너지 덱</strong>
+              <span>시즌 축제·최다 태그 극대화</span>
+            </button>
           </div>
           <div id="lobby-slots-bar" class="lobby-slots-bar"></div>
+          <div id="smart-deck-tip" class="smart-deck-tip hidden" role="status"></div>
           <div class="deck-tags-wrap">
             <span class="deck-tags-label">🏷️ 현재 덱 태그 구성</span>
             <div id="lobby-deck-tags" class="lobby-deck-tags"></div>
@@ -276,6 +299,9 @@
             </button>
             <button type="button" id="btn-audio-settings" class="icon-toggle-btn hud-settings-btn" title="효과음 설정" aria-label="효과음 설정" aria-expanded="false" aria-controls="audio-settings-popover">
               ⚙️
+            </button>
+            <button type="button" id="btn-hud-help" class="icon-toggle-btn hud-help-btn" title="수호 전술 도움말 · 열면 자동 일시정지 (H / F1)" aria-label="전술 도움말">
+              ❓
             </button>
             <button id="btn-pause" class="icon-toggle-btn hud-pause-btn" title="일시정지 · 도감 · 사운드 · 대기실 (P)">
               ⏸️
@@ -406,6 +432,9 @@
             <div class="pause-utility-row">
               <button id="btn-encyclopedia" class="icon-toggle-btn book-btn pause-util-btn" title="진안군 특산물·관광지 도감">
                 📖 진안 도감
+              </button>
+              <button type="button" id="btn-pause-help" class="icon-toggle-btn help-nav-btn pause-util-btn" title="수호 전술 도움말 (H / F1)">
+                ❓ 전술 도움말
               </button>
               <button type="button" id="btn-bgm-pause" class="icon-toggle-btn bgm-toggle-btn active pause-util-btn" title="배경음악 켜기/끄기">
                 🎵 배경음악 ON
@@ -617,6 +646,27 @@
           <button id="book-tab-landmarks" class="book-tab" data-tab="landmarks">🗺️ 진안 관광지 (10)</button>
         </div>
         <div id="book-content" class="book-content"></div>
+      </div>
+    </div>
+
+    <!-- 전역 수호 전술 교범 (언제든 여는 4탭 도움말 모달) -->
+    <div id="help-overlay" class="global-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+      <div class="modal-card help-card-modal">
+        <div class="book-header help-modal-header">
+          <div>
+            <h2 id="help-modal-title">📘 수호 전술 교범 (도움말)</h2>
+            <p class="book-sub">조작법 · 5대 병과 상성표 · 지휘관 스킬 · 모드·대항전 핵심 가이드</p>
+            <span id="help-pause-note" class="help-pause-note hidden">⏸️ 전투 자동 일시정지 중 · 닫으면 바로 이어집니다</span>
+          </div>
+          <button type="button" id="btn-close-help" class="close-mini large-close" aria-label="도움말 닫기">✕</button>
+        </div>
+        <div class="help-tabs" role="tablist" aria-label="도움말 카테고리">
+          <button type="button" class="help-tab active" data-htab="controls" role="tab" aria-selected="true">🎮 기본 조작</button>
+          <button type="button" class="help-tab" data-htab="matchups" role="tab" aria-selected="false">🗼 병과·상성</button>
+          <button type="button" class="help-tab" data-htab="commanders" role="tab" aria-selected="false">🚩 지휘관·스킬</button>
+          <button type="button" class="help-tab" data-htab="modes" role="tab" aria-selected="false">🏆 모드·성장</button>
+        </div>
+        <div id="help-content" class="help-content"></div>
       </div>
     </div>
 

@@ -878,7 +878,92 @@
     };
 
     try {
-      if (stage === 'prog_overhaul') {
+      if (stage === 'deck_help') {
+        const prevDailyOverride = game._dailyDateOverride;
+        try {
+          // DH1: 보유 타워 4종(D 미보유)에서 추천 덱 -> 보유 타워만 장착 + D 미보유 팁 표시
+          game.simMode = false;
+          game.inLobby = true;
+          game.unlockedTowers = new Set(['apple', 'watermelon', 'pig', 'farm']);
+          const rShort = game.applySmartDeck('balanced');
+          const allOwnedShort = rShort.deck.every((id) => game.unlockedTowers.has(id));
+          const tipShownShort = Boolean(
+            game.el.smartDeckTip &&
+              !game.el.smartDeckTip.classList.contains('hidden') &&
+              game.el.smartDeckTip.textContent.includes('D(대공·은신)')
+          );
+          assert(
+            'DH1_owned_only_and_missing_D_tip',
+            rShort.deck.length === 4 && allOwnedShort && rShort.missingFamilies.includes('D') && tipShownShort,
+            `deck=${JSON.stringify(rShort.deck)}, missing=${JSON.stringify(rShort.missingFamilies)}, tip="${rShort.tipText}"`
+          );
+
+          // DH2: 5대 병과 모두 보유 시 밸런스 표준 덱 -> 5칸 A/B/C/D/E 균형 + 미보유 팁 없음
+          game.unlockedTowers = new Set(['apple', 'watermelon', 'pig', 'chili', 'deodeok', 'haneulma', 'perilla', 'support', 'farm', 'redginseng']);
+          const rBal = game.applySmartDeck('balanced');
+          const famsBal = new Set(rBal.deck.map((id) => TOWERS[id].family));
+          assert(
+            'DH2_balanced_5_families_owned_only',
+            rBal.deck.length === 5 &&
+              rBal.deck.every((id) => game.unlockedTowers.has(id)) &&
+              famsBal.size === 5 &&
+              rBal.missingFamilies.length === 0 &&
+              TOWERS[rBal.deck[0]].family === 'A',
+            `deck=${JSON.stringify(rBal.deck)}, fams=${JSON.stringify([...famsBal])}`
+          );
+
+          // DH3: 보스 돌파 덱(헬) + 시즌·태그 시너지 덱(홍삼축제 농산 태그)
+          game.selectedDifficultyId = 'hell';
+          const rBoss = game.applySmartDeck('boss');
+          game._dailyDateOverride = '2026-10-15';
+          const rSyn = game.applySmartDeck('synergy');
+          const agriCount = rSyn.deck.filter((id) => Array.isArray(TOWERS[id].tags) && TOWERS[id].tags.includes('농산')).length;
+          assert(
+            'DH3_boss_and_season_synergy_presets',
+            rBoss.deck.length === 5 &&
+              rBoss.deck.every((id) => game.unlockedTowers.has(id)) &&
+              rSyn.deck.length === 5 &&
+              rSyn.deck.every((id) => game.unlockedTowers.has(id)) &&
+              rSyn.seasonMatched === true &&
+              agriCount >= 3,
+            `boss=${JSON.stringify(rBoss.deck)}, syn=${JSON.stringify(rSyn.deck)}, agri=${agriCount}, seasonMatched=${rSyn.seasonMatched}`
+          );
+
+          // DH4: 인게임 도움말 자동 일시정지 -> 4탭 렌더링 -> 닫기 시 자동 복귀
+          game.deployToBattle();
+          game.paused = false;
+          game.toggleHelp(true);
+          const pausedOnOpen = game.helpOpen === true && game.paused === true && !game.el.helpPauseNote.classList.contains('hidden');
+          const tabChecks = {};
+          for (const t of ['controls', 'matchups', 'commanders', 'modes']) {
+            game.setHelpTab(t);
+            tabChecks[t] = (game.el.helpContent.textContent || '').trim().length > 40;
+          }
+          game.toggleHelp(false);
+          const resumedOnClose = game.helpOpen === false && game.paused === false;
+          assert(
+            'DH4_help_autopause_4tabs_and_resume',
+            pausedOnOpen && Object.values(tabChecks).every(Boolean) && resumedOnClose,
+            `pausedOnOpen=${pausedOnOpen}, tabs=${JSON.stringify(tabChecks)}, resumedOnClose=${resumedOnClose}`
+          );
+
+          // DH5: 기초 튜토리얼 다시 보기 버튼 동작
+          game.completeTutorial(true);
+          game.toggleHelp(true, 'controls');
+          const replayBtn = document.getElementById('btn-help-replay-tutorial');
+          if (replayBtn) replayBtn.click();
+          const tutRestarted = game.helpOpen === false && game.tutorialStep === 1 && !game.el.tutorialGuide.classList.contains('hidden');
+          assert(
+            'DH5_replay_basic_tutorial',
+            tutRestarted,
+            `helpOpen=${game.helpOpen}, tutorialStep=${game.tutorialStep}`
+          );
+        } finally {
+          game._dailyDateOverride = prevDailyOverride;
+          game.toggleHelp(false);
+          game.toggleSmartDeckPicker(false);
+        }
+      } else if (stage === 'prog_overhaul') {
         // P1: 구버전 단일 연구 배열 마이그레이션 -> Lv.2 자동 보정 & 기존 세이브 무손실
         const legacyProfile = {
           version: 3,
