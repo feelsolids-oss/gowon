@@ -106,6 +106,35 @@
         [5, 6],
         [9, 6],
       ],
+      // 마이산 탑사 지형 특화 명당 타일(총 3곳): 암봉 외곽 고지대 저격 명당 2곳 + 협곡 입구 초입 수호 명당 1곳
+      specialSpots: [
+        { col: 5, row: 1, type: 'sniper', name: '고지대 저격 명당', icon: '🔭', rangeBonus: 0.25, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +25%', shortLabel: '사거리+25%' },
+        { col: 9, row: 1, type: 'sniper', name: '고지대 저격 명당', icon: '🔭', rangeBonus: 0.25, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +25%', shortLabel: '사거리+25%' },
+        { col: 2, row: 3, type: 'guardian', name: '수호 명당', icon: '🛡️', rangeBonus: 0, fireRateBonus: 0, damageBonus: 0, splashBonus: 0.15, desc: '범위/스플래시 반경 +15%', shortLabel: '스플+15%' },
+      ],
+      // 골드 개척 장애물 2곳: 협곡 양쪽 길을 동시에 타격하는 핵심 교차 코너 무너진 바위 더미 (각 450G)
+      clearableObstacles: [
+        {
+          id: 'maisan_boulder_west',
+          col: 5,
+          row: 5,
+          theme: 'boulder',
+          icon: '🪨',
+          name: '무너진 바위 더미 (서쪽 협곡)',
+          clearCost: 450,
+          desc: '바위 더미를 철거하면 서쪽 굽이 협곡 양쪽 길을 동시에 타격하는 핵심 교차 배치 구역이 열립니다!',
+        },
+        {
+          id: 'maisan_boulder_east',
+          col: 9,
+          row: 3,
+          theme: 'boulder',
+          icon: '🪨',
+          name: '무너진 바위 더미 (동쪽 협곡)',
+          clearCost: 450,
+          desc: '바위 더미를 철거하면 동쪽 굽이 협곡 양쪽 길을 동시에 타격하는 핵심 교차 배치 구역이 열립니다!',
+        },
+      ],
       pondTiles: [],
       streamCol: null,
       bridgeRows: [],
@@ -2988,6 +3017,7 @@
   const SPECIAL_SPOT_STYLES = {
     sniper: { rgb: '56, 189, 248', stroke: '#38bdf8', pillBg: 'rgba(12, 74, 110, 0.88)', pillText: '#e0f2fe', icon: '🔭', defaultName: '저격 명당' },
     rapid: { rgb: '251, 146, 60', stroke: '#fb923c', pillBg: 'rgba(124, 45, 18, 0.88)', pillText: '#ffedd5', icon: '⚡', defaultName: '화력 명당' },
+    guardian: { rgb: '16, 185, 129', stroke: '#10b981', pillBg: 'rgba(6, 78, 59, 0.90)', pillText: '#d1fae5', icon: '🛡️', defaultName: '수호 명당' },
     power: { rgb: '248, 113, 113', stroke: '#f87171', pillBg: 'rgba(127, 29, 29, 0.88)', pillText: '#fee2e2', icon: '🔥', defaultName: '강타 명당' },
     crit: { rgb: '192, 132, 252', stroke: '#c084fc', pillBg: 'rgba(88, 28, 135, 0.88)', pillText: '#f3e8ff', icon: '🎯', defaultName: '급소 명당' },
     economy: { rgb: '52, 211, 153', stroke: '#34d399', pillBg: 'rgba(6, 78, 59, 0.88)', pillText: '#d1fae5', icon: '💰', defaultName: '풍년 명당' },

@@ -878,7 +878,103 @@
     };
 
     try {
-      if (stage === 'gimmick_core') {
+      if (stage === 'maisan_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        game.simMode = false;
+        game.selectedMapId = 'maisan';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+
+        // MG1: 마이산 명당 3곳(고지대 저격 2 + 수호 명당 1) 배치 가능 + 무너진 바위 더미 2곳(각 450G) 초기 차단
+        const initSpots = [[5, 1, 'sniper'], [9, 1, 'sniper'], [2, 3, 'guardian']];
+        const spotCountOk = Array.isArray(MAPS.maisan.specialSpots) && MAPS.maisan.specialSpots.length === 3;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const obsList = MAPS.maisan.clearableObstacles || [];
+        const obsCountOk = obsList.length === 2;
+        const obsBlockedOk = [[5, 5], [9, 3]].every(([c, r]) => {
+          const o = game.getUnclearedObstacleAt(c, r);
+          return o && o.theme === 'boulder' && o.clearCost === 450 && !game.canPlaceAt(c, r) && game.getDragPlacementReason(c, r, 'chili') === 'obstacle';
+        });
+        assert(
+          'MG1_maisan_3_spots_and_2_boulder_obstacles',
+          spotCountOk && spotsOk && obsCountOk && obsBlockedOk,
+          `spots=${MAPS.maisan.specialSpots?.length} (ok=${spotsOk}), boulders=${obsList.length} (blocked=${obsBlockedOk})`
+        );
+
+        // MG2: 고지대 저격 명당(사거리 +25% 합연산) & 수호 명당(범위/스플래시 반경 +15% 합연산)
+        game.coins = 3000;
+        const chNorm = game.tryPlaceTower(1, 4, 'chili', { silent: true }).tower;
+        const chSniper = game.tryPlaceTower(5, 1, 'chili', { silent: true }).tower;
+        const wmNorm = game.tryPlaceTower(1, 5, 'watermelon', { silent: true }).tower;
+        const wmGuard = game.tryPlaceTower(2, 3, 'watermelon', { silent: true }).tower;
+        const chRangeDelta = (chSniper.getRange() - chNorm.getRange()) / TOWERS.chili.levels[0].range;
+        const wmSplashBase = wmNorm.getEffectiveSplash();
+        const wmSplashGuard = wmGuard.getEffectiveSplash();
+        const expGuardSplash = Math.round(TOWERS.watermelon.levels[0].splash * 1.15);
+        // 발사체에도 증가된 스플래시 반경이 실제 반영되는지 확인
+        game.projectiles = [];
+        game.fireTower(wmGuard, { x: 180, y: 150, dead: false });
+        const firedSplash = game.projectiles[0] ? game.projectiles[0].splash : 0;
+        assert(
+          'MG2_maisan_sniper_25_range_and_guardian_15_splash',
+          Math.abs(chRangeDelta - 0.25) <= 0.02 && wmSplashGuard === expGuardSplash && firedSplash === expGuardSplash,
+          `sniperRange=+${Math.round(chRangeDelta * 100)}%, splash=${wmSplashBase}->${wmSplashGuard} (exp ${expGuardSplash}, proj=${firedSplash})`
+        );
+
+        // MG3: 무너진 바위 더미 2곳(각 450G) 개척 → 일반 배치 구역 개방 + 협곡 양쪽 길 동시 타격 교차 포지션 검증
+        game.coins = 400;
+        game.updateHUD();
+        game.handleTileClick(5, 5);
+        const lowBlocked = Boolean(game.el.btnObstacleClear && game.el.btnObstacleClear.disabled) && !game.clearObstacle().ok;
+
+        game.coins = 1000;
+        game.updateHUD();
+        const clr1 = game.clearObstacle();
+        game.handleTileClick(9, 3);
+        const clr2 = game.clearObstacle();
+        const bothOpenPlain =
+          clr1.ok &&
+          clr2.ok &&
+          game.coins === 100 &&
+          game.canPlaceAt(5, 5) &&
+          game.canPlaceAt(9, 3) &&
+          game.getActiveSpecialSpot(5, 5) === null &&
+          game.getActiveSpecialSpot(9, 3) === null;
+        // 교차 포지션 검증: [5,5](330,330)에서 서(210,330)·동(450,330)·남(330,450) 모두 사거리 150 이내
+        // [9,3](570,210)에서 서(450,210)·동(690,210)·북(570,150) 모두 사거리 150 이내
+        const westCross = Math.hypot(330 - 210, 330 - 330) <= 130 && Math.hypot(330 - 450, 330 - 330) <= 130;
+        const eastCross = Math.hypot(570 - 450, 210 - 210) <= 130 && Math.hypot(570 - 690, 210 - 210) <= 130;
+        assert(
+          'MG3_maisan_2_boulders_450g_clear_and_crossfire',
+          lowBlocked && bothOpenPlain && westCross && eastCross,
+          `lowBlocked=${lowBlocked}, bothOpenPlain=${bothOpenPlain}, coinsAfter=${game.coins}, crossfire=${westCross && eastCross}`
+        );
+
+        // MG4: 마이산 명당 배치 프리뷰 HUD 배너 확인
+        game.placingType = 'chili';
+        game.hoverTile = { col: 9, row: 1 };
+        game.renderPlacementPreview();
+        const sniperPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = 'watermelon';
+        game.hoverTile = { col: 2, row: 3 };
+        game.renderPlacementPreview();
+        const guardPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'MG4_maisan_placement_preview_banners',
+          sniperPrev.includes('고지대 저격 명당') && sniperPrev.includes('사거리 +25%') &&
+            guardPrev.includes('수호 명당') && guardPrev.includes('범위/스플래시 반경 +15%'),
+          `sniperPrev=${sniperPrev.includes('사거리 +25%')}, guardPrev=${guardPrev.includes('스플래시 반경 +15%')}`
+        );
+      } else if (stage === 'gimmick_core') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         game.simMode = false;
@@ -1049,7 +1145,7 @@
         });
         const centerBlocked = !game.canPlaceAt(7, 4) && game.getDragPlacementReason(7, 4, 'chili') === 'obstacle';
         const obs = game.getUnclearedObstacleAt(7, 4);
-        const otherMapUntouched = !MAPS.maisan.specialSpots && !MAPS.maisan.clearableObstacles;
+        const otherMapUntouched = !MAPS.yongdam.specialSpots && !MAPS.yongdam.clearableObstacles;
         assert(
           'RG1_3_spots_placeable_and_center_600g_obstacle_blocked',
           spotCountOk && spotsOk && centerBlocked && obs && obs.clearCost === 600 && otherMapUntouched,

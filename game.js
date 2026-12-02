@@ -342,7 +342,8 @@
       const spotRange = (this.spotBuff && this.spotBuff.rangeBonus) || 0;
       if (this.getDef().isSupport) {
         const resSupRangeAdd = (this.researchRangeMult || this.researchSupportRangeMult || 1) - 1;
-        return Math.round(base * (1 + resSupRangeAdd + spotRange));
+        const spotAuraRadius = (this.spotBuff && this.spotBuff.splashBonus) || 0;
+        return Math.round(base * (1 + resSupRangeAdd + spotRange + spotAuraRadius));
       }
       // 밸런스 안전장치: 명당 타일 · 연구소 · 지휘관 · 오라 · 고지대 버프는 모두 합연산(+) 고정
       const cliffBonus = this.onCliff ? CONST.CLIFF_RANGE_BONUS : 0;
@@ -389,6 +390,15 @@
         (this.waveFireRateMult || 1) *
         (this.rapidFormationMult || 1)
       );
+    }
+
+    getEffectiveSplash() {
+      const base = this.getStats().splash || 0;
+      if (!base) return 0;
+      // 밸런스 안전장치: 범위/스플래시 반경 버프 합연산(+) 고정
+      const spotSplash = (this.spotBuff && this.spotBuff.splashBonus) || 0;
+      const resSplashAdd = (this.researchSplashMult || 1) - 1;
+      return Math.round(base * (1 + resSplashAdd + spotSplash));
     }
 
     getBaseUpgradeCost() {
@@ -9162,7 +9172,7 @@
         isCrit,
         tower,
         towerType: tower.type,
-        splash: stats.splash || 0,
+        splash: tower.getEffectiveSplash(),
         slowFactor: stats.slowFactor || 0,
         slowDuration: stats.slowDuration || 0,
         stunChance: stats.stunChance || 0,
