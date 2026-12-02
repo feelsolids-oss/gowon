@@ -414,6 +414,8 @@
       this.defense = this.baseDefense;
       this.armorShredded = 0;
       this.flying = !!def.flying;
+      this.aoeResist = typeof def.aoeResist === 'number' ? def.aoeResist : 0;
+      this.spreadRunner = Boolean(def.spreadRunner);
 
       // 보스 액티브 기믹 (보호막 · 광폭 가속)
       this.shieldHp = 0;
@@ -6946,8 +6948,13 @@
             ? g.hpScale * diff.hpMult
             : baseHpScale;
         const scale = rawScale * harvestHpMult;
-        const isFlying = Boolean(ENEMIES[g.type] && ENEMIES[g.type].flying);
+        const enemyDef = ENEMIES[g.type];
+        const isFlying = Boolean(enemyDef && enemyDef.flying);
         const speedScale = diff.speedMult * (northwindActive && isFlying ? 1.15 : 1.0);
+        const isSpreadRunner = Boolean(g.spread || (!waveDef.isSwarm && enemyDef && enemyDef.spreadRunner));
+        const effInterval = isSpreadRunner
+          ? Math.max(g.interval || 0.5, (enemyDef && enemyDef.minSpreadInterval) || 0.95)
+          : g.interval;
         for (let i = 0; i < g.count; i++) {
           const pathIndex = numPaths > 1 ? laneCursor % numPaths : 0;
           laneCursor += 1;
@@ -6958,8 +6965,8 @@
             speedScale,
             pathIndex,
           });
-          // 이중 경로(교차로)에서는 A/B 경로로 거의 동시에 교차 출현하도록 간격 조율
-          cursor += numPaths > 1 && i % 2 === 0 && i + 1 < g.count ? g.interval * 0.35 : g.interval;
+          // 분산 질주 러너는 넓은 간격을 유지하고, 그 외 이중 경로(교차로)는 교차 출현 조율
+          cursor += !isSpreadRunner && numPaths > 1 && i % 2 === 0 && i + 1 < g.count ? effInterval * 0.35 : effInterval;
         }
       }
 
@@ -7320,6 +7327,16 @@
       if (isSingleHit && isGiantTarget) {
         const bonus = typeof CONST.SINGLE_BOSS_ELITE_BONUS === 'number' ? CONST.SINGLE_BOSS_ELITE_BONUS : 0.35;
         effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 + bonus)));
+      }
+
+      // [폭발 저항(중장갑)]: 광역/범위 공격 피해 45% 감소 (단일 타겟 공격에는 미적용)
+      const aoeRes = enemy.aoeResist > 0 ? enemy.aoeResist : (enemy.def && enemy.def.aoeResist > 0 ? enemy.def.aoeResist : 0);
+      if (isAoE && !isDoT && aoeRes > 0) {
+        effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 - aoeRes)));
+        if (enemy.resistPopupCd <= 0) {
+          enemy.resistPopupCd = 1.25;
+          this.addFloatingText(enemy.x, enemy.y - enemy.radius - 10, '🛡️폭발저항', '#ffd8a8', false);
+        }
       }
 
       // 보스 액티브 보호막 선흡수
@@ -8148,6 +8165,8 @@
         if (def.lead) tags.push('강철');
         if (def.flying) tags.push('비행');
         if (def.defense) tags.push(`방어${Math.round(def.defense * 100)}%`);
+        if (def.aoeResist > 0) tags.push('🛡️폭발저항');
+        if (def.spreadRunner) tags.push('💨분산질주');
         if (def.isBreaker) tags.push('3분열');
         const tagText = tags.length > 0 ? ` [${tags.join('·')}]` : '';
 

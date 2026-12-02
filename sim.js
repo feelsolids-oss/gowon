@@ -878,7 +878,103 @@
     };
 
     try {
-      if (stage === 'aoe_balance') {
+      if (stage === 'wave_traits') {
+        const ENEMIES = window.JinanTD.ENEMIES;
+        const getWaveDef = window.JinanTD.getWaveDef;
+        game.simMode = true;
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+        game.coins = 5000;
+
+        const tiles = buildScoredTiles(game, false);
+        const wm = game.debugPlaceAt(tiles[0].col, tiles[0].row, 'watermelon').tower;
+        const ch = game.debugPlaceAt(tiles[1].col, tiles[1].row, 'chili').tower;
+
+        // WT1: 폭발 저항(중장갑) 광역 피해 45% 감소 vs 단일 타겟 정상(+35% 거대 표적 보너스)
+        const makeTank = (id) => ({
+          type: id,
+          def: ENEMIES[id],
+          x: 300,
+          y: 300,
+          radius: 17,
+          hp: 1000,
+          maxHp: 1000,
+          defense: 0,
+          baseDefense: 0,
+          flatArmor: 0,
+          baseFlatArmor: 0,
+          armored: true,
+          lead: Boolean(ENEMIES[id].lead),
+          aoeResist: ENEMIES[id].aoeResist || 0,
+          isBoss: false,
+          shieldHp: 0,
+          dead: false,
+          hitFlash: 0,
+          immunePopupCd: 0,
+          resistPopupCd: 0,
+        });
+        const boarAoE = makeTank('boar');
+        const boarSingle = makeTank('boar');
+        const beetleAoE = makeTank('ironBeetle');
+        const beetleSingle = makeTank('ironBeetle');
+        game.damageEnemy(boarAoE, 100, wm, { armorPierce: true, leadPierce: true, isAoE: true });
+        game.damageEnemy(boarSingle, 100, ch, { armorPierce: true, leadPierce: true, isAoE: false });
+        game.damageEnemy(beetleAoE, 100, wm, { armorPierce: true, leadPierce: true, isAoE: true });
+        game.damageEnemy(beetleSingle, 100, ch, { armorPierce: true, leadPierce: true, isAoE: false });
+        const dBoarAoE = 1000 - boarAoE.hp;
+        const dBoarSingle = 1000 - boarSingle.hp;
+        const dBeetleAoE = 1000 - beetleAoE.hp;
+        const dBeetleSingle = 1000 - beetleSingle.hp;
+        assert(
+          'WT1_aoe_resist_45pct_vs_single',
+          dBoarAoE === 55 && dBoarSingle === 135 && dBeetleAoE === 55 && dBeetleSingle === 135,
+          `boarAoE=${dBoarAoE}, boarSingle=${dBoarSingle}, beetleAoE=${dBeetleAoE}, beetleSingle=${dBeetleSingle}`
+        );
+
+        // WT2: 분산 질주(고속 러너) 스폰 간격 >= 0.95s (혼합 웨이브 4W) vs 군집 웨이브(8W) 유지
+        game.resetState('maisan');
+        game.wave = 3;
+        game.startNextWave(false);
+        const w4Queue = game.activeSpawners[0] ? game.activeSpawners[0].queue : [];
+        const hopperTimes = w4Queue.filter((q) => q.type === 'hopper').map((q) => q.time);
+        const minHopperGap = hopperTimes.length >= 2
+          ? Math.min(...hopperTimes.slice(1).map((t, i) => Math.round((t - hopperTimes[i]) * 100) / 100))
+          : 0;
+        const w8Def = getWaveDef(8, 'easy');
+        const w8Hopper = w8Def.groups.find((g) => g.type === 'hopper');
+        assert(
+          'WT2_spread_runner_wide_spacing',
+          hopperTimes.length >= 4 && minHopperGap >= 0.95 && Boolean(w8Def.isSwarm && w8Hopper && w8Hopper.interval <= 0.30),
+          `w4Hoppers=${hopperTimes.length}, minGap=${minHopperGap}s, w8SwarmGap=${w8Hopper?.interval}s`
+        );
+
+        // WT3: 4웨이브 이후 혼합 구성 (물량 잡몹 + 폭발저항 탱커 + 고속 러너/비행)
+        const checkMixed = (w, diff) => {
+          const d = getWaveDef(w, diff);
+          const types = d.groups.map((g) => g.type);
+          const hasFodder = types.some((t) => ['caterpillar', 'mistSlime', 'breaker'].includes(t));
+          const hasAoEResistTank = types.some((t) => (ENEMIES[t] && ENEMIES[t].aoeResist > 0));
+          const hasRunner = types.some((t) => (ENEMIES[t] && (ENEMIES[t].spreadRunner || ENEMIES[t].flying)));
+          return { ok: hasFodder && hasAoEResistTank && hasRunner, types };
+        };
+        const m4 = checkMixed(4, 'easy');
+        const m7 = checkMixed(7, 'easy');
+        const m18 = checkMixed(18, 'normal');
+        assert(
+          'WT3_4w_plus_mixed_wave_composition',
+          m4.ok && m7.ok && m18.ok,
+          `W4E=${JSON.stringify(m4.types)}, W7E=${JSON.stringify(m7.types)}, W18N=${JSON.stringify(m18.types)}`
+        );
+
+        // WT4: 밸런스 회귀 점검 — 5병과 정석 덱으로 이지 클리어 정상 유지
+        const simRes = run('five_family', { map: 'maisan', diff: 'easy', seed: 12345 });
+        assert(
+          'WT4_five_family_easy_still_clears',
+          simRes.cleared === true && !simRes.nanDetected && !simRes.timedOut,
+          `cleared=${simRes.cleared}, W${simRes.wave}/${simRes.maxWaves}, lives=${simRes.lives}/${simRes.maxLives}`
+        );
+      } else if (stage === 'aoe_balance') {
         game.simMode = true; // 시즌/연구소 변수 배제하고 순수 전투 수학 검증
         game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
         game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];

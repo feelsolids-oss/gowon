@@ -5610,6 +5610,9 @@
       } else if (e.defense > 0) {
         badges.push({ text: `🛡️${Math.round(e.defense * 100)}%`, bg: '#496387', fg: '#e8f1ff' });
       }
+      if (e.aoeResist > 0 || (e.def && e.def.aoeResist > 0)) {
+        badges.push({ text: '🛡️폭저', bg: '#7c3f00', fg: '#ffe8a3' });
+      }
       if (e.def && e.def.isBreaker) badges.push({ text: '💥분열', bg: '#b85d19', fg: '#fff4d6' });
 
       const showBar = e.hp < e.maxHp || e.isBoss || badges.length > 0;
@@ -5657,6 +5660,15 @@
           ctx.fillStyle = ratio > 0.5 ? '#66d964' : ratio > 0.25 ? '#ffc947' : '#ff6675';
           roundRectPath(ctx, bx, by, bw * ratio, bh, 2.5);
           ctx.fill();
+
+          // [폭발 저항(중장갑)] 체력바 좌측 미니 방패 아이콘
+          if (e.aoeResist > 0 || (e.def && e.def.aoeResist > 0)) {
+            ctx.save();
+            ctx.font = '700 10px "Noto Sans KR", sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('🛡️', bx - 2.5, by + 5.5);
+            ctx.restore();
+          }
 
           // 체력바 바로 옆에 속성 미니 배지 렌더링
           if (badges.length > 0) {

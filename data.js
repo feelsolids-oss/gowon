@@ -1577,6 +1577,8 @@
       damage: 1,
       radius: 14,
       color: '#a3d95b',
+      spreadRunner: true,
+      minSpreadInterval: 0.95,
     },
     boar: {
       id: 'boar',
@@ -1591,6 +1593,7 @@
       defense: 0.35,
       armored: true,
       flatArmor: 12,
+      aoeResist: 0.45,
     },
     magpie: {
       id: 'magpie',
@@ -1644,6 +1647,7 @@
       armored: true,
       defense: 0.40,
       flatArmor: 16,
+      aoeResist: 0.45,
     },
     breaker: {
       id: 'breaker',
@@ -2054,29 +2058,60 @@
       };
     }
 
-    // 7. 일반 진행 웨이브 (현재까지 해금된 속성 풀에서 조합)
+    // 7. 일반 진행 웨이브 (4웨이브 이후: 물량 잡몹 + 폭발 저항 중장갑 + 분산 질주 고속 러너 균형 혼합)
     const groups = [];
     const baseCount = Math.round(7 + waveNum * (dId === 'hell' ? 0.62 : dId === 'normal' ? 0.52 : 0.42));
 
-    const pool = ['caterpillar', 'hopper'];
-    if (waveNum > u.defense) pool.push('boar');
-    if (waveNum > u.hidden) pool.push('mistSlime');
-    if (waveNum > u.flying) pool.push('magpie');
-    if (waveNum > u.lead) pool.push('ironBeetle');
-    if (waveNum > u.breaker) pool.push('breaker');
+    if (waveNum >= 4) {
+      // (1) 물량 잡몹 무리 (광역 타워 역할)
+      const swarmType =
+        progress > 0.58 && waveNum > u.breaker && waveNum % 2 === 1
+          ? 'breaker'
+          : progress > 0.48 && waveNum > u.hidden && waveNum % 2 === 0
+            ? 'mistSlime'
+            : 'caterpillar';
+      const swarmCount =
+        swarmType === 'breaker'
+          ? Math.max(3, Math.round(baseCount * 0.28))
+          : swarmType === 'mistSlime'
+            ? Math.max(4, Math.round(baseCount * 0.38))
+            : Math.max(6, Math.round(baseCount * 0.55));
+      const swarmInterval = swarmType === 'caterpillar' ? Math.max(0.32, 0.54 - progress * 0.18) : Math.max(0.48, 0.78 - progress * 0.22);
+      groups.push({ type: swarmType, count: swarmCount, interval: swarmInterval });
 
-    const activePool = progress > 0.42 ? pool.filter((t) => t !== 'caterpillar') : pool;
-    const g1Type = activePool[(waveNum * 2) % activePool.length];
-    const g2Type = activePool[(waveNum * 2 + 1) % activePool.length];
-    const g3Type = activePool[(waveNum * 2 + 2) % activePool.length];
+      // (2) 폭발 저항 중장갑 탱커 (단일 딜러 역할 — 4~7W 초반은 소수·부드러운 체력으로 자연스럽게 도입)
+      const useLeadTank = waveNum > u.lead && waveNum % 2 === 0;
+      const tankType = useLeadTank ? 'ironBeetle' : 'boar';
+      const tankCount = waveNum <= 7
+        ? (dId === 'hell' ? 3 : 2)
+        : Math.max(3, Math.round(baseCount * (useLeadTank ? 0.24 : 0.30)));
+      const tankGroup = {
+        type: tankType,
+        count: tankCount,
+        interval: Math.max(0.62, 1.05 - progress * 0.35),
+        delay: 0.75,
+      };
+      if (waveNum <= 7) {
+        tankGroup.hpScale = (1 + (waveNum - 1) * 0.08) * 0.82;
+      }
+      groups.push(tankGroup);
 
-    const intervalBase = Math.max(0.32, 0.82 - progress * 0.44);
-    groups.push({ type: g1Type, count: Math.max(5, Math.round(baseCount * 0.62)), interval: intervalBase });
-    if (g2Type !== g1Type) {
-      groups.push({ type: g2Type, count: Math.max(5, Math.round(baseCount * 0.56)), interval: intervalBase * 1.04, delay: 0.8 });
-    }
-    if (progress > 0.45 && g3Type !== g1Type && g3Type !== g2Type) {
-      groups.push({ type: g3Type, count: Math.max(4, Math.round(baseCount * 0.48)), interval: intervalBase * 1.08, delay: 0.75 });
+      // (3) 분산 질주 고속 러너 (슬로우/스턴·단일 연사 역할 — 겹치지 않게 넓은 간격으로 질주)
+      const useAirEscort = waveNum > u.flying && waveNum % 3 === 1;
+      const runnerType = useAirEscort ? 'magpie' : 'hopper';
+      const runnerCount = Math.max(4, Math.round(baseCount * (useAirEscort ? 0.34 : 0.38)));
+      groups.push({
+        type: runnerType,
+        count: runnerCount,
+        interval: useAirEscort ? Math.max(0.45, 0.65 - progress * 0.16) : 1.05,
+        spread: !useAirEscort,
+        delay: 0.7,
+      });
+    } else {
+      // 3웨이브 초반 입문 혼합
+      const intervalBase = Math.max(0.48, 0.78 - progress * 0.25);
+      groups.push({ type: 'caterpillar', count: Math.max(6, Math.round(baseCount * 0.65)), interval: intervalBase });
+      groups.push({ type: 'hopper', count: Math.max(4, Math.round(baseCount * 0.45)), interval: 0.95, spread: true, delay: 0.8 });
     }
 
     return { mods, groups };
