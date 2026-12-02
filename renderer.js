@@ -2008,6 +2008,36 @@
           ctx.lineTo(cx + gx + 1, cy + 3);
           ctx.stroke();
         }
+      } else if (theme === 'misty_rock') {
+        // 안개 낀 암석 지대 (구봉산 험준한 바위 봉우리 + 감도는 고원 운무)
+        const mg = ctx.createLinearGradient(cx - 18, cy - 20, cx + 18, cy + 14);
+        mg.addColorStop(0, '#cbd5e1');
+        mg.addColorStop(0.55, '#64748b');
+        mg.addColorStop(1, '#334155');
+        ctx.fillStyle = mg;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - 22, cy + 10);
+        ctx.lineTo(cx - 12, cy - 14);
+        ctx.lineTo(cx - 3, cy - 7);
+        ctx.lineTo(cx + 5, cy - 20);
+        ctx.lineTo(cx + 16, cy - 8);
+        ctx.lineTo(cx + 22, cy + 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 흘러가는 흰·하늘 고원 안개 구름
+        const drift = Math.sin((time || 0) * 1.9 + obs.col) * 4;
+        const mistGrad = ctx.createRadialGradient(cx + drift, cy + 2, 4, cx + drift, cy + 2, 26);
+        mistGrad.addColorStop(0, 'rgba(240, 249, 255, 0.72)');
+        mistGrad.addColorStop(0.65, 'rgba(224, 242, 254, 0.42)');
+        mistGrad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+        ctx.fillStyle = mistGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx + drift, cy + 4, 26, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // ruins: 오래된 돌담/석탑 잔해
         ctx.fillStyle = '#d6cfc2';
@@ -3898,6 +3928,44 @@
             ctx.beginPath();
             ctx.arc(px, py, 2, 0, Math.PI * 2);
             ctx.fill();
+          }
+        }
+
+        // 0.2 교량 초소 발판(outpostPad) 렌더링 (구봉산 안개 암석 개척 보상)
+        if (spot.outpostPad) {
+          const ox = spot.col * TILE + 3;
+          const oy = spot.row * TILE + 3;
+          const ow = TILE - 6;
+          const oh = TILE - 6;
+          // 2.5D 석조 기단 그림자 & 외곽 석축
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+          roundRectPath(ctx, ox + 2, oy + 5, ow, oh, 10);
+          ctx.fill();
+          ctx.fillStyle = '#64748b';
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1.6;
+          roundRectPath(ctx, ox, oy + 2, ow, oh - 2, 9);
+          ctx.fill();
+          ctx.stroke();
+          // 상단 목재 초소 발판 + 황금 코너 지주
+          const padGrad = ctx.createLinearGradient(ox, oy, ox + ow, oy + oh);
+          padGrad.addColorStop(0, '#d6b174');
+          padGrad.addColorStop(0.55, '#b6894c');
+          padGrad.addColorStop(1, '#8c6230');
+          ctx.fillStyle = padGrad;
+          ctx.strokeStyle = '#5c3c16';
+          ctx.lineWidth = 1.4;
+          roundRectPath(ctx, ox + 4, oy + 4, ow - 8, oh - 10, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.strokeStyle = '#92400e';
+          ctx.lineWidth = 1;
+          for (const [bx, by] of [[ox + 7, oy + 7], [ox + ow - 7, oy + 7], [ox + 7, oy + oh - 9], [ox + ow - 7, oy + oh - 9]]) {
+            ctx.beginPath();
+            ctx.arc(bx, by, 2.7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
           }
         }
 

@@ -396,6 +396,37 @@
         [7, 3], [7, 4],
         [10, 4], [11, 4],
       ],
+      // 구봉산 능선길 특화 명당 타일(총 3곳): 양쪽 봉우리 정상 2곳 + 출렁다리 합류 직후 다리 수호 명당 1곳
+      specialSpots: [
+        { col: 3, row: 3, type: 'sniper', name: '봉우리 전망 명당', icon: '🏔️', rangeBonus: 0.25, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +25%', shortLabel: '사거리+25%' },
+        { col: 10, row: 2, type: 'sniper', name: '봉우리 전망 명당', icon: '🏔️', rangeBonus: 0.25, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +25%', shortLabel: '사거리+25%' },
+        { col: 10, row: 7, type: 'power', name: '다리 수호 명당', icon: '⚔️', rangeBonus: 0, fireRateBonus: 0, damageBonus: 0.20, desc: '공격력 +20%', shortLabel: '공격+20%' },
+      ],
+      // 골드 개척 장애물 1곳: 출렁다리 바로 옆 양쪽 능선 교차 핵심 자리 안개 낀 암석 지대 (850G -> 초소 발판 + 공+15%·사+15%)
+      clearableObstacles: [
+        {
+          id: 'gubong_misty_rock',
+          col: 7,
+          row: 5,
+          theme: 'misty_rock',
+          icon: '🌫️',
+          name: '안개 낀 암석 지대',
+          clearCost: 850,
+          rewardSpot: {
+            col: 7,
+            row: 5,
+            type: 'outpost',
+            outpostPad: true,
+            name: '교량 초소 명당',
+            icon: '🗼',
+            rangeBonus: 0.15,
+            fireRateBonus: 0,
+            damageBonus: 0.15,
+            desc: '공격력 +15% · 사거리 +15%',
+            shortLabel: '공+15·사+15',
+          },
+        },
+      ],
       pondTiles: [],
       streamCol: null,
       bridgeRows: [],
@@ -3279,6 +3310,7 @@
     pierce_long: { rgb: '14, 165, 233', stroke: '#38bdf8', pillBg: 'rgba(12, 74, 110, 0.90)', pillText: '#e0f2fe', icon: '🏹', defaultName: '관통·장거리 명당' },
     stopline: { rgb: '6, 182, 212', stroke: '#22d3ee', pillBg: 'rgba(22, 78, 99, 0.90)', pillText: '#cffafe', icon: '❄️', defaultName: '저지선 명당' },
     shade: { rgb: '234, 88, 12', stroke: '#fb923c', pillBg: 'rgba(124, 45, 18, 0.92)', pillText: '#ffedd5', icon: '🍂', defaultName: '가로수 그늘 명당' },
+    outpost: { rgb: '250, 204, 21', stroke: '#fde047', pillBg: 'rgba(113, 63, 18, 0.94)', pillText: '#fef9c3', icon: '🗼', defaultName: '교량 초소 명당' },
     power: { rgb: '248, 113, 113', stroke: '#f87171', pillBg: 'rgba(127, 29, 29, 0.88)', pillText: '#fee2e2', icon: '🔥', defaultName: '강타 명당' },
     crit: { rgb: '192, 132, 252', stroke: '#c084fc', pillBg: 'rgba(88, 28, 135, 0.88)', pillText: '#f3e8ff', icon: '🎯', defaultName: '급소 명당' },
     economy: { rgb: '52, 211, 153', stroke: '#34d399', pillBg: 'rgba(6, 78, 59, 0.88)', pillText: '#d1fae5', icon: '💰', defaultName: '풍년 명당' },
@@ -3293,6 +3325,7 @@
     brush: { icon: '🌿', label: '우거진 수풀', burstColor: '#4ade80', ringColor: '#22c55e' },
     reeds: { icon: '🌾', label: '수변 갈대밭 & 부표', burstColor: '#fde047', ringColor: '#38bdf8' },
     shade_pile: { icon: '🪵', label: '오래된 해가림막 자재 더미', burstColor: '#fbbf24', ringColor: '#d97706' },
+    misty_rock: { icon: '🌫️', label: '안개 낀 암석 지대', burstColor: '#bae6fd', ringColor: '#facc15' },
     ruins: { icon: '🧱', label: '오래된 돌담 잔해', burstColor: '#e2d4b7', ringColor: '#a8a29e' },
   };
 

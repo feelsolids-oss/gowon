@@ -878,7 +878,86 @@
     };
 
     try {
-      if (stage === 'moraejae_gimmicks') {
+      if (stage === 'gubong_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        game.simMode = false;
+        game.selectedMapId = 'gubong';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+        if (game.player) { game.player.x = 30; game.player.y = 30; }
+
+        // GB1: 구봉산 명당 3곳(봉우리 전망 2 + 다리 수호 1) + 안개 낀 암석 지대 [7,5] 850G 초기 차단
+        const initSpots = [[3, 3, 'sniper'], [10, 2, 'sniper'], [10, 7, 'power']];
+        const spotCountOk = Array.isArray(MAPS.gubong.specialSpots) && MAPS.gubong.specialSpots.length === 3;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const obs = game.getUnclearedObstacleAt(7, 5);
+        const obsOk = Boolean(obs && obs.theme === 'misty_rock' && obs.clearCost === 850 && obs.rewardSpot && obs.rewardSpot.outpostPad && !game.canPlaceAt(7, 5));
+        assert(
+          'GB1_gubong_3_spots_and_850g_misty_rock_obstacle',
+          spotCountOk && spotsOk && obsOk,
+          `spots=${MAPS.gubong.specialSpots?.length} (ok=${spotsOk}), mistyRock850=${obsOk}`
+        );
+
+        // GB2: 봉우리 전망 명당(사거리 +25% 합연산) & 다리 수호 명당(공격력 +20% 합연산)
+        game.coins = 4000;
+        const chNorm = game.tryPlaceTower(1, 3, 'chili', { silent: true }).tower;
+        const chPeak = game.tryPlaceTower(3, 3, 'chili', { silent: true }).tower;
+        const chBridge = game.tryPlaceTower(10, 7, 'chili', { silent: true }).tower;
+        const chLv0 = TOWERS.chili.levels[0];
+        const peakRangeDelta = (chPeak.getRange() - chNorm.getRange()) / chLv0.range;
+        const bridgeDmgDelta = (chBridge.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        assert(
+          'GB2_peak_25_range_and_bridge_20_dmg_additive',
+          Math.abs(peakRangeDelta - 0.25) <= 0.02 && Math.abs(bridgeDmgDelta - 0.20) <= 0.04,
+          `peakR=+${Math.round(peakRangeDelta * 100)}%, bridgeD=+${Math.round(bridgeDmgDelta * 100)}%`
+        );
+
+        // GB3: 안개 낀 암석 지대 [7,5] 850G 개척 → 초소 발판 + 교량 초소 명당(공격력 +15%, 사거리 +15%)
+        game.coins = 800;
+        game.updateHUD();
+        game.handleTileClick(7, 5);
+        const lowBlocked = Boolean(game.el.btnObstacleClear && game.el.btnObstacleClear.disabled) && !game.clearObstacle().ok;
+
+        game.coins = 950;
+        game.updateHUD();
+        const clr = game.clearObstacle();
+        const outSpot = game.getActiveSpecialSpot(7, 5);
+        const outOk = Boolean(clr.ok && game.coins === 100 && game.canPlaceAt(7, 5) && outSpot && outSpot.outpostPad && outSpot.type === 'outpost');
+
+        game.coins = 1000;
+        const chOut = game.tryPlaceTower(7, 5, 'chili', { silent: true }).tower;
+        const outR = (chOut.getRange() - chNorm.getRange()) / chLv0.range;
+        const outD = (chOut.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        assert(
+          'GB3_misty_rock_850g_clear_outpost_15r_15dmg',
+          lowBlocked && outOk && Math.abs(outR - 0.15) <= 0.02 && Math.abs(outD - 0.15) <= 0.04,
+          `lowBlocked=${lowBlocked}, outOk=${outOk}, coinsAfter=${game.coins}, outR=+${Math.round(outR * 100)}%, outD=+${Math.round(outD * 100)}%`
+        );
+
+        // GB4: 배치 프리뷰 HUD 배너 확인
+        game.placingType = 'chili';
+        game.hoverTile = { col: 10, row: 2 };
+        game.renderPlacementPreview();
+        const peakPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.hoverTile = { col: 7, row: 5 };
+        game.renderPlacementPreview();
+        const outPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'GB4_gubong_placement_preview_banners',
+          peakPrev.includes('봉우리 전망 명당') && peakPrev.includes('사거리 +25%') &&
+            outPrev.includes('교량 초소 명당') && outPrev.includes('공격력 +15% · 사거리 +15%'),
+          `peakPrev=${peakPrev.includes('사거리 +25%')}, outPrev=${outPrev.includes('교량 초소 명당')}`
+        );
+      } else if (stage === 'moraejae_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         game.simMode = false;
@@ -1563,6 +1642,7 @@
         game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
         game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
         game.deployToBattle();
+        if (game.player) { game.player.x = 30; game.player.y = 30; }
 
         // RG1: 명당 타일 3곳(저격 2 + 화력 1) 배치 가능 + 중앙 화단 [7,4] 600G 초기 차단 + 타 맵 미오염 확인
         const initSpots = [[2, 5, 'sniper'], [12, 5, 'sniper'], [5, 7, 'rapid']];
@@ -1573,7 +1653,7 @@
         });
         const centerBlocked = !game.canPlaceAt(7, 4) && game.getDragPlacementReason(7, 4, 'chili') === 'obstacle';
         const obs = game.getUnclearedObstacleAt(7, 4);
-        const otherMapUntouched = !MAPS.gubong.specialSpots && !MAPS.gubong.clearableObstacles;
+        const otherMapUntouched = !MAPS.cheonhwangsa.specialSpots && !MAPS.cheonhwangsa.clearableObstacles;
         assert(
           'RG1_3_spots_placeable_and_center_600g_obstacle_blocked',
           spotCountOk && spotsOk && centerBlocked && obs && obs.clearCost === 600 && otherMapUntouched,
