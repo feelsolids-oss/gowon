@@ -192,6 +192,38 @@
         [3, 5],
         [10, 4],
       ],
+      // 용담호 수변 곡선 특화 명당 타일(총 4곳): 호수 안쪽 돌출 전망대 2곳 + 수변 직선 구간 옆 연사 명당 2곳
+      specialSpots: [
+        { col: 5, row: 4, type: 'mist', name: '물안개 제어 명당', icon: '🌊', rangeBonus: 0, fireRateBonus: 0.10, damageBonus: 0, debuffDurationBonus: 0.20, desc: '디버프·감속 지속 +20% · 공속 +10%', shortLabel: '지속+20·공+10' },
+        { col: 9, row: 5, type: 'mist', name: '물안개 제어 명당', icon: '🌊', rangeBonus: 0, fireRateBonus: 0.10, damageBonus: 0, debuffDurationBonus: 0.20, desc: '디버프·감속 지속 +20% · 공속 +10%', shortLabel: '지속+20·공+10' },
+        { col: 2, row: 2, type: 'rapid', name: '연사 명당', icon: '⚡', rangeBonus: 0, fireRateBonus: 0.15, damageBonus: 0, desc: '공격속도 +15%', shortLabel: '공속+15%' },
+        { col: 12, row: 3, type: 'rapid', name: '연사 명당', icon: '⚡', rangeBonus: 0, fireRateBonus: 0.15, damageBonus: 0, desc: '공격속도 +15%', shortLabel: '공속+15%' },
+      ],
+      // 골드 개척 장애물 1곳: 호수 안쪽 커브 반도 수변 갈대밭 & 부표 구역 (700G 개척 시 나무 데크 명당 개방)
+      clearableObstacles: [
+        {
+          id: 'yongdam_reeds_peninsula',
+          col: 7,
+          row: 6,
+          theme: 'reeds',
+          icon: '🌾',
+          name: '수변 갈대밭 & 부표 구역',
+          clearCost: 700,
+          rewardSpot: {
+            col: 7,
+            row: 6,
+            type: 'deck',
+            woodenDeck: true,
+            name: '수변 데크 명당',
+            icon: '🪵',
+            rangeBonus: 0.15,
+            fireRateBonus: 0,
+            damageBonus: 0.15,
+            desc: '사거리 +15% · 공격력 +15%',
+            shortLabel: '사+15·공+15',
+          },
+        },
+      ],
       pondTiles: [
         [6, 4], [7, 4], [8, 4],
         [6, 5], [7, 5], [8, 5],
@@ -3018,6 +3050,8 @@
     sniper: { rgb: '56, 189, 248', stroke: '#38bdf8', pillBg: 'rgba(12, 74, 110, 0.88)', pillText: '#e0f2fe', icon: '🔭', defaultName: '저격 명당' },
     rapid: { rgb: '251, 146, 60', stroke: '#fb923c', pillBg: 'rgba(124, 45, 18, 0.88)', pillText: '#ffedd5', icon: '⚡', defaultName: '화력 명당' },
     guardian: { rgb: '16, 185, 129', stroke: '#10b981', pillBg: 'rgba(6, 78, 59, 0.90)', pillText: '#d1fae5', icon: '🛡️', defaultName: '수호 명당' },
+    mist: { rgb: '45, 212, 191', stroke: '#2dd4bf', pillBg: 'rgba(17, 94, 89, 0.90)', pillText: '#ccfbf1', icon: '🌊', defaultName: '물안개 제어 명당' },
+    deck: { rgb: '245, 158, 11', stroke: '#f59e0b', pillBg: 'rgba(120, 53, 15, 0.92)', pillText: '#fef3c7', icon: '🪵', defaultName: '수변 데크 명당' },
     power: { rgb: '248, 113, 113', stroke: '#f87171', pillBg: 'rgba(127, 29, 29, 0.88)', pillText: '#fee2e2', icon: '🔥', defaultName: '강타 명당' },
     crit: { rgb: '192, 132, 252', stroke: '#c084fc', pillBg: 'rgba(88, 28, 135, 0.88)', pillText: '#f3e8ff', icon: '🎯', defaultName: '급소 명당' },
     economy: { rgb: '52, 211, 153', stroke: '#34d399', pillBg: 'rgba(6, 78, 59, 0.88)', pillText: '#d1fae5', icon: '💰', defaultName: '풍년 명당' },
@@ -3030,6 +3064,7 @@
     boulder: { icon: '🪨', label: '고원 거대 암석', burstColor: '#cbd5e1', ringColor: '#94a3b8' },
     fallen_tree: { icon: '🪵', label: '쓰러진 고목', burstColor: '#d97706', ringColor: '#b45309' },
     brush: { icon: '🌿', label: '우거진 수풀', burstColor: '#4ade80', ringColor: '#22c55e' },
+    reeds: { icon: '🌾', label: '수변 갈대밭 & 부표', burstColor: '#fde047', ringColor: '#38bdf8' },
     ruins: { icon: '🧱', label: '오래된 돌담 잔해', burstColor: '#e2d4b7', ringColor: '#a8a29e' },
   };
 

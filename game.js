@@ -401,6 +401,13 @@
       return Math.round(base * (1 + resSplashAdd + spotSplash));
     }
 
+    getDebuffDurationMult() {
+      // 밸런스 안전장치: 디버프/감속 지속시간 버프 합연산(+) 고정
+      const spotDebuff = (this.spotBuff && this.spotBuff.debuffDurationBonus) || 0;
+      const resDebuffAdd = (this.researchDebuffDurMult || 1) - 1;
+      return 1 + resDebuffAdd + spotDebuff;
+    }
+
     getBaseUpgradeCost() {
       return this.getStats().upgradeCost || 0;
     }
@@ -9159,6 +9166,8 @@
       const dist = Math.max(1, Math.hypot(dx, dy));
       const projSpeed = stats.projSpeed || 460;
 
+      const debuffDurMult = typeof tower.getDebuffDurationMult === 'function' ? tower.getDebuffDurationMult() : 1;
+
       this.projectiles.push({
         x: tower.x + (dx / dist) * 14,
         y: tower.y + (dy / dist) * 14,
@@ -9174,14 +9183,14 @@
         towerType: tower.type,
         splash: tower.getEffectiveSplash(),
         slowFactor: stats.slowFactor || 0,
-        slowDuration: stats.slowDuration || 0,
+        slowDuration: (stats.slowDuration || 0) * debuffDurMult,
         stunChance: stats.stunChance || 0,
-        stunDuration: stats.stunDuration || 0,
+        stunDuration: (stats.stunDuration || 0) * debuffDurMult,
         leadPierce: Boolean(stats.leadPierce),
         armorPierce: Boolean(stats.armorPierce),
         shredOnHit: stats.shredOnHit || 0,
         burnDps: stats.burnDps || 0,
-        burnDuration: stats.burnDuration || 0,
+        burnDuration: (stats.burnDuration || 0) * debuffDurMult,
       });
 
       if (!isBurstFollowup && stats.burstCount && stats.burstCount > 1) {

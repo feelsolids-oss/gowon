@@ -878,7 +878,99 @@
     };
 
     try {
-      if (stage === 'maisan_gimmicks') {
+      if (stage === 'yongdam_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        game.simMode = false;
+        game.selectedMapId = 'yongdam';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+
+        // YG1: 용담호 명당 4곳(물안개 제어 2 + 연사 2) 배치 가능 + 갈대밭 반도 [7,6] 700G 초기 차단
+        const initSpots = [[5, 4, 'mist'], [9, 5, 'mist'], [2, 2, 'rapid'], [12, 3, 'rapid']];
+        const spotCountOk = Array.isArray(MAPS.yongdam.specialSpots) && MAPS.yongdam.specialSpots.length === 4;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const obs = game.getUnclearedObstacleAt(7, 6);
+        const obsBlockedOk = Boolean(obs && obs.theme === 'reeds' && obs.clearCost === 700 && !game.canPlaceAt(7, 6) && game.getDragPlacementReason(7, 6, 'chili') === 'obstacle');
+        assert(
+          'YG1_yongdam_4_spots_and_700g_reeds_obstacle',
+          spotCountOk && spotsOk && obsBlockedOk,
+          `spots=${MAPS.yongdam.specialSpots?.length} (ok=${spotsOk}), reeds700Blocked=${obsBlockedOk}`
+        );
+
+        // YG2: 물안개 제어 명당(디버프/감속 지속 +20%, 공속 +10% 합연산) & 연사 명당(공속 +15% 합연산)
+        game.coins = 4000;
+        const wmNorm = game.tryPlaceTower(13, 2, 'watermelon', { silent: true }).tower;
+        const wmMist = game.tryPlaceTower(5, 4, 'watermelon', { silent: true }).tower;
+        const apNorm = game.tryPlaceTower(13, 3, 'apple', { silent: true }).tower;
+        const apRapid = game.tryPlaceTower(2, 2, 'apple', { silent: true }).tower;
+
+        const wmLv0 = TOWERS.watermelon.levels[0];
+        const apLv0 = TOWERS.apple.levels[0];
+        const aoeRateMult = window.JinanTD.CONST.AOE_FIRE_RATE_MULT || 0.85;
+        const wmRateDelta = (wmMist.getEffectiveFireRate() - wmNorm.getEffectiveFireRate()) / (wmLv0.fireRate * aoeRateMult);
+        const apRateDelta = (apRapid.getEffectiveFireRate() - apNorm.getEffectiveFireRate()) / apLv0.fireRate;
+        const debuffMult = wmMist.getDebuffDurationMult();
+        game.projectiles = [];
+        game.fireTower(wmMist, { x: 270, y: 270, dead: false });
+        const firedSlowDur = game.projectiles[0] ? game.projectiles[0].slowDuration : 0;
+        const expSlowDur = wmLv0.slowDuration * 1.20;
+        assert(
+          'YG2_mist_20dur_10rate_and_rapid_15rate_additive',
+          Math.abs(debuffMult - 1.20) < 1e-6 &&
+            Math.abs(firedSlowDur - expSlowDur) < 1e-6 &&
+            Math.abs(wmRateDelta - 0.10) <= 0.015 &&
+            Math.abs(apRateDelta - 0.15) <= 0.015,
+          `debuffMult=${debuffMult.toFixed(2)}, slowDur=${firedSlowDur.toFixed(2)}/${expSlowDur.toFixed(2)}, mistRate=+${Math.round(wmRateDelta * 100)}%, rapidRate=+${Math.round(apRateDelta * 100)}%`
+        );
+
+        // YG3: 수변 갈대밭 & 부표 [7,6] 700G 개척 → 나무 데크(woodenDeck) + 수변 데크 명당(사거리 +15%, 공격력 +15%)
+        game.coins = 600;
+        game.updateHUD();
+        game.handleTileClick(7, 6);
+        const lowBlocked = Boolean(game.el.btnObstacleClear && game.el.btnObstacleClear.disabled) && !game.clearObstacle().ok;
+
+        game.coins = 800;
+        game.updateHUD();
+        const clr = game.clearObstacle();
+        const deckSpot = game.getActiveSpecialSpot(7, 6);
+        const deckOk = Boolean(clr.ok && game.coins === 100 && game.canPlaceAt(7, 6) && deckSpot && deckSpot.woodenDeck && deckSpot.type === 'deck');
+
+        game.coins = 1000;
+        const chNorm = game.tryPlaceTower(13, 4, 'chili', { silent: true }).tower;
+        const chDeck = game.tryPlaceTower(7, 6, 'chili', { silent: true }).tower;
+        const chLv0 = TOWERS.chili.levels[0];
+        const deckRangeDelta = (chDeck.getRange() - chNorm.getRange()) / chLv0.range;
+        const deckDmgDelta = (chDeck.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        assert(
+          'YG3_reeds_700g_clear_wooden_deck_15r_15dmg',
+          lowBlocked && deckOk && Math.abs(deckRangeDelta - 0.15) <= 0.02 && Math.abs(deckDmgDelta - 0.15) <= 0.04,
+          `lowBlocked=${lowBlocked}, deckOk=${deckOk}, coinsAfter=${game.coins}, deckR=+${Math.round(deckRangeDelta * 100)}%, deckD=+${Math.round(deckDmgDelta * 100)}%`
+        );
+
+        // YG4: 배치 프리뷰 HUD 배너 확인
+        game.placingType = 'watermelon';
+        game.hoverTile = { col: 9, row: 5 };
+        game.renderPlacementPreview();
+        const mistPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = 'apple';
+        game.hoverTile = { col: 12, row: 3 };
+        game.renderPlacementPreview();
+        const rapidPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'YG4_yongdam_placement_preview_banners',
+          mistPrev.includes('물안개 제어 명당') && mistPrev.includes('20%') && rapidPrev.includes('연사 명당') && rapidPrev.includes('15%'),
+          `mistPrev=${mistPrev.includes('물안개 제어 명당')}, rapidPrev=${rapidPrev.includes('연사 명당')}`
+        );
+      } else if (stage === 'maisan_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         game.simMode = false;
@@ -1145,7 +1237,7 @@
         });
         const centerBlocked = !game.canPlaceAt(7, 4) && game.getDragPlacementReason(7, 4, 'chili') === 'obstacle';
         const obs = game.getUnclearedObstacleAt(7, 4);
-        const otherMapUntouched = !MAPS.yongdam.specialSpots && !MAPS.yongdam.clearableObstacles;
+        const otherMapUntouched = !MAPS.unilam.specialSpots && !MAPS.unilam.clearableObstacles;
         assert(
           'RG1_3_spots_placeable_and_center_600g_obstacle_blocked',
           spotCountOk && spotsOk && centerBlocked && obs && obs.clearCost === 600 && otherMapUntouched,

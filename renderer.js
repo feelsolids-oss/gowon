@@ -1846,6 +1846,54 @@
         ctx.arc(cx + 8, cy - 2, 2.2, 0, Math.PI * 2);
         ctx.arc(cx + 1, cy + 4, 2.2, 0, Math.PI * 2);
         ctx.fill();
+      } else if (theme === 'reeds') {
+        // 수변 갈대밭 & 부표 구역 (물가 얕은 습지 + 바람에 흔들리는 갈대 + 붉은-흰색 부표)
+        const sway = Math.sin((time || 0) * 2.6 + obs.col) * 2.6;
+        // 얕은 수변 습지 바닥
+        const wg = ctx.createRadialGradient(cx, cy + 4, 3, cx, cy + 4, 24);
+        wg.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
+        wg.addColorStop(0.75, 'rgba(34, 150, 180, 0.36)');
+        wg.addColorStop(1, 'rgba(34, 150, 180, 0)');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 5, 24, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 갈대 줄기 & 이삭 다발
+        const stalks = [[-14, 10, -16, -12], [-9, 11, -10, -16], [-3, 12, -2, -14], [4, 12, 6, -13], [11, 10, 14, -10]];
+        ctx.lineCap = 'round';
+        for (const [bx, by, tx, ty] of stalks) {
+          ctx.strokeStyle = '#65a30d';
+          ctx.lineWidth = 2.1;
+          ctx.beginPath();
+          ctx.moveTo(cx + bx, cy + by);
+          ctx.quadraticCurveTo(cx + (bx + tx) * 0.5 + sway * 0.5, cy + (by + ty) * 0.5, cx + tx + sway, cy + ty);
+          ctx.stroke();
+          // 갈대 이삭(부들)
+          ctx.strokeStyle = '#a16207';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(cx + tx + sway * 0.9, cy + ty + 5);
+          ctx.lineTo(cx + tx + sway, cy + ty - 1);
+          ctx.stroke();
+        }
+
+        // 수변 안전 부표 (붉은/흰색 줄무늬 + 물결 파문)
+        const buoyY = cy + 3 + Math.sin((time || 0) * 3.4) * 1.4;
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(cx + 12, buoyY + 6, 9, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx + 12, buoyY + 1, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx + 6.8, buoyY - 0.8, 10.4, 3.2);
       } else {
         // ruins: 오래된 돌담/석탑 잔해
         ctx.fillStyle = '#d6cfc2';
@@ -3666,6 +3714,42 @@
         const pillBg = spot.pillBg || st.pillBg;
         const pillText = spot.pillText || st.pillText;
         const shortBadge = spot.shortLabel || spot.desc;
+
+        // 0. 수변 나무 데크(woodenDeck) 바닥 판자 렌더링 (갈대밭 개척 보상)
+        if (spot.woodenDeck) {
+          const dx = spot.col * TILE + 4;
+          const dy = spot.row * TILE + 4;
+          const dw = TILE - 8;
+          const dh = TILE - 8;
+          ctx.fillStyle = 'rgba(18, 32, 42, 0.30)';
+          roundRectPath(ctx, dx + 2, dy + 4, dw, dh, 8);
+          ctx.fill();
+          const deckGrad = ctx.createLinearGradient(dx, dy, dx, dy + dh);
+          deckGrad.addColorStop(0, '#c28b4e');
+          deckGrad.addColorStop(0.5, '#a8713a');
+          deckGrad.addColorStop(1, '#8c5a2b');
+          ctx.fillStyle = deckGrad;
+          ctx.strokeStyle = '#5c3818';
+          ctx.lineWidth = 1.6;
+          roundRectPath(ctx, dx, dy, dw, dh, 7);
+          ctx.fill();
+          ctx.stroke();
+          // 나무 데크 판자 홈 & 모서리 말뚝
+          ctx.strokeStyle = 'rgba(72, 42, 16, 0.55)';
+          ctx.lineWidth = 1;
+          for (let py = dy + 11; py < dy + dh - 4; py += 10) {
+            ctx.beginPath();
+            ctx.moveTo(dx + 3, py);
+            ctx.lineTo(dx + dw - 3, py);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#fde68a';
+          for (const [px, py] of [[dx + 5, dy + 5], [dx + dw - 5, dy + 5], [dx + 5, dy + dh - 5], [dx + dw - 5, dy + dh - 5]]) {
+            ctx.beginPath();
+            ctx.arc(px, py, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
 
         // 1. 은은한 원형 바닥 후광
         const glowR = (isPlacing && !occupied ? 29 : 25) + pulse * 3;
