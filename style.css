@@ -4984,12 +4984,31 @@ body.sim-mode #app {
 }
 
 #game-screen .timer-pill {
-  display: none;
+  display: inline-flex;
 }
 
-@media (min-width: 380px) {
-  #game-screen .timer-pill {
-    display: inline-flex;
+@media (max-width: 380px) {
+  #game-screen .hud-stats-bar {
+    padding: 5px 6px;
+  }
+  #game-screen .hud-stats-group {
+    gap: 3px;
+  }
+  #game-screen .stat-pill {
+    padding: 2px 5px;
+    font-size: 11px;
+    gap: 2px;
+  }
+  #game-screen .stat-pill .pill-icon {
+    font-size: 10.5px;
+  }
+  #game-screen #btn-pause.hud-pause-btn,
+  #game-screen #btn-bgm-hud.hud-bgm-btn {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    font-size: 12px;
   }
 }
 
@@ -6246,4 +6265,131 @@ body.is-dragging-tower #game-screen .canvas-fit-wrap.pan-enabled #game-canvas {
   border-color: #d7d0c0 !important;
   color: #857c6b !important;
   opacity: 0.85;
+}
+
+
+/* ============================================================================
+   [작업 1] 모바일 가로 회전 안내 게이트 (#rotate-gate · 인게임 전용)
+   ============================================================================ */
+#rotate-gate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at top left, #eef8e2 0%, #faf4e6 55%, #f3ead3 100%);
+}
+
+.rotate-gate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  width: min(88vw, 340px);
+  padding: 26px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--panel-bg);
+  border: 2.5px solid var(--panel-border);
+  box-shadow: var(--shadow-soft);
+}
+
+.rotate-gate-icon {
+  font-size: 46px;
+  line-height: 1;
+  animation: rotateGateWiggle 2.2s ease-in-out infinite;
+}
+
+@keyframes rotateGateWiggle {
+  0%, 100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(0deg);
+  }
+}
+
+.rotate-gate-title {
+  margin: 0;
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 22px;
+  color: #3a682a;
+}
+
+.rotate-gate-desc {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-soft);
+  line-height: 1.45;
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+  #game-screen:not(.hidden) #rotate-gate {
+    display: flex;
+  }
+}
+
+/* [작업 2] 캔버스 바깥 여백도 맵 잔디 패턴으로 매끄럽게 채우기 */
+#game-screen .canvas-stage.has-grass-backdrop {
+  background-repeat: repeat;
+  background-position: center center;
+}
+
+#game-screen .canvas-stage.has-grass-backdrop #game-canvas {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* [작업 4] 좁은 PC 창(높이 520px 이하) 전용 하단 덱 축소 (높이 521px 이상 PC 레이아웃 무변경) */
+@media (pointer: fine) and (max-height: 520px) {
+  #game-screen .bottom-dock {
+    height: 96px;
+    max-height: 96px;
+    padding: 4px 8px;
+    overflow: hidden;
+  }
+
+  #game-screen .bottom-dock-head {
+    margin-bottom: 3px;
+  }
+
+  #game-screen .bottom-tower-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+    justify-items: center;
+  }
+
+  #game-screen .bottom-tower-bar .shop-item {
+    width: 64px !important;
+    height: 64px !important;
+    min-height: 64px !important;
+    max-height: 64px !important;
+    padding: 3px 2px;
+    gap: 1px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-name {
+    font-size: 9px;
+  }
+
+  #game-screen .bottom-tower-bar .shop-cost {
+    font-size: 9px;
+    padding: 0 3px;
+  }
+
+  #game-screen .bottom-slot-empty {
+    width: 64px;
+    height: 64px;
+    min-height: 64px;
+    font-size: 8.5px;
+  }
 }

@@ -421,6 +421,7 @@
       this.inLobby = true;
       this.started = false;
       this.paused = false;
+      this.pausedByRotate = false;
       this.bookOpen = false;
       this.gameOver = false;
       this.endlessMode = false;
@@ -1305,6 +1306,7 @@
       if (this.dragState && this.dragState.active) {
         this.cancelTowerDrag(false);
       }
+      this.pausedByRotate = false;
       this.selectedMapId = MAPS[mapId] ? mapId : 'maisan';
       this.mapDef = MAPS[this.selectedMapId];
       const diff = this.getDifficulty();
@@ -3137,6 +3139,14 @@
       this.fitCanvasToStage({ recenter: true });
       requestAnimationFrame(() => this.fitCanvasToStage({ recenter: true }));
       this.syncBgmTrack();
+      this.checkRotateGate();
+
+      // 선택: 지원 환경에서 세로 화면 잠금 조용히 시도 (거부/미지원 시 게이트가 보완)
+      if (!this.simMode && screen.orientation && typeof screen.orientation.lock === 'function') {
+        try {
+          screen.orientation.lock('portrait').catch(() => {});
+        } catch (_) {}
+      }
     }
 
     enterLobby() {
@@ -3153,6 +3163,7 @@
       this.inLobby = true;
       this.started = false;
       this.paused = false;
+      this.pausedByRotate = false;
       this.exitModalOpen = false;
       this.tutorialStep = 0;
       this.clearTutorialHighlights();
@@ -4060,10 +4071,24 @@
         }
       });
 
-      window.addEventListener('resize', () => this.fitCanvasToStage());
-      window.addEventListener('orientationchange', () => {
-        setTimeout(() => this.fitCanvasToStage(), 120);
+      window.addEventListener('resize', () => {
+        this.fitCanvasToStage();
+        this.checkRotateGate();
       });
+      window.addEventListener('orientationchange', () => {
+        setTimeout(() => {
+          this.fitCanvasToStage();
+          this.checkRotateGate();
+        }, 120);
+      });
+      if (window.matchMedia) {
+        const rotateMq = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 540px)');
+        if (typeof rotateMq.addEventListener === 'function') {
+          rotateMq.addEventListener('change', () => this.checkRotateGate());
+        } else if (typeof rotateMq.addListener === 'function') {
+          rotateMq.addListener(() => this.checkRotateGate());
+        }
+      }
       if (typeof ResizeObserver !== 'undefined' && this.el) {
         this._canvasResizeObserver = new ResizeObserver(() => this.fitCanvasToStage());
         if (this.el.canvasFitWrap) this._canvasResizeObserver.observe(this.el.canvasFitWrap);
@@ -4175,6 +4200,41 @@
       });
     }
 
+    checkRotateGate() {
+      if (this.simMode) return;
+      const inBattle = !this.inLobby && this.started && !this.gameOver;
+      const mq = window.matchMedia
+        ? window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 540px)')
+        : null;
+      const gateActive = Boolean(inBattle && mq && mq.matches);
+
+      if (gateActive) {
+        if (!this.paused) {
+          this.pausedByRotate = true;
+          this.paused = true;
+          if (this.dragState && this.dragState.active) {
+            this.cancelTowerDrag(false);
+          }
+        }
+      } else if (this.pausedByRotate) {
+        this.pausedByRotate = false;
+        this.paused = false;
+        this.lastFrameTime = performance.now();
+      }
+    }
+
+    applyStageGrassBackdrop(tilePx) {
+      if (!this.el || !this.el.canvasStage || !this.renderer || typeof this.renderer.getGrassBackdropDataURL !== 'function') {
+        return;
+      }
+      const mapId = this.mapDef ? this.mapDef.id : this.selectedMapId;
+      const url = this.renderer.getGrassBackdropDataURL(mapId);
+      const patSize = Math.max(40, Math.round((tilePx || 40) * 2));
+      this.el.canvasStage.classList.add('has-grass-backdrop');
+      this.el.canvasStage.style.backgroundImage = `url("${url}")`;
+      this.el.canvasStage.style.backgroundSize = `${patSize}px ${patSize}px`;
+    }
+
     fitCanvasToStage({ recenter = false } = {}) {
       if (!this.canvas || !this.el || !this.el.canvasFitWrap) return;
       const wrap = this.el.canvasFitWrap;
@@ -4182,45 +4242,43 @@
       const availH = wrap.clientHeight;
       if (availW <= 0 || availH <= 0) return;
 
-      const fitScale = Math.min(availW / CONST.WIDTH, availH / CONST.HEIGHT);
-      const fitH = Math.floor(CONST.HEIGHT * fitScale);
-
-      // 모바일 세로 화면에서 위아래 여백이 충분할 때 확대 + 좌우 슬라이드 맵 활성화
       const isMobilePortrait = window.innerWidth < 768 && window.innerHeight > window.innerWidth;
-      const canZoomPan = isMobilePortrait && availH - 72 > fitH * 1.22;
-      const useZoomPan = canZoomPan && this.portraitZoomEnabled;
+      const cam =
+        this.renderer && typeof this.renderer.computeCameraFit === 'function'
+          ? this.renderer.computeCameraFit(availW, availH, this.mapDef, {
+              isMobilePortrait,
+              portraitZoomEnabled: this.portraitZoomEnabled,
+            })
+          : {
+              canZoomPan: false,
+              useZoomPan: false,
+              scale: Math.min(availW / CONST.WIDTH, availH / CONST.HEIGHT),
+              targetW: Math.max(120, Math.floor(CONST.WIDTH * Math.min(availW / CONST.WIDTH, availH / CONST.HEIGHT))),
+              targetH: Math.max(80, Math.floor(CONST.HEIGHT * Math.min(availW / CONST.WIDTH, availH / CONST.HEIGHT))),
+              initialScrollLeft: 0,
+            };
+
       const wasPanMode = this._isMapPanningMode;
-      this._isMapPanningMode = useZoomPan;
+      this._isMapPanningMode = cam.useZoomPan;
 
       if (this.el.btnMapZoom) {
-        this.el.btnMapZoom.classList.toggle('hidden', !canZoomPan);
-        if (canZoomPan) {
-          this.el.btnMapZoom.textContent = useZoomPan ? '🗺️ 전체 보기' : '🔍 확대 슬라이드';
-          this.el.btnMapZoom.classList.toggle('is-overview', !useZoomPan);
+        this.el.btnMapZoom.classList.toggle('hidden', !cam.canZoomPan);
+        if (cam.canZoomPan) {
+          this.el.btnMapZoom.textContent = cam.useZoomPan ? '🗺️ 전체 보기' : '🔍 확대 슬라이드';
+          this.el.btnMapZoom.classList.toggle('is-overview', !cam.useZoomPan);
         }
       }
 
-      let targetW;
-      let targetH;
-      if (useZoomPan) {
-        // 상·하단 플로팅 배지(총 ~68px)를 가리지 않으면서 세로 공간을 꽉 채우고 최대 ~1.95배 폭으로 확대
-        const maxZoomH = Math.max(fitH, availH - 68);
-        const zoomScale = Math.min(maxZoomH / CONST.HEIGHT, (availW * 1.95) / CONST.WIDTH);
-        targetW = Math.max(availW + 40, Math.floor(CONST.WIDTH * zoomScale));
-        targetH = Math.max(fitH, Math.floor(CONST.HEIGHT * zoomScale));
-        wrap.classList.add('pan-enabled');
-      } else {
-        targetW = Math.max(120, Math.floor(CONST.WIDTH * fitScale));
-        targetH = Math.max(80, Math.floor(CONST.HEIGHT * fitScale));
-        wrap.classList.remove('pan-enabled');
-      }
+      wrap.classList.toggle('pan-enabled', cam.useZoomPan);
+      this.canvas.style.width = `${cam.targetW}px`;
+      this.canvas.style.height = `${cam.targetH}px`;
 
-      this.canvas.style.width = `${targetW}px`;
-      this.canvas.style.height = `${targetH}px`;
+      // 캔버스 바깥 여백도 맵과 동일한 잔디 패턴·타일 스케일로 채우기
+      this.applyStageGrassBackdrop((cam.targetH / CONST.ROWS) || 40);
 
-      if (useZoomPan) {
+      if (cam.useZoomPan) {
         if (recenter || !wasPanMode) {
-          wrap.scrollLeft = Math.max(0, Math.round((targetW - availW) / 2));
+          wrap.scrollLeft = cam.initialScrollLeft;
         }
         if (this.el.mapPanBar) this.el.mapPanBar.classList.remove('hidden');
         this.updateMapPanIndicator();
@@ -4932,9 +4990,13 @@
 
     togglePause(forceVal) {
       if (this.inLobby || !this.started || this.gameOver) return;
+      this.pausedByRotate = false;
       this.paused = typeof forceVal === 'boolean' ? forceVal : !this.paused;
       this.el.pauseOverlay.classList.toggle('hidden', !this.paused);
       this.el.btnPause.classList.toggle('active', this.paused);
+      if (!this.paused) {
+        this.lastFrameTime = performance.now();
+      }
     }
 
     syncWaveModTowerEffects() {

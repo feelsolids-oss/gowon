@@ -2731,6 +2731,71 @@
 
         const outEl = document.getElementById('sim-output');
         if (outEl) outEl.style.zIndex = '500';
+      } else if (stage === 'rotate') {
+        const origMM = window.matchMedia;
+        let fakeMatches = false;
+        window.matchMedia = (q) => ({
+          matches: q.includes('pointer: coarse') && q.includes('landscape') ? fakeMatches : (origMM ? origMM.call(window, q).matches : false),
+          media: q,
+          addEventListener() {},
+          removeEventListener() {},
+          addListener() {},
+          removeListener() {},
+        });
+        try {
+          // R1: 로비에서는 회전 게이트 조건 충족해도 paused 되지 않음
+          game.enterLobby();
+          game.simMode = false;
+          fakeMatches = true;
+          game.checkRotateGate();
+          assert(
+            'R1 로비 화면에서는 회전 시 일시정지 미발동',
+            game.inLobby === true && game.paused === false && game.pausedByRotate === false,
+            `inLobby=${game.inLobby}, paused=${game.paused}, pausedByRotate=${game.pausedByRotate}`
+          );
+
+          // R2: 전투 진행 중 가로 회전 -> 자동 일시정지 & 세로 복귀 -> 자동 재개
+          fakeMatches = false;
+          game.selectedMapId = 'maisan';
+          game.selectedDifficultyId = 'easy';
+          game.deployToBattle();
+          game.startNextWave(false);
+          const beforePaused = game.paused;
+          fakeMatches = true;
+          game.checkRotateGate();
+          const duringPaused = game.paused;
+          const duringFlag = game.pausedByRotate;
+          fakeMatches = false;
+          game.checkRotateGate();
+          const afterPaused = game.paused;
+          const afterFlag = game.pausedByRotate;
+          assert(
+            'R2 전투 중 회전 시 자동 일시정지 & 세로 복귀 시 자동 재개',
+            beforePaused === false && duringPaused === true && duringFlag === true && afterPaused === false && afterFlag === false,
+            `before=${beforePaused} -> rotated(paused=${duringPaused},flag=${duringFlag}) -> portrait(paused=${afterPaused},flag=${afterFlag})`
+          );
+
+          // R3: 사용자가 직접 일시정지 후 회전 -> 복귀 시 자동 재개되면 안 됨
+          game.togglePause(true);
+          const manualPaused = game.paused;
+          fakeMatches = true;
+          game.checkRotateGate();
+          const rotManualFlag = game.pausedByRotate;
+          fakeMatches = false;
+          game.checkRotateGate();
+          const afterManualPaused = game.paused;
+          assert(
+            'R3 수동 일시정지 상태에서 회전 후 복귀해도 자동 재개 금지',
+            manualPaused === true && rotManualFlag === false && afterManualPaused === true,
+            `manual=${manualPaused} -> rotatedFlag=${rotManualFlag} -> portraitPaused=${afterManualPaused}`
+          );
+          game.togglePause(false);
+          game.simMode = true;
+        } finally {
+          window.matchMedia = origMM;
+        }
+        const outEl = document.getElementById('sim-output');
+        if (outEl) outEl.style.zIndex = '500';
       }
     } catch (err) {
       assert('예외 발생', false, String(err && err.stack ? err.stack : err));

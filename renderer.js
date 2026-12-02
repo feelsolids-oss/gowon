@@ -574,6 +574,7 @@
       this._lastPreloadedMapId = null;
       this._terrainCacheCanvas = null;
       this._terrainCacheMapId = null;
+      this._grassBackdropCache = {};
       this._smoothAngles = new WeakMap();
 
       this.ambientSeeds = [];
@@ -598,6 +599,164 @@
 
     getMapVisual(mapId) {
       return MAP_VISUALS[mapId] || MAP_VISUALS.maisan;
+    }
+
+    // 맵 경로·고지대·장식 타일 범위(bounding box)를 계산해 카메라 확대율 및 중심 좌표 산출
+    computeMapBounds(mapDef) {
+      const { TILE, COLS, ROWS, WIDTH, HEIGHT } = window.JinanTD.CONST;
+      if (!mapDef) {
+        return {
+          minCol: 0, maxCol: COLS - 1, minRow: 0, maxRow: ROWS - 1,
+          centerX: WIDTH / 2, centerY: HEIGHT / 2,
+          spanW: WIDTH, spanH: HEIGHT,
+        };
+      }
+      let minC = COLS - 1;
+      let maxC = 0;
+      let minR = ROWS - 1;
+      let maxR = 0;
+      const include = (c, r) => {
+        if (!Number.isFinite(c) || !Number.isFinite(r)) return;
+        const cc = Math.max(0, Math.min(COLS - 1, Math.floor(c)));
+        const rr = Math.max(0, Math.min(ROWS - 1, Math.floor(r)));
+        if (cc < minC) minC = cc;
+        if (cc > maxC) maxC = cc;
+        if (rr < minR) minR = rr;
+        if (rr > maxR) maxR = rr;
+      };
+
+      const rawPaths = Array.isArray(mapDef.paths) && mapDef.paths.length > 0
+        ? mapDef.paths
+        : Array.isArray(mapDef.path)
+          ? [mapDef.path]
+          : [];
+      for (const path of rawPaths) {
+        for (const pt of path) {
+          if (Array.isArray(pt)) include(pt[0], pt[1]);
+        }
+      }
+      if (Array.isArray(mapDef.cliffTiles)) {
+        for (const pt of mapDef.cliffTiles) {
+          if (Array.isArray(pt)) include(pt[0], pt[1]);
+        }
+      }
+      if (minC > maxC || minR > maxR) {
+        minC = 0; maxC = COLS - 1; minR = 0; maxR = ROWS - 1;
+      }
+      const centerX = ((minC + maxC + 1) / 2) * TILE;
+      const centerY = ((minR + maxR + 1) / 2) * TILE;
+      return {
+        minCol: minC,
+        maxCol: maxC,
+        minRow: minR,
+        maxRow: maxR,
+        centerX,
+        centerY,
+        spanW: (maxC - minC + 1) * TILE,
+        spanH: (maxR - minR + 1) * TILE,
+      };
+    }
+
+    // 기기 뷰포트에 맞춘 카메라 스케일 계산 (모바일 세로: 레터박스 최소화 · 높이 85%+ 채움, PC: 기존 3:2 유지)
+    computeCameraFit(availW, availH, mapDef, { isMobilePortrait = false, portraitZoomEnabled = true } = {}) {
+      const { WIDTH, HEIGHT } = window.JinanTD.CONST;
+      const fitScale = Math.min(availW / WIDTH, availH / HEIGHT);
+      const fitH = Math.floor(HEIGHT * fitScale);
+      const bounds = this.computeMapBounds(mapDef);
+
+      const canZoomPan = Boolean(isMobilePortrait && availH > fitH * 1.18);
+      const useZoomPan = canZoomPan && portraitZoomEnabled;
+
+      if (useZoomPan) {
+        // 맵 세로가 전장 영역의 92~95%를 차지하도록 확대해 고지대/타워 슬롯 터치 영역 확보 (상하 레터박스 제거)
+        const targetZoomH = Math.max(fitH, Math.floor(availH * 0.94));
+        const zoomScale = Math.min(targetZoomH / HEIGHT, (availW * 2.55) / WIDTH);
+        const targetW = Math.max(availW + 40, Math.floor(WIDTH * zoomScale));
+        const targetH = Math.max(fitH, Math.floor(HEIGHT * zoomScale));
+        const focusPxX = (bounds.centerX / WIDTH) * targetW;
+        const initialScrollLeft = Math.max(0, Math.min(targetW - availW, Math.round(focusPxX - availW / 2)));
+        return {
+          canZoomPan,
+          useZoomPan: true,
+          scale: zoomScale,
+          targetW,
+          targetH,
+          initialScrollLeft,
+          bounds,
+        };
+      }
+
+      return {
+        canZoomPan,
+        useZoomPan: false,
+        scale: fitScale,
+        targetW: Math.max(120, Math.floor(WIDTH * fitScale)),
+        targetH: Math.max(80, Math.floor(HEIGHT * fitScale)),
+        initialScrollLeft: 0,
+        bounds,
+      };
+    }
+
+    // 캔버스 바깥 여백을 단색 대신 해당 맵과 동일한 잔디 타일 패턴으로 채우는 2x2 반복 텍스처 생성
+    getGrassBackdropDataURL(mapId) {
+      const key = mapId || 'maisan';
+      if (this._grassBackdropCache[key]) return this._grassBackdropCache[key];
+
+      const vis = this.getMapVisual(key);
+      const tile = 60;
+      const size = tile * 2;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      const rng = createRng(hashStr('grass_bg_' + key));
+
+      ctx.fillStyle = vis.groundMid;
+      ctx.fillRect(0, 0, size, size);
+
+      for (let r = 0; r < 2; r++) {
+        for (let col = 0; col < 2; col++) {
+          ctx.fillStyle = (r + col) % 2 === 0 ? 'rgba(255, 255, 255, 0.045)' : 'rgba(25, 48, 22, 0.035)';
+          ctx.fillRect(col * tile, r * tile, tile, tile);
+        }
+      }
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tile + 0.5, 0);
+      ctx.lineTo(tile + 0.5, size);
+      ctx.moveTo(0, tile + 0.5);
+      ctx.lineTo(size, tile + 0.5);
+      ctx.stroke();
+
+      for (let i = 0; i < 24; i++) {
+        const px = rng() * size;
+        const py = rng() * size;
+        const pr = 1.0 + rng() * 1.8;
+        ctx.fillStyle = rng() > 0.35 ? vis.soilDot : 'rgba(255, 252, 232, 0.13)';
+        ctx.beginPath();
+        ctx.ellipse(px, py, pr * 1.2, pr * 0.75, rng() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = vis.grassStroke;
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 16; i++) {
+        const gx = 4 + rng() * (size - 8);
+        const gy = 8 + rng() * (size - 12);
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.quadraticCurveTo(gx - 2, gy - 4, gx - 3.2, gy - 7.2);
+        ctx.moveTo(gx + 2.5, gy);
+        ctx.quadraticCurveTo(gx + 4, gy - 3.5, gx + 4.8, gy - 6.2);
+        ctx.stroke();
+      }
+
+      const url = c.toDataURL('image/png');
+      this._grassBackdropCache[key] = url;
+      return url;
     }
 
     // 오프스크린 캔버스 지형 캐시 (맵 변경 시 1회만 고밀도 렌더링)
