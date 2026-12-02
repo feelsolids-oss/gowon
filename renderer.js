@@ -210,6 +210,23 @@
       cliffStroke: '#54595f',
       ambientLitter: 'urban',
     },
+    ginsengfield: {
+      groundTL: '#c2da90',
+      groundMid: '#a7c474',
+      groundBR: '#8ba85e',
+      contourDark: 'rgba(66, 48, 28, 0.16)',
+      contourLight: 'rgba(246, 238, 198, 0.16)',
+      grassStroke: 'rgba(72, 108, 42, 0.34)',
+      soilDot: 'rgba(132, 76, 44, 0.24)',
+      roadStyle: 'earth_ridge',
+      roadCurb: '#6e4c2e',
+      roadEdge: '#b88f64',
+      roadFill: '#dfc49c',
+      cliffSide: '#8c694a',
+      cliffTop: '#d7ddad',
+      cliffStroke: '#59422e',
+      ambientLitter: 'ginseng',
+    },
   };
 
   // 하이브리드 에셋 로더 (USE_RASTER_ASSETS=true + manifest 등록 항목만 요청, 기본 false로 404 완전 차단)
@@ -1095,6 +1112,42 @@
         ctx.fillStyle = 'rgba(56, 152, 228, 0.34)';
         ctx.fillRect(parkX + 8, parkY + 56, 28, 28);
         ctx.strokeRect(parkX + 8, parkY + 56, 28, 28);
+      } else if (mapId === 'ginsengfield') {
+        // 진안 홍삼밭 검은·남색 해가림막 이랑 패치 (비간섭 배경 농원 디테일)
+        const beds = [
+          { x: 1 * TILE + 6, y: 0 * TILE + 12, rows: 2, w: 108 },
+          { x: 5 * TILE + 6, y: 0 * TILE + 12, rows: 2, w: 228 },
+          { x: 11 * TILE + 6, y: 0 * TILE + 12, rows: 2, w: 108 },
+          { x: 1 * TILE + 6, y: 8 * TILE + 46, rows: 2, w: 168 },
+          { x: 5 * TILE + 6, y: 8 * TILE + 46, rows: 2, w: 228 },
+          { x: 1 * TILE + 4, y: 3 * TILE + 8, rows: 2, w: 50 },
+          { x: 13 * TILE + 4, y: 3 * TILE + 8, rows: 2, w: 50 },
+        ];
+        for (const b of beds) {
+          ctx.fillStyle = 'rgba(104, 72, 42, 0.28)';
+          roundRectPath(ctx, b.x - 4, b.y - 4, b.w + 8, b.rows * 17 + 8, 6);
+          ctx.fill();
+          for (let r = 0; r < b.rows; r++) {
+            const ry = b.y + r * 17;
+            ctx.fillStyle = 'rgba(20, 30, 42, 0.28)';
+            ctx.fillRect(b.x + 2, ry + 5, b.w, 10);
+            const g = ctx.createLinearGradient(b.x, ry, b.x, ry + 10);
+            g.addColorStop(0, '#2a476b');
+            g.addColorStop(0.5, '#1d324d');
+            g.addColorStop(1, '#122030');
+            ctx.fillStyle = g;
+            roundRectPath(ctx, b.x, ry, b.w, 10, 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(190, 218, 240, 0.26)';
+            ctx.lineWidth = 1;
+            for (let px = b.x + 12; px < b.x + b.w; px += 18) {
+              ctx.beginPath();
+              ctx.moveTo(px, ry + 1);
+              ctx.lineTo(px, ry + 9);
+              ctx.stroke();
+            }
+          }
+        }
       }
     }
 
@@ -1894,6 +1947,52 @@
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(cx + 6.8, buoyY - 0.8, 10.4, 3.2);
+      } else if (theme === 'shade_pile') {
+        // 오래된 해가림막 자재 더미 (엇갈린 목재 지지대 + 접힌 남색 차광망 방수포)
+        // 하단 목재 지지대 더미
+        const poles = [
+          [-20, 6, 18, 10, -0.18],
+          [-18, -2, 20, 4, 0.14],
+          [-16, -9, 16, -5, -0.08],
+        ];
+        for (const [x1, y1, x2, y2, rot] of poles) {
+          ctx.save();
+          ctx.translate(cx + (x1 + x2) * 0.5, cy + (y1 + y2) * 0.5);
+          ctx.rotate(rot);
+          ctx.fillStyle = '#92400e';
+          ctx.strokeStyle = '#451a03';
+          ctx.lineWidth = 1.2;
+          roundRectPath(ctx, -18, -3.5, 36, 7, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        // 접혀 얹어진 검은·남색 차광망 천
+        const clothG = ctx.createLinearGradient(cx - 16, cy - 14, cx + 16, cy + 6);
+        clothG.addColorStop(0, '#33557e');
+        clothG.addColorStop(0.55, '#1e3552');
+        clothG.addColorStop(1, '#0f1d2e');
+        ctx.fillStyle = clothG;
+        ctx.strokeStyle = '#0c1624';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 17, cy + 3);
+        ctx.lineTo(cx - 13, cy - 12);
+        ctx.lineTo(cx + 12, cy - 14);
+        ctx.lineTo(cx + 18, cy + 2);
+        ctx.quadraticCurveTo(cx + 2, cy + 9, cx - 17, cy + 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 차광망 격자 무늬
+        ctx.strokeStyle = 'rgba(186, 214, 240, 0.25)';
+        ctx.lineWidth = 0.9;
+        for (let gx = -10; gx <= 10; gx += 6) {
+          ctx.beginPath();
+          ctx.moveTo(cx + gx, cy - 11);
+          ctx.lineTo(cx + gx + 1, cy + 3);
+          ctx.stroke();
+        }
       } else {
         // ruins: 오래된 돌담/석탑 잔해
         ctx.fillStyle = '#d6cfc2';
@@ -3686,11 +3785,47 @@
     }
 
     drawSpecialSpots(ctx, state) {
+      const { TILE } = window.JinanTD.CONST;
+
+      // 개척 완료된 평탄한 암반 타일(clearedBedrock: true) 렌더링 (일반 배치 구역 포함)
+      if (state.mapDef && Array.isArray(state.mapDef.clearableObstacles) && state.clearedObstacles) {
+        ctx.save();
+        for (const obs of state.mapDef.clearableObstacles) {
+          if (!obs.clearedBedrock || !state.clearedObstacles.has(obs.id)) continue;
+          const bx = obs.col * TILE + 4;
+          const by = obs.row * TILE + 4;
+          const bw = TILE - 8;
+          const bh = TILE - 8;
+          ctx.fillStyle = 'rgba(20, 28, 32, 0.24)';
+          roundRectPath(ctx, bx + 2, by + 3, bw, bh, 9);
+          ctx.fill();
+          const bg = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+          bg.addColorStop(0, '#cfd5d9');
+          bg.addColorStop(0.55, '#b2bac2');
+          bg.addColorStop(1, '#949ea8');
+          ctx.fillStyle = bg;
+          ctx.strokeStyle = '#64707c';
+          ctx.lineWidth = 1.6;
+          roundRectPath(ctx, bx, by, bw, bh, 8);
+          ctx.fill();
+          ctx.stroke();
+          // 평탄화된 암반 균열 디테일
+          ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(bx + 9, by + 13);
+          ctx.lineTo(bx + 20, by + 18);
+          ctx.moveTo(bx + 36, by + 34);
+          ctx.lineTo(bx + 44, by + 40);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       if (typeof state.getAllActiveSpecialSpots !== 'function') return;
       const spots = state.getAllActiveSpecialSpots();
       if (!spots || spots.length === 0) return;
 
-      const { TILE } = window.JinanTD.CONST;
       const isPlacing = Boolean(state.placingType || (state.dragState && state.dragState.active));
       const t = state.time || 0;
 
@@ -3749,6 +3884,19 @@
             ctx.arc(px, py, 2, 0, Math.PI * 2);
             ctx.fill();
           }
+        }
+
+        // 0.5 주변 1칸 아군 버프형 명당(예: 특등 홍삼 명당) 3x3 영향 범위 은은한 황금 점선 테두리
+        if (spot.adjacentFireRateBuff > 0) {
+          ctx.save();
+          ctx.fillStyle = `rgba(${rgb}, ${0.06 + pulse * 0.04})`;
+          ctx.strokeStyle = `rgba(${rgb}, ${0.42 + pulse * 0.24})`;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 4]);
+          roundRectPath(ctx, (spot.col - 1) * TILE + 6, (spot.row - 1) * TILE + 6, TILE * 3 - 12, TILE * 3 - 12, 12);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
         }
 
         // 1. 은은한 원형 바닥 후광

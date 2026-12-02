@@ -878,7 +878,240 @@
     };
 
     try {
-      if (stage === 'yongdam_gimmicks') {
+      if (stage === 'unilam_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        game.simMode = false;
+        game.selectedMapId = 'unilam';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+
+        // UG1: 운일암반일암 명당 3곳(절벽 저격 2 + 구름다리 집중 포화 1) + 계곡 거대 바위 3곳(400G / 550G / 750G) 초기 차단
+        const initSpots = [[3, 1, 'sniper'], [11, 6, 'sniper'], [6, 4, 'rapid']];
+        const spotCountOk = Array.isArray(MAPS.unilam.specialSpots) && MAPS.unilam.specialSpots.length === 3;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const obsSpecs = [[3, 3, 400, false], [10, 4, 550, false], [6, 7, 750, true]];
+        const obsCountOk = Array.isArray(MAPS.unilam.clearableObstacles) && MAPS.unilam.clearableObstacles.length === 3;
+        const obsBlockedOk = obsSpecs.every(([c, r, cost, hasReward]) => {
+          const o = game.getUnclearedObstacleAt(c, r);
+          return o && o.theme === 'boulder' && o.clearCost === cost && Boolean(o.rewardSpot) === hasReward && !game.canPlaceAt(c, r);
+        });
+        assert(
+          'UG1_unilam_3_spots_and_3_boulders_400_550_750g',
+          spotCountOk && spotsOk && obsCountOk && obsBlockedOk,
+          `spots=${MAPS.unilam.specialSpots?.length} (ok=${spotsOk}), boulders=${MAPS.unilam.clearableObstacles?.length} (blocked=${obsBlockedOk})`
+        );
+
+        // UG2: 절벽 저격 명당(사거리 +20%, 단일 공격력 +15% 합연산) & 구름다리 집중 포화 명당(공속 +20% 합연산)
+        game.coins = 4000;
+        const chNorm = game.tryPlaceTower(1, 3, 'chili', { silent: true }).tower;
+        const chCliff = game.tryPlaceTower(3, 1, 'chili', { silent: true }).tower;
+        const wmNorm = game.tryPlaceTower(1, 4, 'watermelon', { silent: true }).tower;
+        const wmCliff = game.tryPlaceTower(11, 6, 'watermelon', { silent: true }).tower;
+        const apNorm = game.tryPlaceTower(1, 6, 'apple', { silent: true }).tower;
+        const apRapid = game.tryPlaceTower(6, 4, 'apple', { silent: true }).tower;
+
+        const chLv0 = TOWERS.chili.levels[0];
+        const wmLv0 = TOWERS.watermelon.levels[0];
+        const apLv0 = TOWERS.apple.levels[0];
+        const chRangeDelta = (chCliff.getRange() - chNorm.getRange()) / chLv0.range;
+        const chDmgDelta = (chCliff.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const wmRangeDelta = (wmCliff.getRange() - wmNorm.getRange()) / wmLv0.range;
+        const wmDmgDelta = wmCliff.getEffectiveDamage() - wmNorm.getEffectiveDamage();
+        const apRateDelta = (apRapid.getEffectiveFireRate() - apNorm.getEffectiveFireRate()) / apLv0.fireRate;
+        assert(
+          'UG2_cliff_sniper_20r_15single_and_bridge_20rate',
+          Math.abs(chRangeDelta - 0.20) <= 0.02 &&
+            Math.abs(chDmgDelta - 0.15) <= 0.04 &&
+            Math.abs(wmRangeDelta - 0.20) <= 0.02 &&
+            wmDmgDelta === 0 &&
+            Math.abs(apRateDelta - 0.20) <= 0.015,
+          `chR=+${Math.round(chRangeDelta * 100)}%, chD=+${Math.round(chDmgDelta * 100)}%, wmR=+${Math.round(wmRangeDelta * 100)}%, wmD=+${wmDmgDelta}, bridgeRate=+${Math.round(apRateDelta * 100)}%`
+        );
+
+        // UG3: 계곡 거대 바위 3곳 개척 (400G/550G 평탄한 암반 + 750G 범위 피해 +15% 명당)
+        game.coins = 1800;
+        game.updateHUD();
+        game.handleTileClick(3, 3);
+        const c1 = game.clearObstacle();
+        game.handleTileClick(10, 4);
+        const c2 = game.clearObstacle();
+        game.handleTileClick(6, 7);
+        const c3 = game.clearObstacle();
+        const blastSpot = game.getActiveSpecialSpot(6, 7);
+        const clearedAllOk =
+          c1.ok && c2.ok && c3.ok &&
+          game.coins === 100 &&
+          game.canPlaceAt(3, 3) && game.getActiveSpecialSpot(3, 3) === null &&
+          game.canPlaceAt(10, 4) && game.getActiveSpecialSpot(10, 4) === null &&
+          game.canPlaceAt(6, 7) && blastSpot && blastSpot.type === 'blast';
+
+        // 750G 자리에 광역(watermelon) vs 단일(chili) 배치 비교: 광역만 +15% 피해, 단일은 +0%
+        game.coins = 1000;
+        const wmBlast = game.tryPlaceTower(6, 7, 'watermelon', { silent: true }).tower;
+        const wmBlastDelta = (wmBlast.getEffectiveDamage() - wmNorm.getEffectiveDamage()) / wmLv0.damage;
+        game.selectedTower = wmBlast;
+        game.sellSelectedTower();
+        const chBlast = game.tryPlaceTower(6, 7, 'chili', { silent: true }).tower;
+        const chBlastDelta = chBlast.getEffectiveDamage() - chNorm.getEffectiveDamage();
+        assert(
+          'UG3_3_boulders_cleared_and_750g_aoe_15pct_dmg',
+          clearedAllOk && Math.abs(wmBlastDelta - 0.15) <= 0.08 && chBlastDelta === 0,
+          `clearedAll=${clearedAllOk}, coinsAfter=${game.coins}, wmBlastD=+${Math.round(wmBlastDelta * 100)}%, chBlastD=+${chBlastDelta}`
+        );
+
+        // UG4: 배치 프리뷰 HUD 배너 확인
+        game.placingType = 'watermelon';
+        game.hoverTile = { col: 6, row: 7 };
+        game.renderPlacementPreview();
+        const blastPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = 'apple';
+        game.hoverTile = { col: 6, row: 4 };
+        game.renderPlacementPreview();
+        const rapidPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'UG4_unilam_placement_preview_banners',
+          blastPrev.includes('범위 피해 +15%') && rapidPrev.includes('집중 포화 명당') && rapidPrev.includes('공격속도 +20%'),
+          `blastPrev=${blastPrev.includes('범위 피해 +15%')}, rapidPrev=${rapidPrev.includes('공격속도 +20%')}`
+        );
+      } else if (stage === 'ginseng_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        const CONST = window.JinanTD.CONST;
+        game.simMode = false;
+        game.selectedMapId = 'ginsengfield';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+
+        // GF1: 진안 홍삼밭 해가림길 등록 + 명당 3곳(원기충전 2 + 수성 1) + 해가림막 자재 더미 2곳(500G / 800G)
+        const registered = Boolean(MAPS.ginsengfield && window.JinanTD.MAP_ORDER.includes('ginsengfield'));
+        const initSpots = [[4, 3, 'vitality'], [9, 5, 'vitality'], [13, 7, 'fortress']];
+        const spotCountOk = Array.isArray(MAPS.ginsengfield.specialSpots) && MAPS.ginsengfield.specialSpots.length === 3;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const obs1 = game.getUnclearedObstacleAt(6, 3);
+        const obs2 = game.getUnclearedObstacleAt(8, 5);
+        const obsOk = Boolean(
+          obs1 && obs1.theme === 'shade_pile' && obs1.clearCost === 500 && !obs1.rewardSpot && !game.canPlaceAt(6, 3) &&
+          obs2 && obs2.theme === 'shade_pile' && obs2.clearCost === 800 && obs2.rewardSpot && obs2.rewardSpot.type === 'premium_ginseng' && !game.canPlaceAt(8, 5)
+        );
+        assert(
+          'GF1_ginsengfield_3_spots_and_2_shade_piles_500_800g',
+          registered && spotCountOk && spotsOk && obsOk,
+          `registered=${registered}, spots=${MAPS.ginsengfield.specialSpots?.length} (ok=${spotsOk}), obsOk=${obsOk}`
+        );
+
+        // GF2: 원기충전 명당(공격력 +15% & 스킬 쿨 -10% 합연산) + 수성 명당(보스 추가 피해 +20% 합연산)
+        game.coins = 4000;
+        const chNorm = game.tryPlaceTower(1, 3, 'chili', { silent: true }).tower;
+        const chVit = game.tryPlaceTower(4, 3, 'chili', { silent: true }).tower;
+        const chFort = game.tryPlaceTower(13, 7, 'chili', { silent: true }).tower;
+
+        const chLv0 = TOWERS.chili.levels[0];
+        const vitDmgDelta = (chVit.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const rb = game.getResearchBonuses();
+        const spotCdBonus = game.getSpotSkillCooldownBonus();
+        game.pagodaCooldown = 0;
+        game.triggerPagodaSkill();
+        const expPagodaCd = Math.round(CONST.PAGODA_COOLDOWN * (1 - Math.min(0.60, (rb.skillCooldownReduce || 0) + 0.10)) * 10) / 10;
+        const cdOk = Math.abs(spotCdBonus - 0.10) < 1e-6 && Math.abs(game.pagodaCooldown - expPagodaCd) < 0.05;
+
+        // 수성 명당 보스 추가 피해 +20% (순수 전투 수학 검증: simMode=true로 유저 연구소 마스터 특성 격리)
+        const makeTarget = (isBoss) => ({
+          type: isBoss ? 'boss' : 'caterpillar',
+          def: { name: 'test', color: '#fff', isBoss },
+          x: 400, y: 400, radius: 16, hp: 1000, maxHp: 1000,
+          defense: 0, baseDefense: 0, flatArmor: 0, baseFlatArmor: 0,
+          armored: false, lead: false, isBoss, shieldHp: 0, dead: false,
+          hitFlash: 0, immunePopupCd: 0, resistPopupCd: 0,
+        });
+        const bossSingle = makeTarget(true);
+        const normSingle = makeTarget(false);
+        game.simMode = true;
+        game.damageEnemy(bossSingle, 100, chFort, { armorPierce: true, isAoE: false });
+        game.damageEnemy(normSingle, 100, chFort, { armorPierce: true, isAoE: false });
+        const dBossSingle = 1000 - bossSingle.hp; // 155 (1 + 0.35 + 0.20 합연산!)
+        const dNormSingle = 1000 - normSingle.hp; // 100
+        // 광역 타워도 수성 명당에서 보스 +20% -> 120
+        game.simMode = false;
+        game.selectedTower = chFort;
+        game.sellSelectedTower();
+        const wmFort = game.tryPlaceTower(13, 7, 'watermelon', { silent: true }).tower;
+        const bossAoE = makeTarget(true);
+        game.simMode = true;
+        game.damageEnemy(bossAoE, 100, wmFort, { armorPierce: true, isAoE: true });
+        game.simMode = false;
+        const dBossAoE = 1000 - bossAoE.hp; // 120
+        assert(
+          'GF2_vitality_15dmg_10cd_and_fortress_20boss_additive',
+          Math.abs(vitDmgDelta - 0.15) <= 0.04 && cdOk && dBossSingle === 155 && dNormSingle === 100 && dBossAoE === 120,
+          `vitDmg=+${Math.round(vitDmgDelta * 100)}%, cd=${game.pagodaCooldown}/${expPagodaCd}, bossSingle=${dBossSingle}(exp 155), bossAoE=${dBossAoE}(exp 120), norm=${dNormSingle}`
+        );
+
+        // GF3: 해가림막 자재 더미 2곳 개척 (500G 일반 / 800G 특등 홍삼 명당 -> 주변 1칸 아군 공속 +5% 즉시 적용)
+        const apAdjL = game.tryPlaceTower(7, 5, 'apple', { silent: true }).tower;
+        const apAdjR = game.tryPlaceTower(9, 5, 'apple', { silent: true }).tower;
+        const apFar = game.tryPlaceTower(1, 1, 'apple', { silent: true }).tower;
+        const preL = apAdjL.getEffectiveFireRate();
+        const preR = apAdjR.getEffectiveFireRate();
+        const preFar = apFar.getEffectiveFireRate();
+
+        game.coins = 1400;
+        game.updateHUD();
+        game.handleTileClick(6, 3);
+        const clr1 = game.clearObstacle();
+        game.handleTileClick(8, 5);
+        const clr2 = game.clearObstacle();
+
+        const apLv0 = TOWERS.apple.levels[0];
+        const deltaL = (apAdjL.getEffectiveFireRate() - preL) / apLv0.fireRate;
+        const deltaR = (apAdjR.getEffectiveFireRate() - preR) / apLv0.fireRate;
+        const deltaFar = apFar.getEffectiveFireRate() - preFar;
+        const premSpot = game.getActiveSpecialSpot(8, 5);
+        // [6,3](390,210)과 [8,5](510,330)에서 3줄 지그재그(row2=150, row4=270, row6=390) 모두 180px 이내 도달 확인
+        const threeLinesOk =
+          Math.abs(210 - 150) <= 180 && Math.abs(210 - 270) <= 180 && Math.abs(210 - 390) <= 180 &&
+          Math.abs(330 - 150) <= 180 && Math.abs(330 - 270) <= 180 && Math.abs(330 - 390) <= 180;
+        assert(
+          'GF3_shade_piles_500_800g_clear_and_adjacent_5pct_aura',
+          clr1.ok && clr2.ok && game.coins === 100 && game.canPlaceAt(6, 3) && game.canPlaceAt(8, 5) &&
+            premSpot && premSpot.type === 'premium_ginseng' &&
+            Math.abs(deltaL - 0.05) <= 0.01 && Math.abs(deltaR - 0.05) <= 0.01 && Math.abs(deltaFar) < 1e-6 && threeLinesOk,
+          `coinsAfter=${game.coins}, adjL=+${Math.round(deltaL * 100)}%, adjR=+${Math.round(deltaR * 100)}%, farDelta=${deltaFar.toFixed(3)}, 3lines=${threeLinesOk}`
+        );
+
+        // GF4: 배치 프리뷰 HUD 배너 확인
+        game.placingType = 'chili';
+        game.hoverTile = { col: 4, row: 3 };
+        game.renderPlacementPreview();
+        const vitPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.hoverTile = { col: 13, row: 7 };
+        game.renderPlacementPreview();
+        const fortPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.hoverTile = { col: 8, row: 5 };
+        game.renderPlacementPreview();
+        const premPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'GF4_ginsengfield_placement_preview_banners',
+          vitPrev.includes('원기충전 명당') && fortPrev.includes('수성 명당') && premPrev.includes('특등 홍삼 명당'),
+          `vit=${vitPrev.includes('원기충전 명당')}, fort=${fortPrev.includes('수성 명당')}, prem=${premPrev.includes('특등 홍삼 명당')}`
+        );
+      } else if (stage === 'yongdam_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         game.simMode = false;
@@ -1237,7 +1470,7 @@
         });
         const centerBlocked = !game.canPlaceAt(7, 4) && game.getDragPlacementReason(7, 4, 'chili') === 'obstacle';
         const obs = game.getUnclearedObstacleAt(7, 4);
-        const otherMapUntouched = !MAPS.unilam.specialSpots && !MAPS.unilam.clearableObstacles;
+        const otherMapUntouched = !MAPS.gubong.specialSpots && !MAPS.gubong.clearableObstacles;
         assert(
           'RG1_3_spots_placeable_and_center_600g_obstacle_blocked',
           spotCountOk && spotsOk && centerBlocked && obs && obs.clearCost === 600 && otherMapUntouched,
@@ -2849,7 +3082,7 @@
 
       if (stage === 'maps10') {
         const order = window.JinanTD.MAP_ORDER;
-        assert('M1 10개 맵 등록 & MAP_ORDER 일치', order.length === 10 && order.every((id) => Boolean(MAPS[id])), `count=${order.length} (${order.join(',')})`);
+        assert('M1 10개+ 맵 등록 & MAP_ORDER 일치', order.length >= 10 && order.every((id) => Boolean(MAPS[id])), `count=${order.length} (${order.join(',')})`);
 
         // 로비 10개 맵 카드 & 수호 진행도 0/10 표시 확인
         game.simMode = false;

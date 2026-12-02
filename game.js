@@ -361,8 +361,12 @@
         this.spotBuff && this.spotBuff.singleDamageBonus && this.isSingleTargetAttack()
           ? this.spotBuff.singleDamageBonus
           : 0;
+      const spotAoEDmg =
+        this.spotBuff && this.spotBuff.aoeDamageBonus && this.isAoEAttack()
+          ? this.spotBuff.aoeDamageBonus
+          : 0;
       const resDmgAdd = (this.researchDamageMult || 1) - 1;
-      const totalDmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0) + resDmgAdd + spotDmg + spotSingleDmg;
+      const totalDmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0) + resDmgAdd + spotDmg + spotSingleDmg + spotAoEDmg;
       return Math.max(1, Math.round(base * totalDmgMult));
     }
 
@@ -6320,14 +6324,14 @@
         maxLife: 0.48,
         color: ringColor,
       });
+      this.addFloatingText(cx, cy - 22, target.rewardSpot ? `${target.rewardSpot.icon || '👑'} ${target.rewardSpot.name} 개척!` : '⛏️ 지형 개척 완료!', target.rewardSpot ? '#ffe875' : '#d9f99d', true);
       if (target.rewardSpot) {
         const rIcon = target.rewardSpot.icon || '👑';
-        this.addFloatingText(cx, cy - 22, `${rIcon} ${target.rewardSpot.name} 개척!`, '#ffe875', true);
         this.showToast(`${rIcon} 지형 개척 완료! [${target.rewardSpot.name}: ${target.rewardSpot.desc}] 자리가 열렸어요!`, { durationMs: 3500 });
       } else {
-        this.addFloatingText(cx, cy - 22, '⛏️ 지형 개척 완료!', '#d9f99d', true);
         this.showToast(`⛏️ ${target.name || '장애물'} 철거 완료! 이제 타워를 배치할 수 있어요!`, { durationMs: 3000 });
       }
+      this.recalculateAuras();
       this.updateHUD();
       return { ok: true, obstacle: target, spot: target.rewardSpot || null };
     }
@@ -6923,6 +6927,28 @@
         }
         src.affectedCount = count;
       }
+
+      // 주변 1칸 아군 버프형 명당(예: 특등 홍삼 명당 주변 1칸 공속 +5%) — 합연산(+) 누적
+      const activeSpots = typeof this.getAllActiveSpecialSpots === 'function' ? this.getAllActiveSpecialSpots() : [];
+      for (const sp of activeSpots) {
+        if (!sp || !(sp.adjacentFireRateBuff > 0)) continue;
+        for (const t of this.towers) {
+          if (Math.abs(t.col - sp.col) <= 1 && Math.abs(t.row - sp.row) <= 1) {
+            t.fireRateBuff += sp.adjacentFireRateBuff;
+          }
+        }
+      }
+    }
+
+    // 원기충전 명당 등 타워 배치 명당의 스킬 쿨타임 감소(합연산, 최대 25% 캡)
+    getSpotSkillCooldownBonus() {
+      let sum = 0;
+      for (const t of this.towers) {
+        if (t.spotBuff && t.spotBuff.skillCooldownBonus > 0) {
+          sum += t.spotBuff.skillCooldownBonus;
+        }
+      }
+      return Math.min(0.25, sum);
     }
 
     evolveTower(evoId, towerOverride = null) {
@@ -7356,7 +7382,8 @@
       }
 
       const rb = this.getResearchBonuses();
-      this.spaCooldown = Math.round(ult.cooldown * (1 - rb.skillCooldownReduce) * 10) / 10;
+      const totalCdReduce = Math.min(0.60, (rb.skillCooldownReduce || 0) + this.getSpotSkillCooldownBonus());
+      this.spaCooldown = Math.round(ult.cooldown * (1 - totalCdReduce) * 10) / 10;
       let momentumRefund = false;
       if (!this.simMode && this.cmdFirstUltHalfReady && this.hasMasterPerk('def_skill_cd')) {
         this.cmdFirstUltHalfReady = false;
@@ -7453,7 +7480,8 @@
       }
 
       const rb = this.getResearchBonuses();
-      this.pagodaCooldown = Math.round(CONST.PAGODA_COOLDOWN * (1 - rb.skillCooldownReduce) * 10) / 10;
+      const totalCdReduce = Math.min(0.60, (rb.skillCooldownReduce || 0) + this.getSpotSkillCooldownBonus());
+      this.pagodaCooldown = Math.round(CONST.PAGODA_COOLDOWN * (1 - totalCdReduce) * 10) / 10;
       if (!this.simMode) {
         this.addHarvestProgress('skills', 1);
         this.runSkillUses = (this.runSkillUses || 0) + 1;
@@ -7584,9 +7612,16 @@
         typeof killerTower.isSingleTargetAttack === 'function' &&
         killerTower.isSingleTargetAttack()
       );
+      // 단일 타겟 '거대 표적 추격(+35%)' + 수성 명당 '보스 추가 피해(+20%)' 합연산(+) 적용
+      let giantBonusAdd = 0;
       if (isSingleHit && isGiantTarget) {
-        const bonus = typeof CONST.SINGLE_BOSS_ELITE_BONUS === 'number' ? CONST.SINGLE_BOSS_ELITE_BONUS : 0.35;
-        effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 + bonus)));
+        giantBonusAdd += typeof CONST.SINGLE_BOSS_ELITE_BONUS === 'number' ? CONST.SINGLE_BOSS_ELITE_BONUS : 0.35;
+      }
+      if (!isDoT && enemy.isBoss && killerTower && killerTower.spotBuff && killerTower.spotBuff.bossDamageBonus > 0) {
+        giantBonusAdd += killerTower.spotBuff.bossDamageBonus;
+      }
+      if (giantBonusAdd > 0) {
+        effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 + giantBonusAdd)));
       }
 
       // [폭발 저항(중장갑)]: 광역/범위 공격 피해 45% 감소 (단일 타겟 공격에는 미적용)
@@ -9195,7 +9230,8 @@
 
       if (!isBurstFollowup && stats.burstCount && stats.burstCount > 1) {
         tower.burstRemaining = stats.burstCount - 1;
-        tower.burstTimer = 0.085;
+        const spotCdReduce = (tower.spotBuff && tower.spotBuff.skillCooldownBonus) || 0;
+        tower.burstTimer = Math.max(0.04, 0.085 * (1 - spotCdReduce));
       }
 
       this.sound.shoot(tower.type);
