@@ -244,6 +244,23 @@
       cliffStroke: '#453e38',
       ambientLitter: 'maple',
     },
+    sanctuary: {
+      groundTL: '#9fd0a8',
+      groundMid: '#82b890',
+      groundBR: '#649a76',
+      contourDark: 'rgba(26, 62, 48, 0.18)',
+      contourLight: 'rgba(250, 244, 210, 0.18)',
+      grassStroke: 'rgba(38, 94, 64, 0.36)',
+      soilDot: 'rgba(130, 122, 92, 0.22)',
+      roadStyle: 'mossy_stone',
+      roadCurb: '#5c5a4e',
+      roadEdge: '#bdb299',
+      roadFill: '#dfd7c2',
+      cliffSide: '#6d7068',
+      cliffTop: '#cbd8b8',
+      cliffStroke: '#43463e',
+      ambientLitter: 'plaza',
+    },
   };
 
   // 하이브리드 에셋 로더 (USE_RASTER_ASSETS=true + manifest 등록 항목만 요청, 기본 false로 404 완전 차단)
@@ -2156,6 +2173,76 @@
         ctx.lineTo(cx + 12, cy - 12 + wave);
         ctx.lineTo(cx - 2, cy - 7);
         ctx.closePath();
+        ctx.fill();
+      } else if (theme === 'sealed_stone') {
+        // 봉인된 고원의 수호석 (고대 룬 비석 + 보라·황금 봉인 문양)
+        const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 3.6 + obs.col);
+        const sg = ctx.createLinearGradient(cx - 14, cy - 20, cx + 14, cy + 12);
+        sg.addColorStop(0, '#94a3b8');
+        sg.addColorStop(0.55, '#475569');
+        sg.addColorStop(1, '#1e293b');
+        ctx.fillStyle = sg;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - 15, cy + 12);
+        ctx.lineTo(cx - 12, cy - 12);
+        ctx.lineTo(cx, cy - 22);
+        ctx.lineTo(cx + 12, cy - 12);
+        ctx.lineTo(cx + 15, cy + 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 빛나는 보라빛 룬 봉인 문양
+        ctx.strokeStyle = `rgba(192, 132, 252, ${0.65 + pulse * 0.35})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 14);
+        ctx.lineTo(cx - 6, cy - 2);
+        ctx.lineTo(cx, cy + 7);
+        ctx.lineTo(cx + 6, cy - 2);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = `rgba(233, 213, 255, ${0.7 + pulse * 0.3})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 2, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (theme === 'sealed_altar') {
+        // 봉인된 고원 제단 (3단 성역 석조 제단 + 황금 봉인 사슬 + 부유 보주)
+        const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 4.0);
+        // 하단·중단·상단 계단식 제단
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, cx - 23, cy + 2, 46, 12, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        roundRectPath(ctx, cx - 18, cy - 7, 36, 11, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        roundRectPath(ctx, cx - 12, cy - 14, 24, 9, 3);
+        ctx.fill();
+        ctx.stroke();
+        // 교차 황금 봉인 에너지띠
+        ctx.strokeStyle = `rgba(250, 204, 21, ${0.72 + pulse * 0.28})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 18, cy - 5);
+        ctx.lineTo(cx + 18, cy + 10);
+        ctx.moveTo(cx + 18, cy - 5);
+        ctx.lineTo(cx - 18, cy + 10);
+        ctx.stroke();
+        // 중앙 부유 황금 보주
+        const orbY = cy - 18 + Math.sin((time || 0) * 3.4) * 2.5;
+        const og = ctx.createRadialGradient(cx, orbY, 1, cx, orbY, 10);
+        og.addColorStop(0, '#ffffff');
+        og.addColorStop(0.45, '#fde047');
+        og.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = og;
+        ctx.beginPath();
+        ctx.arc(cx, orbY, 10, 0, Math.PI * 2);
         ctx.fill();
       } else {
         // ruins: 오래된 돌담/석탑 잔해
@@ -4132,6 +4219,50 @@
           ctx.setLineDash([6, 4]);
           roundRectPath(ctx, (spot.col - 1) * TILE + 6, (spot.row - 1) * TILE + 6, TILE * 3 - 12, TILE * 3 - 12, 12);
           ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 0.7 최종장 유일 '전설 명당(legendary)' 찬란한 황금 성역 광휘 + 이중 회전 룬 마커
+        if (spot.legendary) {
+          ctx.save();
+          // 외곽 황금 성역 후광
+          const lg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 38 + pulse * 4);
+          lg.addColorStop(0, `rgba(254, 240, 138, ${0.42 + pulse * 0.16})`);
+          lg.addColorStop(0.55, `rgba(250, 204, 21, ${0.24 + pulse * 0.10})`);
+          lg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 38 + pulse * 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 8방향 황금 빛줄기 + 이중 역회전 황금 원형 룬
+          ctx.translate(cx, cy);
+          ctx.save();
+          ctx.rotate(t * 0.45);
+          ctx.strokeStyle = `rgba(254, 240, 138, ${0.62 + pulse * 0.25})`;
+          ctx.lineWidth = 1.6;
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+            ctx.lineTo(Math.cos(a) * (30 + pulse * 3), Math.sin(a) * (30 + pulse * 3));
+            ctx.stroke();
+          }
+          ctx.setLineDash([6, 4]);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(0, 0, 28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.rotate(-t * 0.65);
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, 17, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }

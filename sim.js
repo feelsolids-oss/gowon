@@ -878,7 +878,109 @@
     };
 
     try {
-      if (stage === 'ungchi_gimmicks') {
+      if (stage === 'sanctuary_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        game.simMode = false;
+        game.selectedMapId = 'sanctuary';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+        if (game.player) { game.player.x = 30; game.player.y = 30; }
+
+        // SN1: 최종 성역 등록 + 다중 스폰(2경로) + 명당 4곳 + 수호석 2곳(700G) + 중앙 제단(1,000G) 초기 차단
+        const registered = Boolean(MAPS.sanctuary && window.JinanTD.MAP_ORDER.includes('sanctuary') && Array.isArray(MAPS.sanctuary.paths) && MAPS.sanctuary.paths.length === 2);
+        const initSpots = [[2, 4, 'sanctuary_range'], [12, 4, 'sanctuary_range'], [5, 8, 'rally'], [9, 8, 'rally']];
+        const spotCountOk = Array.isArray(MAPS.sanctuary.specialSpots) && MAPS.sanctuary.specialSpots.length === 4;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const oL = game.getUnclearedObstacleAt(4, 4);
+        const oR = game.getUnclearedObstacleAt(10, 4);
+        const oC = game.getUnclearedObstacleAt(7, 4);
+        const obsOk = Boolean(
+          oL && oL.theme === 'sealed_stone' && oL.clearCost === 700 && oL.rewardSpot?.type === 'stone_power' && !game.canPlaceAt(4, 4) &&
+          oR && oR.theme === 'sealed_stone' && oR.clearCost === 700 && oR.rewardSpot?.type === 'stone_power' && !game.canPlaceAt(10, 4) &&
+          oC && oC.theme === 'sealed_altar' && oC.clearCost === 1000 && oC.rewardSpot?.legendary === true && !game.canPlaceAt(7, 4)
+        );
+        // 다중 스폰 1~2W 단일, 3W+ 양쪽 동시 진입 확인
+        const w2Lanes = game.getUpcomingSpawnPathIndices(2);
+        const w3Lanes = game.getUpcomingSpawnPathIndices(3);
+        const multiSpawnOk = w2Lanes.length === 1 && w3Lanes.length === 2;
+        assert(
+          'SN1_sanctuary_dual_spawn_4_spots_and_3_sealed_obstacles',
+          registered && spotCountOk && spotsOk && obsOk && multiSpawnOk,
+          `registered=${registered}, spots=${MAPS.sanctuary.specialSpots?.length} (ok=${spotsOk}), obsOk=${obsOk}, lanes=W2:${w2Lanes.length}/W3:${w3Lanes.length}`
+        );
+
+        // SN2: 초장거리 성역 명당(사거리 +25%, 공격력 +15%) + 수호대 결집 명당(공속 +20%)
+        game.coins = 5000;
+        const chNorm = game.tryPlaceTower(2, 6, 'chili', { silent: true }).tower;
+        const chSanc = game.tryPlaceTower(2, 4, 'chili', { silent: true }).tower;
+        const apNorm = game.tryPlaceTower(12, 6, 'apple', { silent: true }).tower;
+        const apRally = game.tryPlaceTower(5, 8, 'apple', { silent: true }).tower;
+        const chLv0 = TOWERS.chili.levels[0];
+        const apLv0 = TOWERS.apple.levels[0];
+        const sancR = (chSanc.getRange() - chNorm.getRange()) / chLv0.range;
+        const sancD = (chSanc.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const rallyRate = (apRally.getEffectiveFireRate() - apNorm.getEffectiveFireRate()) / apLv0.fireRate;
+        assert(
+          'SN2_sanctuary_25r_15dmg_and_rally_20rate',
+          Math.abs(sancR - 0.25) <= 0.02 && Math.abs(sancD - 0.15) <= 0.04 && Math.abs(rallyRate - 0.20) <= 0.015,
+          `sancR=+${Math.round(sancR * 100)}%, sancD=+${Math.round(sancD * 100)}%, rallyRate=+${Math.round(rallyRate * 100)}%`
+        );
+
+        // SN3: 좌·우 수호석(각 700G -> 공격력 +15%) + 중앙 제단(1,000G -> 전설 명당 공+20%·속+15%·사+15% 모두 합연산!)
+        game.coins = 2500;
+        game.updateHUD();
+        game.handleTileClick(4, 4);
+        const cL = game.clearObstacle();
+        game.handleTileClick(10, 4);
+        const cR = game.clearObstacle();
+        game.handleTileClick(7, 4);
+        const cC = game.clearObstacle();
+        const legSpot = game.getActiveSpecialSpot(7, 4);
+        const clearedOk = Boolean(
+          cL.ok && cR.ok && cC.ok && game.coins === 100 &&
+          game.getActiveSpecialSpot(4, 4)?.type === 'stone_power' &&
+          game.getActiveSpecialSpot(10, 4)?.type === 'stone_power' &&
+          legSpot && legSpot.legendary === true && legSpot.type === 'legendary'
+        );
+
+        game.coins = 2000;
+        const chStone = game.tryPlaceTower(4, 4, 'chili', { silent: true }).tower;
+        const chLeg = game.tryPlaceTower(7, 4, 'chili', { silent: true }).tower;
+        const stoneD = (chStone.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const legD = (chLeg.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const legR = (chLeg.getRange() - chNorm.getRange()) / chLv0.range;
+        const legRate = (chLeg.getEffectiveFireRate() - chNorm.getEffectiveFireRate()) / chLv0.fireRate;
+        assert(
+          'SN3_700g_stones_and_1000g_legendary_20dmg_15rate_15range',
+          clearedOk &&
+            Math.abs(stoneD - 0.15) <= 0.04 &&
+            Math.abs(legD - 0.20) <= 0.04 &&
+            Math.abs(legR - 0.15) <= 0.02 &&
+            Math.abs(legRate - 0.15) <= 0.015,
+          `clearedOk=${clearedOk}, stoneD=+${Math.round(stoneD * 100)}%, legD=+${Math.round(legD * 100)}%, legRate=+${Math.round(legRate * 100)}%, legR=+${Math.round(legR * 100)}%`
+        );
+
+        // SN4: 배치 프리뷰 HUD에 황금 전설 명당 배너 확인
+        game.placingType = 'chili';
+        game.hoverTile = { col: 7, row: 4 };
+        game.renderPlacementPreview();
+        const legPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        const hasRoyalCls = Boolean(game.el.placePreviewHud && game.el.placePreviewHud.querySelector('.pp-spot-banner.royal'));
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'SN4_sanctuary_legendary_golden_preview_banner',
+          legPrev.includes('전설 명당') && legPrev.includes('공격력 +20%') && legPrev.includes('공격속도 +15%') && legPrev.includes('사거리 +15%') && hasRoyalCls,
+          `legPrev=${legPrev.includes('전설 명당')}, hasRoyalCls=${hasRoyalCls}`
+        );
+      } else if (stage === 'ungchi_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         game.simMode = false;

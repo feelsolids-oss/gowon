@@ -6335,8 +6335,21 @@
       });
       this.addFloatingText(cx, cy - 22, target.rewardSpot ? `${target.rewardSpot.icon || '👑'} ${target.rewardSpot.name} 개척!` : '⛏️ 지형 개척 완료!', target.rewardSpot ? '#ffe875' : '#d9f99d', true);
       if (target.rewardSpot) {
+        if (target.rewardSpot.legendary) {
+          this.spawnBurst(cx, cy, '#fef08a', 36);
+          this.particles.push({
+            kind: 'ring',
+            x: cx,
+            y: cy,
+            startR: 16,
+            endR: 96,
+            life: 0.72,
+            maxLife: 0.72,
+            color: '#fde047',
+          });
+        }
         const rIcon = target.rewardSpot.icon || '👑';
-        this.showToast(`${rIcon} 지형 개척 완료! [${target.rewardSpot.name}: ${target.rewardSpot.desc}] 자리가 열렸어요!`, { durationMs: 3500 });
+        this.showToast(`${rIcon} 지형 개척 완료! [${target.rewardSpot.name}: ${target.rewardSpot.desc}] 자리가 열렸어요!`, { durationMs: 3800 });
       } else if (target.healBasePct > 0) {
         // 데미샘 청정수 보너스: 개척 즉시 수호탑(기지) 체력 +5% 회복 + 청정수 파문 연출
         const rawHeal = Math.max(1, Math.round((this.maxLives || 20) * target.healBasePct));
@@ -7221,8 +7234,11 @@
     getUpcomingSpawnPathIndices(waveNum) {
       const numPaths = this.paths && this.paths.length > 0 ? this.paths.length : 1;
       if (numPaths <= 1) return [0];
-      if (this.mapDef && this.mapDef.id === 'crossroads' && waveNum <= 3) {
-        return [0]; // 1~3웨이브: 초반 골드 부족 억까 방지를 위해 좌측 상단 단일 입구만 활성화
+      const singleUntil = (this.mapDef && typeof this.mapDef.singleLaneUntilWave === 'number')
+        ? this.mapDef.singleLaneUntilWave
+        : (this.mapDef && this.mapDef.id === 'crossroads' ? 3 : 0);
+      if (singleUntil > 0 && waveNum <= singleUntil) {
+        return [0]; // 초반 골드 부족 억까 방지를 위해 지정 웨이브까지 단일 입구만 활성화
       }
       return Array.from({ length: numPaths }, (_, i) => i);
     }
@@ -8162,7 +8178,7 @@
         ? (hoverObs.icon || (OBSTACLE_THEMES && OBSTACLE_THEMES[hoverObs.theme] && OBSTACLE_THEMES[hoverObs.theme].icon) || '⛏️')
         : '⛏️';
       const spotBannerHtml = hoverSpot
-        ? `<div class="pp-spot-banner${hoverSpot.type === 'royal' ? ' royal' : ''}">✨ ${hoverSpot.icon} <strong>${this.escapeHtml(hoverSpot.name)}</strong> 버프 적용: ${this.escapeHtml(hoverSpot.desc)}</div>`
+        ? `<div class="pp-spot-banner${hoverSpot.type === 'royal' || hoverSpot.legendary ? ' royal' : ''}">✨ ${hoverSpot.icon} <strong>${this.escapeHtml(hoverSpot.name)}</strong> 버프 적용: ${this.escapeHtml(hoverSpot.desc)}</div>`
         : hoverObs
           ? `<div class="pp-spot-banner">${hoverObsIcon} <strong>${this.escapeHtml(hoverObs.name)}</strong> · 클릭 후 🪙${hoverObs.clearCost}로 개척 시 ${hoverObs.rewardSpot ? `${hoverObs.rewardSpot.icon} ${this.escapeHtml(hoverObs.rewardSpot.desc)}` : '타워 배치 구역 개방'}</div>`
           : '';
@@ -8268,7 +8284,7 @@
       if (t.spotBuff && !t.isNonCombat()) {
         chips.push({
           text: `${t.spotBuff.icon} ${t.spotBuff.name} (${t.spotBuff.desc})`,
-          cls: t.spotBuff.type === 'royal' ? 'spot-buff royal' : 'spot-buff',
+          cls: t.spotBuff.type === 'royal' || t.spotBuff.legendary ? 'spot-buff royal' : 'spot-buff',
         });
       }
       if (t.commanderAuraActive && !t.isNonCombat()) {
