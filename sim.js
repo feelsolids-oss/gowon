@@ -878,7 +878,116 @@
     };
 
     try {
-      if (stage === 'demisaem_gimmicks') {
+      if (stage === 'ungchi_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        const TOWERS = window.JinanTD.TOWERS;
+        game.simMode = false;
+        game.selectedMapId = 'ungchi';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+        if (game.player) { game.player.x = 30; game.player.y = 30; }
+
+        // UC1: 웅치전적지 등록 + 명당 4곳(결사항전 2 + 매복 2) + 무너진 목책 2곳(700G / 950G) 초기 차단
+        const registered = Boolean(MAPS.ungchi && window.JinanTD.MAP_ORDER.includes('ungchi'));
+        const initSpots = [[10, 1, 'last_stand'], [12, 4, 'last_stand'], [2, 3, 'ambush'], [7, 6, 'ambush']];
+        const spotCountOk = Array.isArray(MAPS.ungchi.specialSpots) && MAPS.ungchi.specialSpots.length === 4;
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const o1 = game.getUnclearedObstacleAt(5, 3);
+        const o2 = game.getUnclearedObstacleAt(10, 5);
+        const obsOk = Boolean(
+          o1 && o1.theme === 'barricade' && o1.clearCost === 700 && o1.watchtowerPad && !o1.rewardSpot && !game.canPlaceAt(5, 3) &&
+          o2 && o2.theme === 'barricade' && o2.clearCost === 950 && o2.watchtowerPad && o2.rewardSpot && o2.rewardSpot.type === 'watchtower' && !game.canPlaceAt(10, 5)
+        );
+        assert(
+          'UC1_ungchi_4_spots_and_2_barricades_700_950g',
+          registered && spotCountOk && spotsOk && obsOk,
+          `registered=${registered}, spots=${MAPS.ungchi.specialSpots?.length} (ok=${spotsOk}), barricadesOk=${obsOk}`
+        );
+
+        // UC2: 결사항전 명당(공격력 +20%, 보스/엘리트 추가 피해 +15% 합연산) + 매복 명당(공속 +20% 합연산)
+        game.coins = 5000;
+        const chNorm = game.tryPlaceTower(3, 6, 'chili', { silent: true }).tower;
+        const chLast = game.tryPlaceTower(10, 1, 'chili', { silent: true }).tower;
+        const wmLast = game.tryPlaceTower(12, 4, 'watermelon', { silent: true }).tower;
+        const apNorm = game.tryPlaceTower(3, 7, 'apple', { silent: true }).tower;
+        const apAmbush = game.tryPlaceTower(2, 3, 'apple', { silent: true }).tower;
+        const chLv0 = TOWERS.chili.levels[0];
+        const apLv0 = TOWERS.apple.levels[0];
+        const lastDmgDelta = (chLast.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const ambushRateDelta = (apAmbush.getEffectiveFireRate() - apNorm.getEffectiveFireRate()) / apLv0.fireRate;
+
+        // 결사항전 보스/엘리트 추가 피해 +15% (순수 전투 수학 검증: 단일 보스 1+0.35+0.15=150, 광역 엘리트 1+0.15=115, 일반 100)
+        const mkT = (overrides) => ({
+          type: 'test', def: { name: 't', color: '#fff', ...overrides },
+          x: 400, y: 400, radius: 16, hp: 1000, maxHp: 1000,
+          defense: 0, baseDefense: 0, flatArmor: 0, baseFlatArmor: 0,
+          armored: false, lead: false, isBoss: false, shieldHp: 0, dead: false,
+          hitFlash: 0, immunePopupCd: 0, resistPopupCd: 0, ...overrides,
+        });
+        const tBossSingle = mkT({ isBoss: true });
+        const tEliteAoE = mkT({ isElite: true, armored: true });
+        const tNorm = mkT({});
+        game.simMode = true;
+        game.damageEnemy(tBossSingle, 100, chLast, { armorPierce: true, isAoE: false });
+        game.damageEnemy(tEliteAoE, 100, wmLast, { armorPierce: true, isAoE: true });
+        game.damageEnemy(tNorm, 100, chLast, { armorPierce: true, isAoE: false });
+        game.simMode = false;
+        const dBossSingle = 1000 - tBossSingle.hp; // 150
+        const dEliteAoE = 1000 - tEliteAoE.hp;     // 115
+        const dNorm = 1000 - tNorm.hp;             // 100
+        assert(
+          'UC2_last_stand_20dmg_15bosselite_and_ambush_20rate',
+          Math.abs(lastDmgDelta - 0.20) <= 0.04 && Math.abs(ambushRateDelta - 0.20) <= 0.015 &&
+            dBossSingle === 150 && dEliteAoE === 115 && dNorm === 100,
+          `lastD=+${Math.round(lastDmgDelta * 100)}%, ambushRate=+${Math.round(ambushRateDelta * 100)}%, bossS=${dBossSingle}(150), eliteA=${dEliteAoE}(115), norm=${dNorm}`
+        );
+
+        // UC3: 무너진 목책 2곳 개척 (전방 700G 목책 망루 터 / 최종 요새 950G 지휘 망루 명당: 공+20%, 사+15%)
+        game.coins = 1750;
+        game.updateHUD();
+        game.handleTileClick(5, 3);
+        const c1 = game.clearObstacle();
+        game.handleTileClick(10, 5);
+        const c2 = game.clearObstacle();
+        const wtSpot = game.getActiveSpecialSpot(10, 5);
+        const clearedOk = Boolean(
+          c1.ok && c2.ok && game.coins === 100 &&
+          game.canPlaceAt(5, 3) && game.getActiveSpecialSpot(5, 3) === null &&
+          game.canPlaceAt(10, 5) && wtSpot && wtSpot.type === 'watchtower' && wtSpot.watchtowerPad
+        );
+        game.coins = 1000;
+        const chWt = game.tryPlaceTower(10, 5, 'chili', { silent: true }).tower;
+        const wtR = (chWt.getRange() - chNorm.getRange()) / chLv0.range;
+        const wtD = (chWt.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        assert(
+          'UC3_barricades_700_950g_clear_watchtower_20dmg_15range',
+          clearedOk && Math.abs(wtR - 0.15) <= 0.02 && Math.abs(wtD - 0.20) <= 0.04,
+          `clearedOk=${clearedOk}, wtR=+${Math.round(wtR * 100)}%, wtD=+${Math.round(wtD * 100)}%`
+        );
+
+        // UC4: 배치 프리뷰 HUD 배너 확인
+        game.placingType = 'chili';
+        game.hoverTile = { col: 10, row: 1 };
+        game.renderPlacementPreview();
+        const lsPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.hoverTile = { col: 10, row: 5 };
+        game.renderPlacementPreview();
+        const wtPrev = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'UC4_ungchi_placement_preview_banners',
+          lsPrev.includes('결사항전 명당') && lsPrev.includes('보스/엘리트 추가 피해 +15%') &&
+            wtPrev.includes('지휘 망루 명당') && wtPrev.includes('공격력 +20% · 사거리 +15%'),
+          `lsPrev=${lsPrev.includes('결사항전 명당')}, wtPrev=${wtPrev.includes('지휘 망루 명당')}`
+        );
+      } else if (stage === 'demisaem_gimmicks') {
         const MAPS = window.JinanTD.MAPS;
         const TOWERS = window.JinanTD.TOWERS;
         const CONST = window.JinanTD.CONST;

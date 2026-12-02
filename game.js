@@ -7666,13 +7666,16 @@
         typeof killerTower.isSingleTargetAttack === 'function' &&
         killerTower.isSingleTargetAttack()
       );
-      // 단일 타겟 '거대 표적 추격(+35%)' + 수성 명당 '보스 추가 피해(+20%)' 합연산(+) 적용
+      // 단일 타겟 '거대 표적 추격(+35%)' + 수성 명당 '보스(+20%)' + 결사항전 명당 '보스/엘리트(+15%)' 합연산(+) 고정
       let giantBonusAdd = 0;
       if (isSingleHit && isGiantTarget) {
         giantBonusAdd += typeof CONST.SINGLE_BOSS_ELITE_BONUS === 'number' ? CONST.SINGLE_BOSS_ELITE_BONUS : 0.35;
       }
       if (!isDoT && enemy.isBoss && killerTower && killerTower.spotBuff && killerTower.spotBuff.bossDamageBonus > 0) {
         giantBonusAdd += killerTower.spotBuff.bossDamageBonus;
+      }
+      if (!isDoT && isGiantTarget && killerTower && killerTower.spotBuff && killerTower.spotBuff.bossEliteDamageBonus > 0) {
+        giantBonusAdd += killerTower.spotBuff.bossEliteDamageBonus;
       }
       if (giantBonusAdd > 0) {
         effectiveAmount = Math.max(1, Math.round(effectiveAmount * (1 + giantBonusAdd)));

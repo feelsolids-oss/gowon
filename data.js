@@ -964,6 +964,107 @@
         { type: 'flower', col: 11, row: 9, color: '#ffd166' },
       ],
     },
+    ungchi: {
+      id: 'ungchi',
+      name: '웅치전적지 고갯길',
+      subtitle: '임진왜란 호남 수호의 결전지 · 험준한 고갯길에서 몰려오는 대군을 막아내라!',
+      badge: '고난도 · 전적지',
+      badgeClass: 'hard',
+      icon: '🏯',
+      goalName: '웅치 수호 성곽',
+      goalType: 'pagodaHouse',
+      theme: {
+        grassA: '#b5b88a',
+        grassB: '#a8ab7e',
+        pathOuter: '#8d8c68',
+        pathBorder: '#9c7f5e',
+        pathInner: '#cfb997',
+        petals: false,
+        autumnLeaves: true,
+      },
+      startCoins: 210,
+      startLives: 20,
+      // 험준한 웅치 고갯길 스위치백 등반 동선 -> 정상 성곽
+      waypoints: [
+        [-0.5, 8],
+        [4, 8],
+        [4, 5],
+        [1, 5],
+        [1, 2],
+        [8, 2],
+        [8, 7],
+        [11, 7],
+        [11, 3],
+        [14, 3],
+      ],
+      cliffTiles: [
+        [6, 4], [6, 5],
+        [9, 4], [13, 5],
+      ],
+      // 웅치전적지 특화 명당 타일(총 4곳): 고개 정상 성곽 결사항전 명당 2곳 + 고갯길 중턱 매복 명당 2곳
+      specialSpots: [
+        { col: 10, row: 1, type: 'last_stand', name: '결사항전 명당', icon: '⚔️', rangeBonus: 0, fireRateBonus: 0, damageBonus: 0.20, bossEliteDamageBonus: 0.15, desc: '공격력 +20% · 보스/엘리트 추가 피해 +15%', shortLabel: '공+20·보+15' },
+        { col: 12, row: 4, type: 'last_stand', name: '결사항전 명당', icon: '⚔️', rangeBonus: 0, fireRateBonus: 0, damageBonus: 0.20, bossEliteDamageBonus: 0.15, desc: '공격력 +20% · 보스/엘리트 추가 피해 +15%', shortLabel: '공+20·보+15' },
+        { col: 2, row: 3, type: 'ambush', name: '매복 명당', icon: '🏹', rangeBonus: 0, fireRateBonus: 0.20, damageBonus: 0, desc: '공격속도 +20%', shortLabel: '공속+20%' },
+        { col: 7, row: 6, type: 'ambush', name: '매복 명당', icon: '🏹', rangeBonus: 0, fireRateBonus: 0.20, damageBonus: 0, desc: '공격속도 +20%', shortLabel: '공속+20%' },
+      ],
+      // 골드 개척 장애물 2곳: 무너진 목책과 바리케이드 (전방 진지 700G / 본진 앞 최종 요새 950G -> 지휘 망루 명당)
+      clearableObstacles: [
+        {
+          id: 'ungchi_barricade_front',
+          col: 5,
+          row: 3,
+          theme: 'barricade',
+          watchtowerPad: true,
+          icon: '🚧',
+          name: '무너진 목책과 바리케이드 (전방 진지)',
+          clearCost: 700,
+          desc: '무너진 목책을 정비하면 상단 고갯길과 굽이 길을 동시에 제어하는 목책 망루 터가 열립니다!',
+        },
+        {
+          id: 'ungchi_barricade_citadel',
+          col: 10,
+          row: 5,
+          theme: 'barricade',
+          watchtowerPad: true,
+          icon: '🚧',
+          name: '무너진 목책과 바리케이드 (최종 요새)',
+          clearCost: 950,
+          rewardSpot: {
+            col: 10,
+            row: 5,
+            type: 'watchtower',
+            watchtowerPad: true,
+            name: '지휘 망루 명당',
+            icon: '🏯',
+            rangeBonus: 0.15,
+            fireRateBonus: 0,
+            damageBonus: 0.20,
+            desc: '공격력 +20% · 사거리 +15%',
+            shortLabel: '공+20·사+15',
+          },
+        },
+      ],
+      pondTiles: [],
+      streamCol: null,
+      bridgeRows: [],
+      blockedDecorTypes: ['rock', 'pine'],
+      decor: [
+        { type: 'rock', col: 0, row: 0 },
+        { type: 'rock', col: 5, row: 0 },
+        { type: 'rock', col: 13, row: 0 },
+        { type: 'rock', col: 0, row: 6 },
+        { type: 'rock', col: 14, row: 7 },
+        { type: 'pine', col: 2, row: 0 },
+        { type: 'pine', col: 7, row: 0 },
+        { type: 'pine', col: 14, row: 1 },
+        { type: 'pine', col: 1, row: 9 },
+        { type: 'pine', col: 6, row: 9 },
+        { type: 'pine', col: 12, row: 9 },
+        { type: 'flower', col: 3, row: 6, color: '#ef4444' },
+        { type: 'flower', col: 9, row: 8, color: '#f59e0b' },
+      ],
+    },
   };
 
   // 타워 계열(A~E) 및 태그 메타데이터
@@ -2715,6 +2816,13 @@
         tag: '진안군 고원 인삼 농원 · 대한민국 홍삼 특구',
         desc: '일교차가 큰 진안고원 곳곳에 펼쳐진 검은 해가림막 인삼밭으로, 정성껏 키운 수삼이 진안 특산 홍삼으로 탄생하는 고장의 자랑입니다.',
       },
+      {
+        mapId: 'ungchi',
+        emoji: '🏯',
+        name: '웅치전적지',
+        tag: '진안군 부귀면 웅치 · 임진왜란 호남 수호 전적지',
+        desc: '1592년 임진왜란 당시 조선 관군과 의병이 호남으로 진격하던 왜군을 험준한 웅치 고갯길에서 결사항전으로 막아낸 역사적인 수호 전적지입니다.',
+      },
     ],
   };
 
@@ -3090,6 +3198,7 @@
     'moraejae',
     'crossroads',
     'ginsengfield',
+    'ungchi',
   ];
   window.JinanTD.DIFFICULTIES = DIFFICULTIES;
   window.JinanTD.DIFFICULTY_ORDER = ['easy', 'normal', 'hell'];
@@ -3307,6 +3416,11 @@
       { id: 'vitality_cd', label: '❤️‍🔥 원기충전 · 쿨타임 단축', tone: 'fast', tip: '중앙 통로 원기충전 명당(공격력 +15%, 스킬 쿨 -10%)과 800G 특등 홍삼 명당(주변 1칸 공속 +5%)을 인접 조합해 보세요.' },
       { id: 'fortress_boss', label: '🏰 출구 앞 보스 결전', tone: 'armor', tip: '출구 앞 수성 명당(보스 추가 피해 +20%)에 C 단일 딜러를 배치하면 보스 킬러 패시브(+35%)와 합연산으로 막강한 보스 화력을 냅니다!' },
     ],
+    ungchi: [
+      { id: 'steep_ambush', label: '🏹 고갯길 매복 화망', tone: 'fast', tip: '중턱 굽이 매복 명당 2곳(공속 +20%)에 고속 연사·둔화 타워를 배치해 초반 러시와 물량 웨이브를 꺾으세요.' },
+      { id: 'watchtower_clear', label: '🏯 950G 최종 지휘 망루', tone: 'swarm', tip: '전방 진지(700G)와 본진 앞 최종 요새(950G) 목책을 개척하면 지휘 망루 명당(공격력 +20%, 사거리 +15%)이 열려 후반부를 지배합니다!' },
+      { id: 'last_stand_boss', label: '⚔️ 정상 성곽 결사항전', tone: 'armor', tip: '정상 성곽 결사항전 명당 2곳(공격력 +20%, 보스/엘리트 추가 피해 +15%)에 C 단일 딜러를 집중 배치해 중장갑 보스를 격파하세요!' },
+    ],
   };
 
   function getActiveSeason(dateKey, opts = {}) {
@@ -3345,6 +3459,9 @@
     outpost: { rgb: '250, 204, 21', stroke: '#fde047', pillBg: 'rgba(113, 63, 18, 0.94)', pillText: '#fef9c3', icon: '🗼', defaultName: '교량 초소 명당' },
     spring: { rgb: '56, 189, 248', stroke: '#7dd3fc', pillBg: 'rgba(12, 74, 110, 0.92)', pillText: '#e0f2fe', icon: '💧', defaultName: '청정 샘물 명당' },
     forest: { rgb: '34, 197, 94', stroke: '#4ade80', pillBg: 'rgba(20, 83, 45, 0.92)', pillText: '#dcfce7', icon: '🌲', defaultName: '숲지기 명당' },
+    last_stand: { rgb: '239, 68, 68', stroke: '#f87171', pillBg: 'rgba(127, 29, 29, 0.94)', pillText: '#fee2e2', icon: '⚔️', defaultName: '결사항전 명당' },
+    ambush: { rgb: '245, 158, 11', stroke: '#fbbf24', pillBg: 'rgba(120, 53, 15, 0.92)', pillText: '#fef3c7', icon: '🏹', defaultName: '매복 명당' },
+    watchtower: { rgb: '250, 204, 21', stroke: '#fde047', pillBg: 'rgba(124, 45, 18, 0.95)', pillText: '#fef08a', icon: '🏯', defaultName: '지휘 망루 명당' },
     power: { rgb: '248, 113, 113', stroke: '#f87171', pillBg: 'rgba(127, 29, 29, 0.88)', pillText: '#fee2e2', icon: '🔥', defaultName: '강타 명당' },
     crit: { rgb: '192, 132, 252', stroke: '#c084fc', pillBg: 'rgba(88, 28, 135, 0.88)', pillText: '#f3e8ff', icon: '🎯', defaultName: '급소 명당' },
     economy: { rgb: '52, 211, 153', stroke: '#34d399', pillBg: 'rgba(6, 78, 59, 0.88)', pillText: '#d1fae5', icon: '💰', defaultName: '풍년 명당' },
@@ -3361,6 +3478,7 @@
     shade_pile: { icon: '🪵', label: '오래된 해가림막 자재 더미', burstColor: '#fbbf24', ringColor: '#d97706' },
     misty_rock: { icon: '🌫️', label: '안개 낀 암석 지대', burstColor: '#bae6fd', ringColor: '#facc15' },
     mossy_stump: { icon: '🪵', label: '이끼 낀 고목 그루터기', burstColor: '#67e8f9', ringColor: '#38bdf8' },
+    barricade: { icon: '🚧', label: '무너진 목책과 바리케이드', burstColor: '#fbbf24', ringColor: '#ef4444' },
     ruins: { icon: '🧱', label: '오래된 돌담 잔해', burstColor: '#e2d4b7', ringColor: '#a8a29e' },
   };
 

@@ -227,6 +227,23 @@
       cliffStroke: '#59422e',
       ambientLitter: 'ginseng',
     },
+    ungchi: {
+      groundTL: '#c2be92',
+      groundMid: '#aaa67c',
+      groundBR: '#8e8a64',
+      contourDark: 'rgba(64, 52, 34, 0.18)',
+      contourLight: 'rgba(244, 232, 196, 0.16)',
+      grassStroke: 'rgba(92, 86, 48, 0.36)',
+      soilDot: 'rgba(128, 72, 42, 0.24)',
+      roadStyle: 'earth_ridge',
+      roadCurb: '#5c4632',
+      roadEdge: '#9e7e5b',
+      roadFill: '#ceb694',
+      cliffSide: '#6e655c',
+      cliffTop: '#cbc6a4',
+      cliffStroke: '#453e38',
+      ambientLitter: 'maple',
+    },
   };
 
   // 하이브리드 에셋 로더 (USE_RASTER_ASSETS=true + manifest 등록 항목만 요청, 기본 false로 404 완전 차단)
@@ -2097,6 +2114,49 @@
           ctx.textAlign = 'center';
           ctx.fillText('💧+5%❤', cx, cy - 19 + bob);
         }
+      } else if (theme === 'barricade') {
+        // 무너진 목책과 바리케이드 (뾰족한 엇갈린 목책 말뚝 + 흙주머니 + 붉은 전적지 깃발)
+        const stakes = [[-16, 8, -10, -14], [-6, 10, -2, -16], [4, 10, 8, -15], [14, 8, 18, -12]];
+        ctx.lineCap = 'round';
+        for (const [x1, y1, x2, y2] of stakes) {
+          ctx.strokeStyle = '#5c3415';
+          ctx.lineWidth = 6.2;
+          ctx.beginPath();
+          ctx.moveTo(cx + x1, cy + y1);
+          ctx.lineTo(cx + x2, cy + y2);
+          ctx.stroke();
+          ctx.strokeStyle = '#a16207';
+          ctx.lineWidth = 3.6;
+          ctx.beginPath();
+          ctx.moveTo(cx + x1, cy + y1);
+          ctx.lineTo(cx + x2, cy + y2);
+          ctx.stroke();
+        }
+        // 가로 결속 통나무 & 밧줄
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#3b1706';
+        ctx.lineWidth = 1.4;
+        roundRectPath(ctx, cx - 21, cy - 3, 42, 7.5, 3);
+        ctx.fill();
+        ctx.stroke();
+        // 앞쪽 바리케이드 돌·흙더미
+        ctx.fillStyle = '#9ca3af';
+        ctx.strokeStyle = '#4b5563';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(cx - 9, cy + 8, 8, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + 8, cy + 8, 9, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // 흔들리는 붉은 군기 깃발
+        const wave = Math.sin((time || 0) * 4.5 + obs.col) * 2.5;
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(cx - 2, cy - 16);
+        ctx.lineTo(cx + 12, cy - 12 + wave);
+        ctx.lineTo(cx - 2, cy - 7);
+        ctx.closePath();
+        ctx.fill();
       } else {
         // ruins: 오래된 돌담/석탑 잔해
         ctx.fillStyle = '#d6cfc2';
@@ -3891,37 +3951,72 @@
     drawSpecialSpots(ctx, state) {
       const { TILE } = window.JinanTD.CONST;
 
-      // 개척 완료된 평탄한 암반 타일(clearedBedrock: true) 렌더링 (일반 배치 구역 포함)
+      // 개척 완료된 평탄한 암반 타일(clearedBedrock) 및 목책 망루 터(watchtowerPad) 렌더링 (일반 배치 구역 포함)
       if (state.mapDef && Array.isArray(state.mapDef.clearableObstacles) && state.clearedObstacles) {
         ctx.save();
         for (const obs of state.mapDef.clearableObstacles) {
-          if (!obs.clearedBedrock || !state.clearedObstacles.has(obs.id)) continue;
+          if (!state.clearedObstacles.has(obs.id)) continue;
           const bx = obs.col * TILE + 4;
           const by = obs.row * TILE + 4;
           const bw = TILE - 8;
           const bh = TILE - 8;
-          ctx.fillStyle = 'rgba(20, 28, 32, 0.24)';
-          roundRectPath(ctx, bx + 2, by + 3, bw, bh, 9);
-          ctx.fill();
-          const bg = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
-          bg.addColorStop(0, '#cfd5d9');
-          bg.addColorStop(0.55, '#b2bac2');
-          bg.addColorStop(1, '#949ea8');
-          ctx.fillStyle = bg;
-          ctx.strokeStyle = '#64707c';
-          ctx.lineWidth = 1.6;
-          roundRectPath(ctx, bx, by, bw, bh, 8);
-          ctx.fill();
-          ctx.stroke();
-          // 평탄화된 암반 균열 디테일
-          ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(bx + 9, by + 13);
-          ctx.lineTo(bx + 20, by + 18);
-          ctx.moveTo(bx + 36, by + 34);
-          ctx.lineTo(bx + 44, by + 40);
-          ctx.stroke();
+          if (obs.clearedBedrock) {
+            ctx.fillStyle = 'rgba(20, 28, 32, 0.24)';
+            roundRectPath(ctx, bx + 2, by + 3, bw, bh, 9);
+            ctx.fill();
+            const bg = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+            bg.addColorStop(0, '#cfd5d9');
+            bg.addColorStop(0.55, '#b2bac2');
+            bg.addColorStop(1, '#949ea8');
+            ctx.fillStyle = bg;
+            ctx.strokeStyle = '#64707c';
+            ctx.lineWidth = 1.6;
+            roundRectPath(ctx, bx, by, bw, bh, 8);
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(bx + 9, by + 13);
+            ctx.lineTo(bx + 20, by + 18);
+            ctx.moveTo(bx + 36, by + 34);
+            ctx.lineTo(bx + 44, by + 40);
+            ctx.stroke();
+          } else if (obs.watchtowerPad) {
+            // 웅치전적지 목책 망루 터 (목재 성채 바닥 + 4모서리 망루 기둥 + 붉은 전술 장식)
+            ctx.fillStyle = 'rgba(24, 18, 12, 0.34)';
+            roundRectPath(ctx, bx + 2, by + 4, bw, bh, 8);
+            ctx.fill();
+            const wg = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+            wg.addColorStop(0, '#b5844a');
+            wg.addColorStop(0.55, '#8f5e2e');
+            wg.addColorStop(1, '#6b421c');
+            ctx.fillStyle = wg;
+            ctx.strokeStyle = '#45230b';
+            ctx.lineWidth = 1.8;
+            roundRectPath(ctx, bx, by, bw, bh, 7);
+            ctx.fill();
+            ctx.stroke();
+            // 목책 판자 선
+            ctx.strokeStyle = 'rgba(58, 28, 10, 0.45)';
+            ctx.lineWidth = 1;
+            for (let py = by + 12; py < by + bh - 4; py += 11) {
+              ctx.beginPath();
+              ctx.moveTo(bx + 4, py);
+              ctx.lineTo(bx + bw - 4, py);
+              ctx.stroke();
+            }
+            // 4모서리 목책 망루 기둥
+            for (const [px, py] of [[bx + 4, by + 4], [bx + bw - 4, by + 4], [bx + 4, by + bh - 4], [bx + bw - 4, by + bh - 4]]) {
+              ctx.fillStyle = obs.rewardSpot ? '#facc15' : '#dc2626';
+              ctx.strokeStyle = '#451a03';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.arc(px, py, 3.4, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
         }
         ctx.restore();
       }
