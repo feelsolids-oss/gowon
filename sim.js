@@ -1040,8 +1040,9 @@
         game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
         game.deployToBattle();
 
-        // RG1: 명당 타일 4곳 배치 가능 + 중앙 화단 [7,4] 초기 차단 + 다른 맵 미오염 확인
-        const initSpots = [[2, 5, 'sniper'], [12, 5, 'sniper'], [5, 7, 'rapid'], [9, 7, 'rapid']];
+        // RG1: 명당 타일 3곳(저격 2 + 화력 1) 배치 가능 + 중앙 화단 [7,4] 600G 초기 차단 + 타 맵 미오염 확인
+        const initSpots = [[2, 5, 'sniper'], [12, 5, 'sniper'], [5, 7, 'rapid']];
+        const spotCountOk = Array.isArray(MAPS.crossroads.specialSpots) && MAPS.crossroads.specialSpots.length === 3;
         const spotsOk = initSpots.every(([c, r, tp]) => {
           const sp = game.getActiveSpecialSpot(c, r);
           return sp && sp.type === tp && game.canPlaceAt(c, r);
@@ -1050,21 +1051,30 @@
         const obs = game.getUnclearedObstacleAt(7, 4);
         const otherMapUntouched = !MAPS.maisan.specialSpots && !MAPS.maisan.clearableObstacles;
         assert(
-          'RG1_4_spots_placeable_and_center_obstacle_blocked',
-          spotsOk && centerBlocked && obs && obs.clearCost === 500 && otherMapUntouched,
-          `spotsOk=${spotsOk}, centerBlocked=${centerBlocked}, clearCost=${obs ? obs.clearCost : 'none'}, otherMapUntouched=${otherMapUntouched}`
+          'RG1_3_spots_placeable_and_center_600g_obstacle_blocked',
+          spotCountOk && spotsOk && centerBlocked && obs && obs.clearCost === 600 && otherMapUntouched,
+          `count=${MAPS.crossroads.specialSpots?.length}, spotsOk=${spotsOk}, centerBlocked=${centerBlocked}, clearCost=${obs ? obs.clearCost : 'none'}`
         );
 
-        // RG2: 저격 명당(+18% 사거리) & 화력 명당(+12% 공속) 실전 버프 및 인스펙터 칩 검증
-        game.coins = 3000;
-        const normalTile1 = [1, 7];
-        const normalTile2 = [1, 8];
-        const chNorm = game.tryPlaceTower(normalTile1[0], normalTile1[1], 'chili', { silent: true }).tower;
+        // RG2: 저격 명당(사거리 +20%, 단일 타겟 공격력 +15% 합연산 / 광역은 사거리만 +20%) & 화력 명당(공속 +15% 합연산)
+        game.coins = 4000;
+        const chNorm = game.tryPlaceTower(1, 7, 'chili', { silent: true }).tower;
         const chSniper = game.tryPlaceTower(2, 5, 'chili', { silent: true }).tower;
-        const apNorm = game.tryPlaceTower(normalTile2[0], normalTile2[1], 'apple', { silent: true }).tower;
+        const wmNorm = game.tryPlaceTower(13, 7, 'watermelon', { silent: true }).tower;
+        const wmSniper = game.tryPlaceTower(12, 5, 'watermelon', { silent: true }).tower;
+        const apNorm = game.tryPlaceTower(1, 8, 'apple', { silent: true }).tower;
         const apRapid = game.tryPlaceTower(5, 7, 'apple', { silent: true }).tower;
-        const rangeRatio = chSniper && chNorm ? chSniper.getRange() / chNorm.getRange() : 0;
-        const rateRatio = apRapid && apNorm ? apRapid.getEffectiveFireRate() / apNorm.getEffectiveFireRate() : 0;
+
+        // 합연산 기준 검증 (base * (baseMult + spotBonus))
+        const chLv0 = window.JinanTD.TOWERS.chili.levels[0];
+        const wmLv0 = window.JinanTD.TOWERS.watermelon.levels[0];
+        const apLv0 = window.JinanTD.TOWERS.apple.levels[0];
+        const chRangeDelta = (chSniper.getRange() - chNorm.getRange()) / chLv0.range;
+        const chDmgDelta = (chSniper.getEffectiveDamage() - chNorm.getEffectiveDamage()) / chLv0.damage;
+        const wmRangeDelta = (wmSniper.getRange() - wmNorm.getRange()) / wmLv0.range;
+        const wmDmgDelta = wmSniper.getEffectiveDamage() - wmNorm.getEffectiveDamage();
+        const apRateDelta = (apRapid.getEffectiveFireRate() - apNorm.getEffectiveFireRate()) / apLv0.fireRate;
+
         game.selectedTower = chSniper;
         game.updateInspector();
         const sniperBadges = game.el.inspBadges ? game.el.inspBadges.textContent : '';
@@ -1072,25 +1082,28 @@
         game.updateInspector();
         const rapidBadges = game.el.inspBadges ? game.el.inspBadges.textContent : '';
         assert(
-          'RG2_sniper_18_range_and_rapid_12_firerate_buffs',
-          Math.abs(rangeRatio - 1.18) <= 0.015 &&
-            Math.abs(rateRatio - 1.12) <= 0.015 &&
+          'RG2_sniper_20r_15single_and_rapid_15rate_additive',
+          Math.abs(chRangeDelta - 0.20) <= 0.02 &&
+            Math.abs(chDmgDelta - 0.15) <= 0.04 &&
+            Math.abs(wmRangeDelta - 0.20) <= 0.02 &&
+            wmDmgDelta === 0 &&
+            Math.abs(apRateDelta - 0.15) <= 0.015 &&
             sniperBadges.includes('저격 명당') &&
             rapidBadges.includes('화력 명당'),
-          `rangeRatio=${rangeRatio.toFixed(3)} (${chNorm?.getRange()}->${chSniper?.getRange()}), rateRatio=${rateRatio.toFixed(3)} (${apNorm?.getEffectiveFireRate().toFixed(2)}->${apRapid?.getEffectiveFireRate().toFixed(2)})`
+          `chR=+${Math.round(chRangeDelta * 100)}%, chD=+${Math.round(chDmgDelta * 100)}%, wmR=+${Math.round(wmRangeDelta * 100)}%, wmD=+${wmDmgDelta}, apRate=+${Math.round(apRateDelta * 100)}%`
         );
 
-        // RG3: 중앙 화단 [7,4] 클릭 → 500G 지형 개척 → 최상급 명당(+15% 사거리, +10% 공격력) 개방 검증
+        // RG3: 중앙 화단 [7,4] 클릭 → 600G 지형 개척 → 중앙 특설 명당(전 병과 사거리 +10%, 공격력 +10% 합연산)
         game.selectedTower = null;
         game.updateInspector();
-        game.coins = 400;
+        game.coins = 500;
         game.updateHUD();
         game.handleTileClick(7, 4);
         const popOpen = Boolean(game.el.obstacleClearPopover && !game.el.obstacleClearPopover.classList.contains('hidden'));
         const btnDisabledLow = Boolean(game.el.btnObstacleClear && game.el.btnObstacleClear.disabled);
         const failRes = game.clearObstacle();
 
-        game.coins = 600;
+        game.coins = 700;
         game.updateHUD();
         const btnEnabledOk = Boolean(game.el.btnObstacleClear && !game.el.btnObstacleClear.disabled);
         const okRes = game.clearObstacle();
@@ -1100,11 +1113,11 @@
         const canPlaceAfter = game.canPlaceAt(7, 4);
 
         game.coins = 1000;
-        const chRoyal = game.tryPlaceTower(7, 4, 'chili', { silent: true }).tower;
-        const royalRangeRatio = chRoyal && chNorm ? chRoyal.getRange() / chNorm.getRange() : 0;
-        const royalDmgRatio = chRoyal && chNorm ? chRoyal.getEffectiveDamage() / chNorm.getEffectiveDamage() : 0;
+        const wmRoyal = game.tryPlaceTower(7, 4, 'watermelon', { silent: true }).tower;
+        const royalRangeDelta = (wmRoyal.getRange() - wmNorm.getRange()) / wmLv0.range;
+        const royalDmgDelta = (wmRoyal.getEffectiveDamage() - wmNorm.getEffectiveDamage()) / wmLv0.damage;
         assert(
-          'RG3_center_obstacle_500g_clear_and_royal_spot_buffs',
+          'RG3_center_obstacle_600g_clear_and_allclass_10_10_spot',
           popOpen &&
             btnDisabledLow &&
             !failRes.ok &&
@@ -1115,17 +1128,17 @@
             royalSpot &&
             royalSpot.type === 'royal' &&
             canPlaceAfter &&
-            Math.abs(royalRangeRatio - 1.15) <= 0.015 &&
-            Math.abs(royalDmgRatio - 1.10) <= 0.035,
-          `popOpen=${popOpen}, lowBlocked=${btnDisabledLow && !failRes.ok}, cleared=${okRes.ok}, coinsAfter=${coinsAfterClear}, royalRange=${royalRangeRatio.toFixed(3)}, royalDmg=${royalDmgRatio.toFixed(3)}`
+            Math.abs(royalRangeDelta - 0.10) <= 0.02 &&
+            Math.abs(royalDmgDelta - 0.10) <= 0.05,
+          `popOpen=${popOpen}, lowBlocked=${btnDisabledLow && !failRes.ok}, cleared=${okRes.ok}, coinsAfter=${coinsAfterClear}, wmRoyalR=+${Math.round(royalRangeDelta * 100)}%, wmRoyalD=+${Math.round(royalDmgDelta * 100)}%`
         );
 
-        // RG4: 타워 선택/드래그 시 명당 타일 호버하면 배치 프리뷰 HUD에 버프 미리보기 배너 표시
+        // RG4: 배치 프리뷰 HUD에 조정된 명당 버프 배너 표시
         game.placingType = 'chili';
         game.hoverTile = { col: 12, row: 5 };
         game.renderPlacementPreview();
         const sniperPreview = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
-        game.hoverTile = { col: 9, row: 7 };
+        game.hoverTile = { col: 5, row: 7 };
         game.renderPlacementPreview();
         const rapidPreview = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
         game.placingType = null;
@@ -1133,9 +1146,9 @@
         game.renderPlacementPreview();
         assert(
           'RG4_placement_preview_shows_spot_buff_banner',
-          sniperPreview.includes('저격 명당') && sniperPreview.includes('사거리 +18%') &&
-            rapidPreview.includes('화력 명당') && rapidPreview.includes('공격속도 +12%'),
-          `sniperPreview=${sniperPreview.includes('사거리 +18%')}, rapidPreview=${rapidPreview.includes('공격속도 +12%')}`
+          sniperPreview.includes('저격 명당') && sniperPreview.includes('사거리 +20%') && sniperPreview.includes('단일 공격력 +15%') &&
+            rapidPreview.includes('화력 명당') && rapidPreview.includes('공격속도 +15%'),
+          `sniperPreview=${sniperPreview.includes('단일 공격력 +15%')}, rapidPreview=${rapidPreview.includes('공격속도 +15%')}`
         );
       } else if (stage === 'rotary_remodel') {
         const MAPS = window.JinanTD.MAPS;

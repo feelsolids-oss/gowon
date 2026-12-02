@@ -356,8 +356,12 @@
       if (!base) return 0;
       // 밸런스 안전장치: 명당 타일 · 연구소 · 지휘관 · 궁극기 공격력 버프 합연산(+) 고정
       const spotDmg = (this.spotBuff && this.spotBuff.damageBonus) || 0;
+      const spotSingleDmg =
+        this.spotBuff && this.spotBuff.singleDamageBonus && this.isSingleTargetAttack()
+          ? this.spotBuff.singleDamageBonus
+          : 0;
       const resDmgAdd = (this.researchDamageMult || 1) - 1;
-      const totalDmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0) + resDmgAdd + spotDmg;
+      const totalDmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0) + resDmgAdd + spotDmg + spotSingleDmg;
       return Math.max(1, Math.round(base * totalDmgMult));
     }
 

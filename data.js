@@ -586,14 +586,13 @@
         [6, 4], [8, 4],
         [6, 5], [8, 5],
       ],
-      // 병과 맞춤형 명당 타일(특수 스팟): 외곽 저격 명당 2곳 + 로터리 합류 코너 화력 명당 2곳
+      // 병과 맞춤형 명당 타일(특수 스팟, 총 3곳): 외곽 고지대 저격 명당 2곳 + 로터리 합류 안쪽 코너 화력 명당 1곳
       specialSpots: [
-        { col: 2, row: 5, type: 'sniper', name: '저격 명당 (전망대)', icon: '🔭', rangeBonus: 0.18, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +18%', shortLabel: '사거리+18%' },
-        { col: 12, row: 5, type: 'sniper', name: '저격 명당 (전망대)', icon: '🔭', rangeBonus: 0.18, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +18%', shortLabel: '사거리+18%' },
-        { col: 5, row: 7, type: 'rapid', name: '화력 명당 (전술 타일)', icon: '⚡', rangeBonus: 0, fireRateBonus: 0.12, damageBonus: 0, desc: '공격속도 +12%', shortLabel: '공속+12%' },
-        { col: 9, row: 7, type: 'rapid', name: '화력 명당 (전술 타일)', icon: '⚡', rangeBonus: 0, fireRateBonus: 0.12, damageBonus: 0, desc: '공격속도 +12%', shortLabel: '공속+12%' },
+        { col: 2, row: 5, type: 'sniper', name: '저격 명당', icon: '🔭', rangeBonus: 0.20, singleDamageBonus: 0.15, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +20% · 단일 공격력 +15%', shortLabel: '사+20·단+15' },
+        { col: 12, row: 5, type: 'sniper', name: '저격 명당', icon: '🔭', rangeBonus: 0.20, singleDamageBonus: 0.15, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +20% · 단일 공격력 +15%', shortLabel: '사+20·단+15' },
+        { col: 5, row: 7, type: 'rapid', name: '화력 명당', icon: '⚡', rangeBonus: 0, fireRateBonus: 0.15, damageBonus: 0, desc: '공격속도 +15%', shortLabel: '공속+15%' },
       ],
-      // 골드로 개척하는 중앙 로터리 화단 조형물 장애물 (철거 시 최상급 명당 오픈)
+      // 골드로 개척하는 중앙 로터리 화단 조형물 장애물 (600G 철거 시 중앙 특설 명당 오픈)
       clearableObstacles: [
         {
           id: 'rotary_center_garden',
@@ -602,18 +601,18 @@
           theme: 'rotary',
           icon: '🌺',
           name: '중앙 로터리 화단 조형물',
-          clearCost: 500,
+          clearCost: 600,
           rewardSpot: {
             col: 7,
             row: 4,
             type: 'royal',
-            name: '최상급 명당 (중앙 개척지)',
+            name: '중앙 특설 명당',
             icon: '👑',
-            rangeBonus: 0.15,
+            rangeBonus: 0.10,
             fireRateBonus: 0,
             damageBonus: 0.10,
-            desc: '사거리 +15% · 공격력 +10%',
-            shortLabel: '사+15·공+10',
+            desc: '사거리 +10% · 공격력 +10%',
+            shortLabel: '사+10·공+10',
           },
         },
       ],
