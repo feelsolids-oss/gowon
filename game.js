@@ -229,6 +229,8 @@
       this.researchFireRateMult = 1;
       this.researchDamageMult = 1;
       this.researchSupportRangeMult = 1;
+      // 진안읍 중앙 로터리 명당 타일(특수 스팟) 버프
+      this.spotBuff = null;
     }
 
     getDef() {
@@ -339,9 +341,10 @@
         return Math.round(base * (this.researchRangeMult || this.researchSupportRangeMult || 1));
       }
       const cliffBonus = this.onCliff ? CONST.CLIFF_RANGE_BONUS : 0;
+      const spotRange = (this.spotBuff && this.spotBuff.rangeBonus) || 0;
       return Math.round(
         base *
-        (1 + this.rangeBuff + cliffBonus + (this.commanderRangeBuff || 0)) *
+        (1 + this.rangeBuff + cliffBonus + (this.commanderRangeBuff || 0) + spotRange) *
         (this.researchRangeMult || 1)
       );
     }
@@ -349,7 +352,8 @@
     getEffectiveDamage() {
       const base = this.getStats().damage;
       if (!base) return 0;
-      const dmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0);
+      const spotDmg = (this.spotBuff && this.spotBuff.damageBonus) || 0;
+      const dmgMult = 1 + (this.commanderDmgBuff || 0) + (this.ultDmgBuff || 0) + spotDmg;
       return Math.max(1, Math.round(base * dmgMult * (this.researchDamageMult || 1)));
     }
 
@@ -359,10 +363,11 @@
       const aoeMult = this.isAoEAttack()
         ? (typeof CONST.AOE_FIRE_RATE_MULT === 'number' ? CONST.AOE_FIRE_RATE_MULT : 0.85)
         : 1;
+      const spotRate = (this.spotBuff && this.spotBuff.fireRateBonus) || 0;
       return (
         base *
         aoeMult *
-        (1 + this.fireRateBuff + (this.commanderBuff || 0) + (this.ultFireRateBuff || 0) + (this.spaBuff || 0)) *
+        (1 + this.fireRateBuff + (this.commanderBuff || 0) + (this.ultFireRateBuff || 0) + (this.spaBuff || 0) + spotRate) *
         (this.waveFireRateMult || 1) *
         (this.researchFireRateMult || 1) *
         (this.rapidFormationMult || 1)
@@ -1599,6 +1604,11 @@
         bossBarFill: document.getElementById('boss-bar-fill'),
         toast: document.getElementById('toast'),
         placePreviewHud: document.getElementById('place-preview-hud'),
+        obstacleClearPopover: document.getElementById('obstacle-clear-popover'),
+        obsPopTitle: document.getElementById('obs-pop-title'),
+        obsPopDesc: document.getElementById('obs-pop-desc'),
+        btnObstacleClear: document.getElementById('btn-obstacle-clear'),
+        btnObstacleClose: document.getElementById('btn-obstacle-close'),
         dockDragHint: document.getElementById('dock-drag-hint'),
         btnCancelPlace: document.getElementById('btn-cancel-place'),
 
@@ -1784,6 +1794,11 @@
       this.pathPoints = this.paths[0];
       this.blockedTiles = computeBlockedTiles(this.mapDef);
       this.cliffTiles = computeCliffTiles(this.mapDef);
+      this.clearedObstacles = new Set();
+      this.selectedObstacle = null;
+      if (this.el && this.el.obstacleClearPopover) {
+        this.el.obstacleClearPopover.classList.add('hidden');
+      }
 
       const rb = this.getResearchBonuses();
       if (this.isBlitzRun()) {
@@ -1850,6 +1865,7 @@
       this.floatingTexts = [];
 
       this.placingType = null;
+      this.closeObstaclePopover();
       this.renderPlacementPreview();
       this.selectedTower = null;
       this.selectedByProximity = false;
@@ -4356,6 +4372,7 @@
       this.clearTutorialHighlights();
       if (this.el.tutorialGuide) this.el.tutorialGuide.classList.add('hidden');
       this.placingType = null;
+      this.closeObstaclePopover();
       this.renderPlacementPreview();
       this.selectedTower = null;
       this.selectedByProximity = false;
@@ -5621,6 +5638,12 @@
       if (this.el.btnCancelPlace) {
         this.el.btnCancelPlace.addEventListener('click', () => this.cancelTowerDrag(true));
       }
+      if (this.el.btnObstacleClear) {
+        this.el.btnObstacleClear.addEventListener('click', () => this.clearObstacle());
+      }
+      if (this.el.btnObstacleClose) {
+        this.el.btnObstacleClose.addEventListener('click', () => this.closeObstaclePopover());
+      }
       if (this.el.btnRetryRecommended) {
         this.el.btnRetryRecommended.addEventListener('click', () => this.retryWithRecommendedDeck());
       }
@@ -5774,16 +5797,22 @@
         const pt = this.getCanvasCoords(e);
         const col = Math.floor(pt.x / CONST.TILE);
         const row = Math.floor(pt.y / CONST.TILE);
+        const prevCol = this.hoverTile ? this.hoverTile.col : -1;
+        const prevRow = this.hoverTile ? this.hoverTile.row : -1;
         if (col >= 0 && col < CONST.COLS && row >= 0 && row < CONST.ROWS) {
           this.hoverTile = { col, row };
         } else {
           this.hoverTile = null;
+        }
+        if (this.placingType && ((this.hoverTile ? this.hoverTile.col : -1) !== prevCol || (this.hoverTile ? this.hoverTile.row : -1) !== prevRow)) {
+          this.renderPlacementPreview();
         }
       });
 
       this.canvas.addEventListener('mouseleave', () => {
         if (this.dragState && this.dragState.active) return;
         this.hoverTile = null;
+        if (this.placingType) this.renderPlacementPreview();
       });
 
       this.canvas.addEventListener('click', (e) => {
@@ -5806,6 +5835,7 @@
         }
         this.placingType = null;
         this.selectedTower = null;
+        this.closeObstaclePopover();
         this.updateShopHighlight();
         this.updateInspector();
       });
@@ -5977,6 +6007,7 @@
           this.placingType = null;
           this.selectedTower = null;
           this.selectedByProximity = false;
+          this.closeObstaclePopover();
           this.updateShopHighlight();
           this.updateInspector();
         } else if (e.key === ' ') {
@@ -6143,7 +6174,107 @@
       return { col, row };
     }
 
+    getAllActiveSpecialSpots() {
+      const list = [];
+      if (this.mapDef && Array.isArray(this.mapDef.specialSpots)) {
+        for (const s of this.mapDef.specialSpots) list.push(s);
+      }
+      if (this.mapDef && Array.isArray(this.mapDef.clearableObstacles) && this.clearedObstacles) {
+        for (const obs of this.mapDef.clearableObstacles) {
+          if (this.clearedObstacles.has(obs.id) && obs.rewardSpot) {
+            list.push(obs.rewardSpot);
+          }
+        }
+      }
+      return list;
+    }
+
+    getActiveSpecialSpot(col, row) {
+      const all = this.getAllActiveSpecialSpots();
+      return all.find((s) => s.col === col && s.row === row) || null;
+    }
+
+    getUnclearedObstacleAt(col, row) {
+      if (!this.mapDef || !Array.isArray(this.mapDef.clearableObstacles)) return null;
+      return (
+        this.mapDef.clearableObstacles.find(
+          (obs) => obs.col === col && obs.row === row && !(this.clearedObstacles && this.clearedObstacles.has(obs.id))
+        ) || null
+      );
+    }
+
+    openObstaclePopover(obs) {
+      if (!obs || !this.el || !this.el.obstacleClearPopover) return;
+      this.selectedObstacle = obs;
+      this.selectedTower = null;
+      this.selectedByProximity = false;
+      this.updateInspector();
+
+      if (this.el.obsPopTitle) {
+        this.el.obsPopTitle.textContent = `🌺 ${obs.name}`;
+      }
+      if (this.el.obsPopDesc && obs.rewardSpot) {
+        this.el.obsPopDesc.innerHTML = `화단을 철거하면 정중앙에 <strong>${obs.rewardSpot.icon} ${this.escapeHtml(obs.rewardSpot.name)}(${this.escapeHtml(obs.rewardSpot.desc)})</strong>이 열립니다!`;
+      }
+      if (this.el.btnObstacleClear) {
+        const canAfford = this.coins >= obs.clearCost;
+        this.el.btnObstacleClear.disabled = !canAfford;
+        this.el.btnObstacleClear.textContent = canAfford
+          ? `⛏️ ${obs.clearCost} 골드로 지형 개척 (철거)`
+          : `🪙 ${obs.clearCost - this.coins} 골드 부족 (필요 ${obs.clearCost})`;
+      }
+      this.el.obstacleClearPopover.classList.remove('hidden');
+    }
+
+    closeObstaclePopover() {
+      this.selectedObstacle = null;
+      if (this.el && this.el.obstacleClearPopover) {
+        this.el.obstacleClearPopover.classList.add('hidden');
+      }
+    }
+
+    clearObstacle(obsId = null) {
+      const target = obsId && this.mapDef && Array.isArray(this.mapDef.clearableObstacles)
+        ? this.mapDef.clearableObstacles.find((o) => o.id === obsId)
+        : this.selectedObstacle;
+      if (!target) return { ok: false, reason: 'no_obstacle' };
+      if (this.clearedObstacles && this.clearedObstacles.has(target.id)) {
+        this.closeObstaclePopover();
+        return { ok: false, reason: 'already_cleared' };
+      }
+      if (this.coins < target.clearCost) {
+        this.sound.error();
+        this.showToast(`🪙 지형 개척에 ${target.clearCost} 골드가 필요해요!`);
+        return { ok: false, reason: 'no_coins' };
+      }
+
+      this.coins -= target.clearCost;
+      if (!this.clearedObstacles) this.clearedObstacles = new Set();
+      this.clearedObstacles.add(target.id);
+      this.closeObstaclePopover();
+
+      const cx = target.col * CONST.TILE + CONST.TILE / 2;
+      const cy = target.row * CONST.TILE + CONST.TILE / 2;
+      this.sound.upgrade();
+      this.spawnBurst(cx, cy, '#ffe066', 24);
+      this.particles.push({
+        kind: 'ring',
+        x: cx,
+        y: cy,
+        startR: 12,
+        endR: 62,
+        life: 0.48,
+        maxLife: 0.48,
+        color: '#f59e0b',
+      });
+      this.addFloatingText(cx, cy - 22, '👑 최상급 명당 개척!', '#ffe875', true);
+      this.showToast(`👑 중앙 화단 개척 완료! [${target.rewardSpot.name}: ${target.rewardSpot.desc}] 자리가 열렸어요!`, { durationMs: 3500 });
+      this.updateHUD();
+      return { ok: true, obstacle: target, spot: target.rewardSpot };
+    }
+
     getDragPlacementReason(col, row, towerId) {
+      if (this.getUnclearedObstacleAt(col, row)) return 'obstacle';
       if (this.towers.some((t) => t.col === col && t.row === row)) return 'occupied';
       const cx = col * CONST.TILE + CONST.TILE / 2;
       const cy = row * CONST.TILE + CONST.TILE / 2;
@@ -6280,6 +6411,7 @@
       }
 
       this.renderDragGhost(sampleX, sampleY);
+      this.renderPlacementPreview();
     }
 
     renderDragGhost(x, y) {
@@ -6296,16 +6428,21 @@
       if (ds.tile) {
         // 맵 위에서는 캔버스에 정확한 사거리+타워 프리뷰가 그려지므로 깔끔한 상태 배지만 띄움
         const isCliff = this.cliffTiles.has(`${ds.tile.col},${ds.tile.row}`);
+        const spot = this.getActiveSpecialSpot(ds.tile.col, ds.tile.row);
         const reason = this.getDragPlacementReason(ds.tile.col, ds.tile.row, ds.towerId);
         const statusText = ds.canPlace
-          ? isCliff
-            ? '⛰️ 고지대 배치 (손을 떼세요)'
-            : '✅ 배치 가능 (손을 떼세요)'
-          : reason === 'on_path'
-            ? '🚫 경로 위 배치 불가'
-            : reason === 'occupied'
-              ? '🚫 이미 타워 있음'
-              : '🚫 배치 불가 구역';
+          ? spot
+            ? `${spot.icon} ${spot.name}! (${spot.desc})`
+            : isCliff
+              ? '⛰️ 고지대 배치 (손을 떼세요)'
+              : '✅ 배치 가능 (손을 떼세요)'
+          : reason === 'obstacle'
+            ? '🌺 중앙 화단 (클릭해 500🪙 개척)'
+            : reason === 'on_path'
+              ? '🚫 경로 위 배치 불가'
+              : reason === 'occupied'
+                ? '🚫 이미 타워 있음'
+                : '🚫 배치 불가 구역';
 
         const pillY = Math.max(28, y - 42);
         ghost.className = `tower-drag-ghost mode-pill ${ds.canPlace ? 'status-ok' : 'status-bad'}`;
@@ -6422,6 +6559,7 @@
     canPlaceAt(col, row, typeOverride) {
       if (col < 0 || col >= CONST.COLS || row < 0 || row >= CONST.ROWS) return false;
       if (this.blockedTiles.has(`${col},${row}`)) return false;
+      if (this.getUnclearedObstacleAt(col, row)) return false;
 
       const cx = col * CONST.TILE + CONST.TILE / 2;
       const cy = row * CONST.TILE + CONST.TILE / 2;
@@ -6491,9 +6629,11 @@
 
       const wasFirstDiscount = !this.firstTowerPlaced && actualCost < def.cost;
       const isCliff = this.cliffTiles.has(`${col},${row}`);
+      const spot = this.getActiveSpecialSpot(col, row);
       this.coins -= actualCost;
       this.firstTowerPlaced = true;
       const tower = new Tower(col, row, type, isCliff);
+      tower.spotBuff = spot;
       tower.totalSpent = actualCost;
       this.towers.push(tower);
       if (this.runPlacedTypes) this.runPlacedTypes.add(type);
@@ -6512,22 +6652,24 @@
 
       if (!silent) {
         this.sound.place();
-        this.spawnBurst(tower.x, tower.y, isCliff ? '#ffe082' : '#c2f29b', 10);
+        this.spawnBurst(tower.x, tower.y, spot ? '#7dd3fc' : isCliff ? '#ffe082' : '#c2f29b', spot ? 14 : 10);
         this.addFloatingText(
           tower.x,
           tower.y - 20,
-          wasFirstDiscount
-            ? `🏷️ 선발대 -25%!`
-            : isCliff
-              ? `⛰️ 고지대 배치! (대공)`
-              : `${def.emoji} 배치!`,
-          isCliff || wasFirstDiscount ? '#ffe985' : '#fff6cc',
-          false
+          spot
+            ? `${spot.icon} ${spot.name}! (${spot.desc})`
+            : wasFirstDiscount
+              ? `🏷️ 선발대 -25%!`
+              : isCliff
+                ? `⛰️ 고지대 배치! (대공)`
+                : `${def.emoji} 배치!`,
+          spot ? '#fde047' : isCliff || wasFirstDiscount ? '#ffe985' : '#fff6cc',
+          Boolean(spot)
         );
         this.advanceTutorialIf(2);
       }
 
-      return { ok: true, tower, isCliff, costPaid: actualCost };
+      return { ok: true, tower, isCliff, spot, costPaid: actualCost };
     }
 
     debugPlaceAt(col, row, type) {
@@ -6573,15 +6715,24 @@
 
     handleTileClick(col, row) {
       const existing = this.towers.find((t) => t.col === col && t.row === row);
+      const obstacle = this.getUnclearedObstacleAt(col, row);
 
       // 우선순위 1: 타워 배치 프리뷰 상태일 때는 아바타 이동을 차단하고 배치 또는 선택 취소만 수행
       if (this.placingType) {
+        if (this.selectedObstacle) this.closeObstaclePopover();
         if (existing) {
           this.placingType = null;
           this.selectedTower = existing;
           this.selectedByProximity = false;
           this.updateShopHighlight();
           this.updateInspector();
+          return;
+        }
+        if (obstacle) {
+          this.placingType = null;
+          this.updateShopHighlight();
+          this.openObstaclePopover(obstacle);
+          this.showToast(`🌺 ${obstacle.name} · ${obstacle.clearCost}🪙로 먼저 개척하세요!`);
           return;
         }
 
@@ -6622,11 +6773,24 @@
         return;
       }
 
+      // 우선순위 1.5: 개척 가능한 장애물 클릭 시 개척 팝업 표시
+      if (obstacle) {
+        this.openObstaclePopover(obstacle);
+        return;
+      }
+
       // 우선순위 2: 타워 클릭 시 타워 정보창 열기/전환 (아바타 이동 없음)
       if (existing) {
+        if (this.selectedObstacle) this.closeObstaclePopover();
         this.selectedTower = existing;
         this.selectedByProximity = false;
         this.updateInspector();
+        return;
+      }
+
+      // 우선순위 2.5: 장애물 개척 팝업이 열려 있을 때 빈 땅 클릭 시 팝업만 닫기
+      if (this.selectedObstacle) {
+        this.closeObstaclePopover();
         return;
       }
 
@@ -7665,6 +7829,14 @@
           });
         }
       }
+      if (this.selectedObstacle && this.el.btnObstacleClear) {
+        const obs = this.selectedObstacle;
+        const canAfford = this.coins >= obs.clearCost;
+        this.el.btnObstacleClear.disabled = !canAfford;
+        this.el.btnObstacleClear.textContent = canAfford
+          ? `⛏️ ${obs.clearCost} 골드로 지형 개척 (철거)`
+          : `🪙 ${obs.clearCost - this.coins} 골드 부족 (필요 ${obs.clearCost})`;
+      }
     }
 
     updateShopHighlight() {
@@ -7803,6 +7975,17 @@
         })
         .join('');
 
+      const hoverTile = (this.dragState && this.dragState.active && this.dragState.tile)
+        ? this.dragState.tile
+        : this.hoverTile;
+      const hoverSpot = hoverTile ? this.getActiveSpecialSpot(hoverTile.col, hoverTile.row) : null;
+      const hoverObs = hoverTile ? this.getUnclearedObstacleAt(hoverTile.col, hoverTile.row) : null;
+      const spotBannerHtml = hoverSpot
+        ? `<div class="pp-spot-banner${hoverSpot.type === 'royal' ? ' royal' : ''}">✨ ${hoverSpot.icon} <strong>${this.escapeHtml(hoverSpot.name)}</strong> 버프 적용: ${this.escapeHtml(hoverSpot.desc)}</div>`
+        : hoverObs
+          ? `<div class="pp-spot-banner">🌺 <strong>${this.escapeHtml(hoverObs.name)}</strong> · 클릭 후 🪙${hoverObs.clearCost}로 개척 시 ${hoverObs.rewardSpot ? `${hoverObs.rewardSpot.icon} ${this.escapeHtml(hoverObs.rewardSpot.desc)}` : '명당 개방'}</div>`
+          : '';
+
       box.innerHTML = `
         <div class="pp-row pp-row-top">
           <div class="pp-identity">
@@ -7818,6 +8001,7 @@
           <span class="pp-stats">${statsText}</span>
           <span class="pp-cancel-hint">ESC·우클릭 취소</span>
         </div>
+        ${spotBannerHtml}
       `;
       box.classList.remove('hidden');
     }
@@ -7899,6 +8083,12 @@
             title: `거대 표적 추격: 보스·중장갑/강철 대상 최종 피해량 +${pct}%`,
           });
         }
+      }
+      if (t.spotBuff && !t.isNonCombat()) {
+        chips.push({
+          text: `${t.spotBuff.icon} ${t.spotBuff.name} (${t.spotBuff.desc})`,
+          cls: t.spotBuff.type === 'royal' ? 'spot-buff royal' : 'spot-buff',
+        });
       }
       if (t.onCliff && !t.isNonCombat()) chips.push({ text: '⛰️ 고지대(+10%)', cls: 'unlock' });
       if (!t.isNonCombat() && t.hasFlyingDetect()) chips.push({ text: '🪽 대공', cls: '' });
@@ -8239,6 +8429,7 @@
       this.waveActive = false;
       if (this.dragState && this.dragState.active) this.cancelTowerDrag(false);
       this.placingType = null;
+      this.closeObstaclePopover();
       this.renderPlacementPreview();
       if (this.simMode) return;
       if (this.bgm) this.bgm.stop();

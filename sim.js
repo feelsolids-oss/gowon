@@ -878,7 +878,113 @@
     };
 
     try {
-      if (stage === 'rotary_remodel') {
+      if (stage === 'rotary_gimmicks') {
+        const MAPS = window.JinanTD.MAPS;
+        game.simMode = false;
+        game.selectedMapId = 'crossroads';
+        game.selectedDifficultyId = 'easy';
+        game.unlockedTowers = new Set(['apple', 'watermelon', 'chili', 'redginseng', 'support']);
+        game.loadout = ['apple', 'watermelon', 'chili', 'redginseng', 'support'];
+        game.deployToBattle();
+
+        // RG1: 명당 타일 4곳 배치 가능 + 중앙 화단 [7,4] 초기 차단 + 다른 맵 미오염 확인
+        const initSpots = [[2, 5, 'sniper'], [12, 5, 'sniper'], [5, 7, 'rapid'], [9, 7, 'rapid']];
+        const spotsOk = initSpots.every(([c, r, tp]) => {
+          const sp = game.getActiveSpecialSpot(c, r);
+          return sp && sp.type === tp && game.canPlaceAt(c, r);
+        });
+        const centerBlocked = !game.canPlaceAt(7, 4) && game.getDragPlacementReason(7, 4, 'chili') === 'obstacle';
+        const obs = game.getUnclearedObstacleAt(7, 4);
+        const otherMapUntouched = !MAPS.maisan.specialSpots && !MAPS.maisan.clearableObstacles;
+        assert(
+          'RG1_4_spots_placeable_and_center_obstacle_blocked',
+          spotsOk && centerBlocked && obs && obs.clearCost === 500 && otherMapUntouched,
+          `spotsOk=${spotsOk}, centerBlocked=${centerBlocked}, clearCost=${obs ? obs.clearCost : 'none'}, otherMapUntouched=${otherMapUntouched}`
+        );
+
+        // RG2: 저격 명당(+18% 사거리) & 화력 명당(+12% 공속) 실전 버프 및 인스펙터 칩 검증
+        game.coins = 3000;
+        const normalTile1 = [1, 7];
+        const normalTile2 = [1, 8];
+        const chNorm = game.tryPlaceTower(normalTile1[0], normalTile1[1], 'chili', { silent: true }).tower;
+        const chSniper = game.tryPlaceTower(2, 5, 'chili', { silent: true }).tower;
+        const apNorm = game.tryPlaceTower(normalTile2[0], normalTile2[1], 'apple', { silent: true }).tower;
+        const apRapid = game.tryPlaceTower(5, 7, 'apple', { silent: true }).tower;
+        const rangeRatio = chSniper && chNorm ? chSniper.getRange() / chNorm.getRange() : 0;
+        const rateRatio = apRapid && apNorm ? apRapid.getEffectiveFireRate() / apNorm.getEffectiveFireRate() : 0;
+        game.selectedTower = chSniper;
+        game.updateInspector();
+        const sniperBadges = game.el.inspBadges ? game.el.inspBadges.textContent : '';
+        game.selectedTower = apRapid;
+        game.updateInspector();
+        const rapidBadges = game.el.inspBadges ? game.el.inspBadges.textContent : '';
+        assert(
+          'RG2_sniper_18_range_and_rapid_12_firerate_buffs',
+          Math.abs(rangeRatio - 1.18) <= 0.015 &&
+            Math.abs(rateRatio - 1.12) <= 0.015 &&
+            sniperBadges.includes('저격 명당') &&
+            rapidBadges.includes('화력 명당'),
+          `rangeRatio=${rangeRatio.toFixed(3)} (${chNorm?.getRange()}->${chSniper?.getRange()}), rateRatio=${rateRatio.toFixed(3)} (${apNorm?.getEffectiveFireRate().toFixed(2)}->${apRapid?.getEffectiveFireRate().toFixed(2)})`
+        );
+
+        // RG3: 중앙 화단 [7,4] 클릭 → 500G 지형 개척 → 최상급 명당(+15% 사거리, +10% 공격력) 개방 검증
+        game.selectedTower = null;
+        game.updateInspector();
+        game.coins = 400;
+        game.updateHUD();
+        game.handleTileClick(7, 4);
+        const popOpen = Boolean(game.el.obstacleClearPopover && !game.el.obstacleClearPopover.classList.contains('hidden'));
+        const btnDisabledLow = Boolean(game.el.btnObstacleClear && game.el.btnObstacleClear.disabled);
+        const failRes = game.clearObstacle();
+
+        game.coins = 600;
+        game.updateHUD();
+        const btnEnabledOk = Boolean(game.el.btnObstacleClear && !game.el.btnObstacleClear.disabled);
+        const okRes = game.clearObstacle();
+        const popClosed = Boolean(game.el.obstacleClearPopover && game.el.obstacleClearPopover.classList.contains('hidden'));
+        const coinsAfterClear = game.coins;
+        const royalSpot = game.getActiveSpecialSpot(7, 4);
+        const canPlaceAfter = game.canPlaceAt(7, 4);
+
+        game.coins = 1000;
+        const chRoyal = game.tryPlaceTower(7, 4, 'chili', { silent: true }).tower;
+        const royalRangeRatio = chRoyal && chNorm ? chRoyal.getRange() / chNorm.getRange() : 0;
+        const royalDmgRatio = chRoyal && chNorm ? chRoyal.getEffectiveDamage() / chNorm.getEffectiveDamage() : 0;
+        assert(
+          'RG3_center_obstacle_500g_clear_and_royal_spot_buffs',
+          popOpen &&
+            btnDisabledLow &&
+            !failRes.ok &&
+            btnEnabledOk &&
+            okRes.ok &&
+            popClosed &&
+            coinsAfterClear === 100 &&
+            royalSpot &&
+            royalSpot.type === 'royal' &&
+            canPlaceAfter &&
+            Math.abs(royalRangeRatio - 1.15) <= 0.015 &&
+            Math.abs(royalDmgRatio - 1.10) <= 0.035,
+          `popOpen=${popOpen}, lowBlocked=${btnDisabledLow && !failRes.ok}, cleared=${okRes.ok}, coinsAfter=${coinsAfterClear}, royalRange=${royalRangeRatio.toFixed(3)}, royalDmg=${royalDmgRatio.toFixed(3)}`
+        );
+
+        // RG4: 타워 선택/드래그 시 명당 타일 호버하면 배치 프리뷰 HUD에 버프 미리보기 배너 표시
+        game.placingType = 'chili';
+        game.hoverTile = { col: 12, row: 5 };
+        game.renderPlacementPreview();
+        const sniperPreview = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.hoverTile = { col: 9, row: 7 };
+        game.renderPlacementPreview();
+        const rapidPreview = game.el.placePreviewHud ? game.el.placePreviewHud.textContent : '';
+        game.placingType = null;
+        game.hoverTile = null;
+        game.renderPlacementPreview();
+        assert(
+          'RG4_placement_preview_shows_spot_buff_banner',
+          sniperPreview.includes('저격 명당') && sniperPreview.includes('사거리 +18%') &&
+            rapidPreview.includes('화력 명당') && rapidPreview.includes('공격속도 +12%'),
+          `sniperPreview=${sniperPreview.includes('사거리 +18%')}, rapidPreview=${rapidPreview.includes('공격속도 +12%')}`
+        );
+      } else if (stage === 'rotary_remodel') {
         const MAPS = window.JinanTD.MAPS;
         const getAllPathPixelPoints = window.JinanTD.getAllPathPixelPoints;
         const ptsList = getAllPathPixelPoints(MAPS.crossroads);

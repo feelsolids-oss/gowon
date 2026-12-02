@@ -398,6 +398,18 @@
           <div id="place-preview-hud" class="place-preview-hud hidden" aria-live="polite"></div>
         </div>
 
+        <!-- 지형 개척(중앙 화단 장애물 철거) 팝오버 -->
+        <div id="obstacle-clear-popover" class="obstacle-clear-popover hidden" role="dialog" aria-label="지형 개척 확인">
+          <div class="obs-pop-head">
+            <strong id="obs-pop-title">🌺 중앙 로터리 화단 조형물</strong>
+            <button type="button" id="btn-obstacle-close" class="close-mini" aria-label="닫기">✕</button>
+          </div>
+          <p id="obs-pop-desc" class="obs-pop-desc">화단을 철거하면 로터리 정중앙에 <strong>👑 최상급 명당(사거리 +15% · 공격력 +10%)</strong>이 열립니다!</p>
+          <button type="button" id="btn-obstacle-clear" class="action-btn primary-btn obs-clear-btn">
+            ⛏️ 500 골드로 지형 개척 (철거)
+          </button>
+        </div>
+
         <!-- 중앙 3:2 캔버스 (ResizeObserver로 비율/좌표 1:1 정밀 맞춤) -->
         <div class="canvas-fit-wrap">
           <canvas id="game-canvas" width="900" height="600"></canvas>

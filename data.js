@@ -586,13 +586,40 @@
         [6, 4], [8, 4],
         [6, 5], [8, 5],
       ],
+      // 병과 맞춤형 명당 타일(특수 스팟): 외곽 저격 명당 2곳 + 로터리 합류 코너 화력 명당 2곳
+      specialSpots: [
+        { col: 2, row: 5, type: 'sniper', name: '저격 명당 (전망대)', icon: '🔭', rangeBonus: 0.18, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +18%', shortLabel: '사거리+18%' },
+        { col: 12, row: 5, type: 'sniper', name: '저격 명당 (전망대)', icon: '🔭', rangeBonus: 0.18, fireRateBonus: 0, damageBonus: 0, desc: '사거리 +18%', shortLabel: '사거리+18%' },
+        { col: 5, row: 7, type: 'rapid', name: '화력 명당 (전술 타일)', icon: '⚡', rangeBonus: 0, fireRateBonus: 0.12, damageBonus: 0, desc: '공격속도 +12%', shortLabel: '공속+12%' },
+        { col: 9, row: 7, type: 'rapid', name: '화력 명당 (전술 타일)', icon: '⚡', rangeBonus: 0, fireRateBonus: 0.12, damageBonus: 0, desc: '공격속도 +12%', shortLabel: '공속+12%' },
+      ],
+      // 골드로 개척하는 중앙 로터리 화단 조형물 장애물 (철거 시 최상급 명당 오픈)
+      clearableObstacles: [
+        {
+          id: 'rotary_center_garden',
+          col: 7,
+          row: 4,
+          name: '중앙 로터리 화단 조형물',
+          clearCost: 500,
+          rewardSpot: {
+            col: 7,
+            row: 4,
+            type: 'royal',
+            name: '최상급 명당 (중앙 개척지)',
+            icon: '👑',
+            rangeBonus: 0.15,
+            fireRateBonus: 0,
+            damageBonus: 0.10,
+            desc: '사거리 +15% · 공격력 +10%',
+            shortLabel: '사+15·공+10',
+          },
+        },
+      ],
       pondTiles: [],
       streamCol: null,
       bridgeRows: [],
-      blockedDecorTypes: ['cherry', 'pine', 'rock', 'rotary'],
+      blockedDecorTypes: ['cherry', 'pine', 'rock'],
       decor: [
-        { type: 'rotary', col: 7, row: 4 },
-        { type: 'rotary', col: 7, row: 5 },
         { type: 'cherry', col: 0, row: 4 },
         { type: 'cherry', col: 14, row: 4 },
         { type: 'pine', col: 0, row: 9 },

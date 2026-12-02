@@ -1617,9 +1617,27 @@
       ctx.restore();
     }
 
-    // 진안읍 중앙 로터리 상징 조형물 (원형 꽃화단 + 분수 + 마이산 황금 기념탑)
-    drawRotaryMonument(ctx, cx, cy, time) {
+    // 진안읍 중앙 로터리 상징 조형물 (원형 꽃화단 + 분수 + 마이산 황금 기념탑 + 개척 가능 배지)
+    drawRotaryMonument(ctx, cx, cy, time, obs = null, state = null) {
       ctx.save();
+      const isSelected = Boolean(obs && state && state.selectedObstacle && state.selectedObstacle.id === obs.id);
+      const canAfford = Boolean(obs && state && state.coins >= obs.clearCost);
+      const pulseGlow = 0.5 + 0.5 * Math.sin(time * 3.8);
+
+      // 선택되었거나 골드가 충분할 때 은은한 개척 유도 후광
+      if (obs && (isSelected || canAfford)) {
+        ctx.save();
+        ctx.strokeStyle = isSelected
+          ? `rgba(253, 224, 71, ${0.75 + pulseGlow * 0.25})`
+          : `rgba(251, 191, 36, ${0.35 + pulseGlow * 0.3})`;
+        ctx.lineWidth = isSelected ? 3.2 : 2.2;
+        ctx.setLineDash(isSelected ? [] : [5, 4]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 31 + pulseGlow * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // 대각선 그림자
       ctx.fillStyle = 'rgba(24, 42, 22, 0.28)';
       ctx.beginPath();
@@ -1683,14 +1701,28 @@
       ctx.fill();
       ctx.stroke();
 
-      // '진안 로터리' 명판
-      ctx.fillStyle = 'rgba(28, 44, 62, 0.82)';
-      roundRectPath(ctx, cx - 26, cy + 16, 52, 13, 6);
-      ctx.fill();
-      ctx.fillStyle = '#fff9db';
-      ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('진안 로터리', cx, cy + 25.5);
+      // 명판 또는 개척 가능 배지
+      if (obs) {
+        const canAffordObs = Boolean(state && state.coins >= obs.clearCost);
+        ctx.fillStyle = canAffordObs ? 'rgba(180, 83, 9, 0.94)' : 'rgba(24, 34, 48, 0.88)';
+        ctx.strokeStyle = canAffordObs ? '#fde047' : 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1.2;
+        roundRectPath(ctx, cx - 31, cy + 15, 62, 16, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = canAffordObs ? '#fef9c3' : '#e2e8f0';
+        ctx.font = '800 9px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⛏️ ${obs.clearCost}🪙`, cx, cy + 26.2);
+      } else {
+        ctx.fillStyle = 'rgba(28, 44, 62, 0.82)';
+        roundRectPath(ctx, cx - 26, cy + 16, 52, 13, 6);
+        ctx.fill();
+        ctx.fillStyle = '#fff9db';
+        ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('진안 로터리', cx, cy + 25.5);
+      }
       ctx.restore();
     }
 
@@ -1789,6 +1821,7 @@
         this.drawGroundDecor(ctx, state);
       }
       this.drawCliffTiles(ctx, state);
+      this.drawSpecialSpots(ctx, state);
       this.drawHoverPreview(ctx, state);
       this.drawTowerAuras(ctx, state);
       this.drawStartAndGoal(ctx, state);
@@ -1811,13 +1844,24 @@
             draw: () => this.drawMaisanPeaks(ctx, 7 * 60 + 30, 44, state.time),
           });
         }
-        if (state.mapDef.isRotary && state.mapDef.crossroadsCenter) {
+        if (state.mapDef.isRotary && state.mapDef.crossroadsCenter && (!Array.isArray(state.mapDef.clearableObstacles) || state.mapDef.clearableObstacles.length === 0)) {
           const [cc, cr] = state.mapDef.crossroadsCenter;
           const rcx = cc * 60 + 30;
           const rcy = cr * 60 + 30;
           drawables.push({
             y: rcy + 6,
             draw: () => this.drawRotaryMonument(ctx, rcx, rcy, state.time),
+          });
+        }
+      }
+      if (Array.isArray(state.mapDef.clearableObstacles)) {
+        for (const obs of state.mapDef.clearableObstacles) {
+          if (state.clearedObstacles && state.clearedObstacles.has(obs.id)) continue;
+          const rcx = obs.col * 60 + 30;
+          const rcy = obs.row * 60 + 30;
+          drawables.push({
+            y: rcy + 6,
+            draw: () => this.drawRotaryMonument(ctx, rcx, rcy, state.time, obs, state),
           });
         }
       }
@@ -3424,6 +3468,101 @@
       ctx.restore();
     }
 
+    drawSpecialSpots(ctx, state) {
+      if (typeof state.getAllActiveSpecialSpots !== 'function') return;
+      const spots = state.getAllActiveSpecialSpots();
+      if (!spots || spots.length === 0) return;
+
+      const { TILE } = window.JinanTD.CONST;
+      const isPlacing = Boolean(state.placingType || (state.dragState && state.dragState.active));
+      const t = state.time || 0;
+
+      ctx.save();
+      for (const spot of spots) {
+        const cx = spot.col * TILE + TILE / 2;
+        const cy = spot.row * TILE + TILE / 2;
+        const occupied = Array.isArray(state.towers) && state.towers.some((tw) => tw.col === spot.col && tw.row === spot.row);
+        const pulse = 0.5 + 0.5 * Math.sin(t * (isPlacing ? 4.4 : 2.5) + spot.col * 0.9 + spot.row * 0.7);
+
+        let rgb = '56, 189, 248';
+        let strokeHex = '#38bdf8';
+        let pillBg = 'rgba(12, 74, 110, 0.86)';
+        let pillText = '#e0f2fe';
+        let shortBadge = spot.shortLabel || spot.desc;
+
+        if (spot.type === 'rapid') {
+          rgb = '251, 146, 60';
+          strokeHex = '#fb923c';
+          pillBg = 'rgba(124, 45, 18, 0.86)';
+          pillText = '#ffedd5';
+        } else if (spot.type === 'royal') {
+          rgb = '250, 204, 21';
+          strokeHex = '#facc15';
+          pillBg = 'rgba(113, 63, 18, 0.92)';
+          pillText = '#fef9c3';
+        }
+
+        // 1. 은은한 원형 바닥 후광
+        const glowR = (isPlacing && !occupied ? 29 : 25) + pulse * 3;
+        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, glowR);
+        grad.addColorStop(0, `rgba(${rgb}, ${(isPlacing && !occupied ? 0.34 : 0.20) + pulse * 0.12})`);
+        grad.addColorStop(0.68, `rgba(${rgb}, ${0.12 + pulse * 0.08})`);
+        grad.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. 원형 마커 링
+        ctx.strokeStyle = `rgba(${rgb}, ${occupied ? 0.55 : (isPlacing ? 0.92 : 0.72) + pulse * 0.08})`;
+        ctx.lineWidth = spot.type === 'royal' ? 2.4 : 1.9;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 최상급 명당은 이중 황금 링 + 타워 배치 모드 시 회전 점선 링
+        if (spot.type === 'royal' || (isPlacing && !occupied)) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(t * (spot.type === 'royal' ? 0.55 : 0.75));
+          ctx.strokeStyle = strokeHex;
+          ctx.globalAlpha = spot.type === 'royal' ? 0.78 : 0.65;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, spot.type === 'royal' ? 16.5 : 26, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 3. 비어 있을 때 중앙 아이콘 + 하단 버프 요약 배지
+        if (!occupied) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
+          ctx.beginPath();
+          ctx.arc(cx, cy - 2, 11.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '14px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(spot.icon || '✨', cx, cy - 1.5);
+          ctx.textBaseline = 'alphabetic';
+
+          ctx.font = '800 8.5px "Noto Sans KR", sans-serif';
+          const tw = Math.max(44, ctx.measureText(shortBadge).width + 10);
+          ctx.fillStyle = pillBg;
+          ctx.strokeStyle = `rgba(${rgb}, 0.72)`;
+          ctx.lineWidth = 1;
+          roundRectPath(ctx, cx - tw / 2, cy + 12, tw, 13.5, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = pillText;
+          ctx.fillText(shortBadge, cx, cy + 21.5);
+        }
+      }
+      ctx.restore();
+    }
+
     drawHoverPreview(ctx, state) {
       const { TILE } = window.JinanTD.CONST;
 
@@ -3442,29 +3581,72 @@
         ctx.restore();
       }
 
-      if (state.placingType && state.hoverTile) {
-        const { col, row } = state.hoverTile;
+      const activeType = (state.dragState && state.dragState.active) ? state.dragState.towerId : state.placingType;
+      const hoverTile = (state.dragState && state.dragState.active && state.dragState.tile) ? state.dragState.tile : state.hoverTile;
+
+      if (activeType && hoverTile) {
+        const { col, row } = hoverTile;
         const canPlace = state.canPlaceAt(col, row);
-        const def = window.JinanTD.TOWERS[state.placingType];
+        const def = window.JinanTD.TOWERS[activeType];
         const lv0 = def.levels[0];
         const cx = col * TILE + TILE / 2;
         const cy = row * TILE + TILE / 2;
+        const spot = typeof state.getActiveSpecialSpot === 'function' ? state.getActiveSpecialSpot(col, row) : null;
+        const onCliff = Boolean(state.cliffTiles && state.cliffTiles.has(`${col},${row}`));
+        const rangeMult = 1 + (onCliff ? 0.10 : 0) + (spot ? (spot.rangeBonus || 0) : 0);
+        const previewRange = Math.round((lv0.range || 0) * rangeMult);
 
         ctx.save();
-        ctx.fillStyle = canPlace ? 'rgba(95, 184, 91, 0.18)' : 'rgba(255, 92, 108, 0.18)';
-        ctx.strokeStyle = canPlace ? 'rgba(68, 150, 65, 0.75)' : 'rgba(220, 62, 78, 0.8)';
-        ctx.lineWidth = 2;
+        if (canPlace && spot) {
+          const spotFill = spot.type === 'royal'
+            ? 'rgba(250, 204, 21, 0.20)'
+            : spot.type === 'rapid'
+              ? 'rgba(251, 146, 60, 0.19)'
+              : 'rgba(56, 189, 248, 0.19)';
+          const spotStroke = spot.type === 'royal'
+            ? 'rgba(234, 179, 8, 0.90)'
+            : spot.type === 'rapid'
+              ? 'rgba(249, 115, 22, 0.88)'
+              : 'rgba(14, 165, 233, 0.90)';
+          ctx.fillStyle = spotFill;
+          ctx.strokeStyle = spotStroke;
+        } else {
+          ctx.fillStyle = canPlace ? 'rgba(95, 184, 91, 0.18)' : 'rgba(255, 92, 108, 0.18)';
+          ctx.strokeStyle = canPlace ? 'rgba(68, 150, 65, 0.75)' : 'rgba(220, 62, 78, 0.8)';
+        }
+        ctx.lineWidth = canPlace && spot ? 2.4 : 2;
         ctx.beginPath();
-        ctx.arc(cx, cy, lv0.range, 0, Math.PI * 2);
+        ctx.arc(cx, cy, previewRange, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = canPlace ? 'rgba(130, 224, 114, 0.36)' : 'rgba(255, 107, 122, 0.38)';
+        ctx.fillStyle = canPlace
+          ? (spot ? (spot.type === 'royal' ? 'rgba(253, 224, 71, 0.44)' : spot.type === 'rapid' ? 'rgba(253, 186, 116, 0.44)' : 'rgba(125, 211, 252, 0.44)') : 'rgba(130, 224, 114, 0.36)')
+          : 'rgba(255, 107, 122, 0.38)';
         roundRectPath(ctx, col * TILE + 4, row * TILE + 4, TILE - 8, TILE - 8, 12);
         ctx.fill();
 
         ctx.globalAlpha = 0.78;
-        this.drawTowerArt(ctx, state.placingType, cx, cy, 0, 0, 0, state.time);
+        this.drawTowerArt(ctx, activeType, cx, cy, 0, 0, 0, state.time);
+        ctx.globalAlpha = 1;
+
+        // 명당 위 호버 시 타일 바로 위에 선명한 버프 프리뷰 배지 표시
+        if (canPlace && spot) {
+          const label = `✨ ${spot.icon} ${spot.name} (${spot.desc})`;
+          ctx.font = '800 10.5px "Noto Sans KR", sans-serif';
+          const bw = Math.max(108, ctx.measureText(label).width + 18);
+          const bx = Math.max(8, Math.min(window.JinanTD.CONST.WIDTH - bw - 8, cx - bw / 2));
+          const by = Math.max(8, row * TILE - 28);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+          ctx.strokeStyle = spot.type === 'royal' ? '#facc15' : spot.type === 'rapid' ? '#fb923c' : '#38bdf8';
+          ctx.lineWidth = 1.5;
+          roundRectPath(ctx, bx, by, bw, 22, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = spot.type === 'royal' ? '#fef08a' : spot.type === 'rapid' ? '#fed7aa' : '#bae6fd';
+          ctx.textAlign = 'center';
+          ctx.fillText(label, bx + bw / 2, by + 14.5);
+        }
         ctx.restore();
       }
     }
