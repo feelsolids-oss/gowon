@@ -653,7 +653,7 @@
       }
 
       const savedMaps = profile && Array.isArray(profile.clearedMaps) ? profile.clearedMaps : legacyMaps;
-      this.clearedMaps = new Set(savedMaps);
+      this.clearedMaps = new Set(savedMaps.filter((mId) => Boolean(MAPS[mId])));
 
       const savedModes = profile && Array.isArray(profile.clearedModes) ? profile.clearedModes : [];
       this.clearedModes = new Set(
@@ -2032,6 +2032,9 @@
 
     // ==================== 대기실(LOBBY) 렌더링 & 상점 해금 ====================
     renderLobby() {
+      if (!MAPS[this.selectedMapId]) {
+        this.selectedMapId = MAP_ORDER[0] || 'maisan';
+      }
       this.el.lobbyCoins.textContent = this.lobbyCoins;
       this.el.lobbyCleared.textContent = `${this.clearedMaps.size} / ${MAP_ORDER.length}`;
 

@@ -1951,11 +1951,11 @@
         });
         const centerBlocked = !game.canPlaceAt(7, 4) && game.getDragPlacementReason(7, 4, 'chili') === 'obstacle';
         const obs = game.getUnclearedObstacleAt(7, 4);
-        const otherMapUntouched = !MAPS.cheonhwangsa.specialSpots && !MAPS.cheonhwangsa.clearableObstacles;
+        const legacyRemoved = !MAPS.cheonhwangsa && !MAPS.jucheon && !MAPS.scissors && window.JinanTD.MAP_ORDER.length === 10;
         assert(
           'RG1_3_spots_placeable_and_center_600g_obstacle_blocked',
-          spotCountOk && spotsOk && centerBlocked && obs && obs.clearCost === 600 && otherMapUntouched,
-          `count=${MAPS.crossroads.specialSpots?.length}, spotsOk=${spotsOk}, centerBlocked=${centerBlocked}, clearCost=${obs ? obs.clearCost : 'none'}`
+          spotCountOk && spotsOk && centerBlocked && obs && obs.clearCost === 600 && legacyRemoved,
+          `count=${MAPS.crossroads.specialSpots?.length}, spotsOk=${spotsOk}, centerBlocked=${centerBlocked}, clearCost=${obs ? obs.clearCost : 'none'}, legacyRemoved=${legacyRemoved}`
         );
 
         // RG2: 저격 명당(사거리 +20%, 단일 타겟 공격력 +15% 합연산 / 광역은 사거리만 +20%) & 화력 명당(공속 +15% 합연산)
@@ -3563,7 +3563,16 @@
 
       if (stage === 'maps10') {
         const order = window.JinanTD.MAP_ORDER;
-        assert('M1 10개+ 맵 등록 & MAP_ORDER 일치', order.length >= 10 && order.every((id) => Boolean(MAPS[id])), `count=${order.length} (${order.join(',')})`);
+        const legacyGone = !MAPS.cheonhwangsa && !MAPS.jucheon && !MAPS.scissors;
+        const allHaveGimmicks = order.every((id) => {
+          const m = MAPS[id];
+          return m && Array.isArray(m.specialSpots) && m.specialSpots.length >= 3 && Array.isArray(m.clearableObstacles) && m.clearableObstacles.length >= 1;
+        });
+        assert(
+          'M1 정확히 10개 맵 등록 & 구 맵 3종 제거 & 전 맵 기믹 탑재',
+          order.length === 10 && legacyGone && order.every((id) => Boolean(MAPS[id])) && allHaveGimmicks,
+          `count=${order.length}, legacyGone=${legacyGone}, allHaveGimmicks=${allHaveGimmicks} (${order.join(',')})`
+        );
 
         // 로비 10개 맵 카드 & 수호 진행도 0/10 표시 확인
         game.simMode = false;
@@ -3603,10 +3612,9 @@
         game.coins = 1000;
 
         const hasTwoPaths = game.paths.length === 2;
-        const blockCenter = !game.canPlaceAt(7, 5, 'apple'); // 중앙 사거리 교차점 차단
-        const blockPathA = !game.canPlaceAt(5, 5, 'apple'); // Path A 위 차단
-        const blockPathB = !game.canPlaceAt(7, 4, 'apple'); // Path B 위 차단
-        const canPlaceCorner = game.canPlaceAt(6, 4, 'apple'); // 중앙 사거리 인접 명당 허용
+        const blockPathA = !game.canPlaceAt(5, 4, 'apple'); // 로터리 좌측 경로 위 차단
+        const blockObstacle = !game.canPlaceAt(7, 4, 'apple'); // 중앙 화단 장애물 차단
+        const canPlaceCorner = game.canPlaceAt(6, 4, 'apple'); // 중앙 로터리 내부 명당 허용
         const placedCorner = game.debugPlaceAt(6, 4, 'apple');
 
         // 사거리 내 두 경로 동시 커버 확인
@@ -3616,11 +3624,12 @@
         const hitsPathB = game.paths[1].some((pt) => Math.hypot(pt.x - t.x, pt.y - t.y) <= range);
         assert(
           'M4 교차로(crossroads) 이중경로 차단 & 중앙 집중 타격',
-          hasTwoPaths && blockCenter && blockPathA && blockPathB && canPlaceCorner && placedCorner.ok && hitsPathA && hitsPathB,
-          `paths=${game.paths.length}, blocked(7,5/5,5/7,4)=${blockCenter}/${blockPathA}/${blockPathB}, corner(6,4)=${placedCorner.ok}, coversA=${hitsPathA}, coversB=${hitsPathB}`
+          hasTwoPaths && blockPathA && blockObstacle && canPlaceCorner && placedCorner.ok && hitsPathA && hitsPathB,
+          `paths=${game.paths.length}, blocked(5,4/7,4)=${blockPathA}/${blockObstacle}, corner(6,4)=${placedCorner.ok}, coversA=${hitsPathA}, coversB=${hitsPathB}`
         );
 
-        // 웨이브 1 스폰 -> Path A(0)와 Path B(1) 양쪽 모두 적 출현 확인
+        // 웨이브 4 스폰(1~3W 단일 입구 후 4W부터 양측 동시 스폰) -> Path A(0)와 Path B(1) 양쪽 모두 적 출현 확인
+        game.wave = 3;
         game.startNextWave(false);
         for (let i = 0; i < 60 * 5; i++) game.update(1 / 60);
         const laneSet = new Set(game.enemies.map((e) => e.pathIndex));
