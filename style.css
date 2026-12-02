@@ -455,8 +455,12 @@ html, body {
 .lobby-subtabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  padding: 5px;
   margin-bottom: 10px;
+  background: #e5eed8;
+  border: 1.5px solid #c7d9b0;
+  border-radius: 14px;
 }
 
 /* ==================== 진안 수호 연구소 (BTD6 스타일 특성 트리) ==================== */
@@ -656,56 +660,111 @@ html, body {
   font-weight: 800;
 }
 
-/* 계열 필터 칩 6개 */
+/* 계열 필터 칩 6개 (상단 메인 탭과 색·형태를 명확히 분리한 보조 필터 바) */
 .lobby-family-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  padding: 7px 9px;
   margin-bottom: 10px;
+  background: #f1f5f9;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 12px;
 }
 
 .family-chip {
-  border: 1.5px solid #d8e4c8;
-  background: #f8fbf3;
-  color: #576849;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
   border-radius: 999px;
-  padding: 5px 11px;
+  padding: 4px 11px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   cursor: pointer;
   transition: all 0.12s ease;
 }
 
 .family-chip:hover {
-  border-color: #93cc78;
-  background: #eef9e4;
+  border-color: #64748b;
+  background: #e2e8f0;
+  color: #1e293b;
 }
 
 .family-chip.active {
-  background: #4fa84c;
-  border-color: #3d8e3a;
+  background: #2b5b84;
+  border-color: #1f4466;
   color: #ffffff;
+  box-shadow: 0 2px 6px rgba(31, 68, 102, 0.25);
+}
+
+.family-chip.active[data-family="A"] {
+  background: #d64545;
+  border-color: #b03030;
+}
+
+.family-chip.active[data-family="B"] {
+  background: #2374b5;
+  border-color: #18588c;
+}
+
+.family-chip.active[data-family="C"] {
+  background: #7442b8;
+  border-color: #592e94;
+}
+
+.family-chip.active[data-family="D"] {
+  background: #168074;
+  border-color: #0e5e55;
+}
+
+.family-chip.active[data-family="E"] {
+  background: #c97214;
+  border-color: #9e560a;
 }
 
 .lobby-subtab {
   flex: 1;
-  border: 2px solid #dce6cc;
-  background: #f7faf2;
-  color: var(--text-soft);
-  border-radius: 12px;
-  padding: 7px 10px;
+  border: 1.5px solid transparent;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4a5d3e;
+  border-radius: 10px;
+  padding: 9px 10px;
   font-family: inherit;
   font-weight: 800;
   font-size: 13px;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: all 0.14s ease;
+}
+
+.lobby-subtab:hover:not(.active) {
+  background: #ffffff;
+  border-color: #b7cf9c;
 }
 
 .lobby-subtab.active {
-  background: #5fb85b;
-  border-color: #4aa046;
-  color: #fff;
+  background: linear-gradient(135deg, #2f7d34 0%, #1e5c24 100%);
+  border-color: #17491c;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(30, 92, 36, 0.28);
+}
+
+.lobby-subtab.active[data-ltab="shop"] {
+  background: linear-gradient(135deg, #e8961a 0%, #c46e08 100%);
+  border-color: #9c5404;
+  box-shadow: 0 3px 10px rgba(196, 110, 8, 0.30);
+}
+
+.lobby-subtab.active[data-ltab="achievements"] {
+  background: linear-gradient(135deg, #b87414 0%, #8f540a 100%);
+  border-color: #703f05;
+  box-shadow: 0 3px 10px rgba(143, 84, 10, 0.28);
+}
+
+.lobby-subtab.active[data-ltab="research"] {
+  background: linear-gradient(135deg, #25736e 0%, #17524f 100%);
+  border-color: #103d3a;
+  box-shadow: 0 3px 10px rgba(23, 82, 79, 0.28);
 }
 
 .lobby-toast {
@@ -2193,9 +2252,19 @@ html, body {
   .deck-slot-name {
     font-size: 9.5px;
   }
+  .lobby-subtabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 4px;
+  }
   .lobby-subtab {
     font-size: 11.5px;
-    padding: 6px 6px;
+    padding: 8px 6px;
+  }
+  .lobby-family-filters {
+    gap: 5px;
+    padding: 6px 7px;
   }
   .family-chip {
     font-size: 11px;
